@@ -20,9 +20,24 @@
   (try
     (.call descriptor .validate-shape source)
     ;; Recognition must not reenter the public query's complete-root admission.
-    (not (table-entry-match descriptor
-      (lambda (key value)
-        (and (element? (.@ descriptor Key) key) (element? (.@ descriptor Value) value))) source #f #f))
+    ;; When no custom slot-read observer is active, cache descriptor Key/Value
+    ;; types across entries while re-checking the descriptor revision so mid-scan
+    ;; edits still take effect.
+    (let ((hoist? (slot-read-observers-compatible? []))
+          (cached-rev #f)
+          (key-type #f)
+          (value-type #f))
+      (not (table-entry-match descriptor
+        (lambda (key value)
+          (if hoist?
+            (let (rev (object-revision descriptor))
+              (unless (and key-type (eqv? rev cached-rev))
+                (set! key-type (.@ descriptor Key))
+                (set! value-type (.@ descriptor Value))
+                (set! cached-rev rev))
+              (and (element? key-type key) (element? value-type value)))
+            (and (element? (.@ descriptor Key) key) (element? (.@ descriptor Value) value))))
+        source #f #f)))
     (catch (TypeError? _) #f)))
 
 ;; Validate a persistent table through its current public representation protocol.

@@ -28,6 +28,8 @@
 
 ;; Weak values allow unused canonical shapes to disappear; live layouts retain them.
 (def shapes (make-hash-table test: equal? weak-values: #t))
+(def %hashtable-wrapper-class (route.object-class shapes))
+(def %hashtable-ref-offset (route.class-slot-offset %hashtable-wrapper-class 'ref))
 ;; Read the existing Gerbil adapter cache; never create a replacement adapter.
 ;; A cold/changed adapter uses ordinary admission. Pins describe class/method
 ;; identities and backend configuration; every call reads the current routes.
@@ -76,7 +78,11 @@
                           (eq? (ref-field prototype) symbolic-table-ref)
                           (eq? (set-field prototype) symbolic-table-set!)))))))))))
 ;; A shape owns the immutable name-to-index mapping. Cells always belong to one receiver.
-(defstruct shape (indices names) final: #t)
+(defstruct shape (indices names raw-indices) final: #t)
+(def (raw-symbol-index indices)
+  (and (interface-instance? indices)
+       (let (raw (interface-instance-object indices))
+         (and (raw-table? raw) raw))))
 ;; Object-backed cells belong to one revision of the existing invalidation state.
 ;; Standalone layouts and HashTable copies have no receiver revision.
 (defstruct layout (shape cells missing count state revision) final: #t)
@@ -91,7 +97,7 @@
                   (let (indices (or members (if seed (make-hash-table-symbolic seed: seed)
                                                (make-hash-table-symbolic))))
                     (for ((name keys) (index (in-range (length keys)))) (hash-put! indices name index))
-                    (make-shape indices keys))))
+                    (make-shape indices keys (raw-symbol-index indices)))))
               :- shape)
     res))
 ;; Full and revised directories share the same symbolic order.
@@ -250,16 +256,50 @@
 (def (slot-values-layout table) => (Maybe layout)
   (and (interface-instance? table)
     (let (value (interface-instance-object table)) (and (layout? value) value))))
+;; Fast direct lookup on an unmodified shape directory; falls back to hash-get
+;; if the shape's HashTable wrapper or ref slot was customized.
+(def (%shape-symbol-index (directory :- shape) key)
+  (let ((raw directory.raw-indices)
+        (indices directory.indices))
+    (if (and raw
+             (##structure? indices)
+             (eq? (##structure-type indices) %hashtable-wrapper-class)
+             (eq? (##unchecked-structure-ref indices %hashtable-ref-offset %hashtable-wrapper-class #f)
+                  symbolic-table-ref))
+      (symbolic-table-ref raw key #f)
+      (hash-get indices key))))
+(def (%layout-value-fast (self :- layout) key default)
+  (let (directory self.shape)
+    (if (and (##structure? directory) (eq? (##structure-type directory) shape::t))
+      (let (index (%shape-symbol-index directory key))
+        (if index
+          (let (value (##vector-ref self.cells index))
+            (if (eq? value self.missing) default value))
+          default))
+      (using (directory :- shape)
+        (let (index (hash-get directory.indices key))
+          (if index
+            (let (value (vector-ref self.cells index))
+              (if (eq? value self.missing) default value))
+            default))))))
 ;; HashTable dispatch already supplies a layout receiver. Check the symbolic
 ;; key here and read its existing index and cells without rechecking the receiver.
 (def (layout-value self (key :~ symbol?) default)
   (using (self :- layout)
-    (using (directory self.shape :- shape)
-      (let (index (hash-get directory.indices key))
-        (if index
-          (let (value (vector-ref self.cells index))
-            (if (eq? value self.missing) default value))
-          default)))))
+    (%layout-value-fast self key default)))
+;; Direct lookup when `instance` is an unmodified HashTable wrapper over `layout`
+;; whose `ref` slot is still `layout-value`. Falls back to `hash-ref` if any
+;; method or wrapper was replaced.
+(def (%instance-layout-ref instance key default)
+  (if (and (##structure? instance)
+           (eq? (##structure-type instance) %hashtable-wrapper-class)
+           (eq? (##unchecked-structure-ref instance %hashtable-ref-offset %hashtable-wrapper-class #f)
+                layout-value))
+    (let (backend (##unchecked-structure-ref instance 1 %hashtable-wrapper-class #f))
+      (if (and (##structure? backend) (eq? (##structure-type backend) layout::t))
+        (%layout-value-fast backend key default)
+        (hash-ref instance key default)))
+    (hash-ref instance key default)))
 ;; Unknown successful delegation grows the SAME store, after preparing all new
 ;; metadata/cells. Existing sites retain an immutable shape stamp and must rebind.
 (def (layout-store! (self :- layout) (key :~ symbol?) value)
@@ -311,7 +351,7 @@
 ;; An absent name returns false; zero remains a valid offset.
 (def (slot-layout-index self (name :~ symbol?))
   (using (directory (layout-shape self) :- shape)
-    (hash-get directory.indices name)))
+    (%shape-symbol-index directory name)))
 ;; Only the guarded object access path consumes an index obtained from this shape.
 (def (slot-layout-ref self index)
   (vector-ref (layout-cells self) index))
@@ -345,8 +385,10 @@
   (and live
        (using (live :- layout)
          (using (directory live.shape :- shape)
-           (let (cloned-shape (make-shape (hash-copy directory.indices)
-                                          (list-copy directory.names)))
+           (let* ((cloned-indices (hash-copy directory.indices))
+                  (cloned-shape (make-shape cloned-indices
+                                            (list-copy directory.names)
+                                            (raw-symbol-index cloned-indices))))
              (make-layout cloned-shape (vector-map %owned-list-value live.cells)
                           live.missing live.count #f #f))))))
 (def (slot-cache-layout (site : access-cache)) => (Maybe layout)
@@ -369,15 +411,16 @@
                  (eqv? revision state.revision)))))))
 ;; A matching caller stamp alone cannot authorize a retired value layout.
 ;; Offset hints still share immutable shapes without claiming live cells.
+(def (%slot-cache-hit? (cache :- access-cache) owner revision (l :- layout))
+  (let (idx cache.index)
+    (and idx (eq? owner cache.owner) (eqv? revision cache.revision)
+         (eq? l cache.layout)
+         (eq? cache.shape l.shape)
+         (layout-revision-current? l revision)
+         idx)))
 (def (slot-cache-hit? cache owner revision l)
   (using (cache : access-cache)
-    (let (idx cache.index)
-      (and idx l (eq? owner cache.owner) (eqv? revision cache.revision)
-           (eq? l cache.layout)
-           (using (l :- layout)
-             (and (eq? cache.shape l.shape)
-                  (layout-revision-current? l revision)
-                  idx))))))
+    (and l (%slot-cache-hit? cache owner revision l))))
 ;; Shape identity certifies only an offset, never another receiver's cells.
 ;; Compare one or two immutable descriptors without resolving a name.
 ;; False alone denotes a miss; index zero remains a successful offset.

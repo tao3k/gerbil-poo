@@ -7,34 +7,80 @@
          (and (%standard-symbol-table-lookup? methods)
               (eq? constant (symbolic-table-ref (interface-instance-object methods) slot #f))))))
 
+(extern namespace: clan/poo/object/slot-observation current-read-scope owned-list::t)
+(extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref %slot-cache-hit?
+        %hashtable-wrapper-class %hashtable-ref-offset layout-value)
+
 ;; Admit runtime names before recording reads, bootstrap lookup or preparation.
 ;; Read a cached slot or compute it through the original cycle-aware protocol.
 (defrule (define-slot-ref name project)
   (def (name self (slot :~ symbol?))
-    (%slot-read-demand! self slot)
-    (def anchor (bootstrap-anchor self slot))
-    (if anchor (object-read-bootstrap self slot anchor)
-      (let* ((prepared (and (object? self) (object-%instance self)))
-             (constant (and (not prepared) (instantiate-for-demand! self #f slot)))
-             (instance (or prepared (object-%instance self)))
-             (value (hash-ref instance slot absent-value)))
-        (if (eq? value absent-value)
-          (let (revision (object-revision self))
-            (defvalues (value dependencies)
-              (if (current-constant-method? self slot constant)
-                (values (constant) [])
-                (%call-with-recorded-slot-reads
-                  (lambda ()
-                    (compute-slot-value self slot
-                      (hash-ref/default (object-%slot-funs self) slot
-                        (cut cut no-applicable-method self slot)))))))
-            (unless (and (= revision (object-revision self)) (eq? instance (object-%instance self)))
-              (error "object changed during slot computation" slot))
-            (def read (object-record-read self slot value dependencies))
-            (hash-put! instance slot value)
-            (hash-put! (object-read-table self) slot read)
-            (project (%deliver-slot-read read value)))
-          (project (if (%slot-read-active?) (object-deliver-value self slot value) value)))))))
+    (let* ((scope (current-read-scope))
+           (fast-value
+             (if (and (not scope)
+                      (##structure? self)
+                      (eq? (##structure-type self) object::t))
+               (using (self :- object)
+                 (if (not self.%bootstrap)
+                   (let (instance self.%instance)
+                     (if (and instance
+                              (##structure? instance)
+                              (eq? (##structure-type instance) %hashtable-wrapper-class)
+                              (eq? (##unchecked-structure-ref instance %hashtable-ref-offset %hashtable-wrapper-class #f)
+                                   layout-value))
+                       (let (backend (##unchecked-structure-ref instance 1 %hashtable-wrapper-class #f))
+                         (if (and (##structure? backend) (eq? (##structure-type backend) layout::t))
+                           (using (backend :- %slot-layout)
+                             (let (dir backend.shape)
+                               (if (and (##structure? dir) (eq? (##structure-type dir) shape::t))
+                                 (using (dir :- %slot-shape)
+                                   (let ((raw dir.raw-indices)
+                                         (indices dir.indices))
+                                     (if (and raw
+                                              (##structure? indices)
+                                              (eq? (##structure-type indices) %hashtable-wrapper-class)
+                                              (eq? (##unchecked-structure-ref indices %hashtable-ref-offset %hashtable-wrapper-class #f)
+                                                   symbolic-table-ref))
+                                       (let (index (symbolic-table-ref raw slot #f))
+                                         (if index
+                                           (let (value (##vector-ref backend.cells index))
+                                             (if (eq? value backend.missing) absent-value value))
+                                           absent-value))
+                                       (%instance-layout-ref instance slot absent-value))))
+                                 (%instance-layout-ref instance slot absent-value))))
+                           (%instance-layout-ref instance slot absent-value)))
+                       (if instance (%instance-layout-ref instance slot absent-value) absent-value)))
+                   absent-value))
+               absent-value)))
+      (if (not (eq? fast-value absent-value))
+        (if (and (##structure? fast-value) (eq? (##structure-type fast-value) owned-list::t))
+          (project fast-value)
+          fast-value)
+        (let ()
+          (when scope (%slot-read-demand! self slot))
+          (def anchor (bootstrap-anchor self slot))
+          (if anchor (object-read-bootstrap self slot anchor)
+            (let* ((prepared (and (object? self) (object-%instance self)))
+                   (constant (and (not prepared) (instantiate-for-demand! self #f slot)))
+                   (instance (or prepared (object-%instance self)))
+                   (value (%instance-layout-ref instance slot absent-value)))
+              (if (eq? value absent-value)
+                (let (revision (object-revision self))
+                  (defvalues (value dependencies)
+                    (if (current-constant-method? self slot constant)
+                      (values (constant) [])
+                      (%call-with-recorded-slot-reads
+                        (lambda ()
+                          (compute-slot-value self slot
+                            (hash-ref/default (object-%slot-funs self) slot
+                              (cut cut no-applicable-method self slot)))))))
+                  (unless (and (= revision (object-revision self)) (eq? instance (object-%instance self)))
+                    (error "object changed during slot computation" slot))
+                  (def read (object-record-read self slot value dependencies))
+                  (hash-put! instance slot value)
+                  (hash-put! (object-read-table self) slot read)
+                  (project (%deliver-slot-read read value)))
+                (project (if (and scope (%slot-read-active?)) (object-deliver-value self slot value) value))))))))))
 
 (define-slot-ref .ref %owned-list-value)
 ;; Internal traversals borrow only while doing their own immediate traversal.
@@ -42,7 +88,6 @@
 
 ;; Expose the existing primary vector by identity, without seeding another store.
 ;; The explicit hash qualification stays symbolic and never allocates a second cache.
-(extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout)
 (def (%live-object-layout self previous: (previous :? %slot-layout := #f)) => (Maybe %slot-layout)
   (instantiate-object! self previous: previous)
   (using (self :- object)
@@ -58,7 +103,7 @@
 (def (.ref/inline self cache)
   (using (cache : %slot-access-cache)
     (def slot cache.name)
-    (if (%slot-read-active?) (.ref self slot)
+    (if (and (current-read-scope) (%slot-read-active?)) (.ref self slot)
       (let (prepared (object-%layout self))
         (using (self :- object)
           (if (and (not prepared) (bootstrap-anchor self slot)) (.ref self slot)
@@ -66,17 +111,21 @@
               (if (not l) (.ref self slot)
                 (using (l :- %slot-layout)
                   (let* ((revision (object-revision self))
-                         (hit (slot-cache-hit? cache self revision l))
+                         (hit (%slot-cache-hit? cache self revision l))
                          (index (or hit (slot-cache-index cache l)))
-                         (stored (if index (slot-layout-ref l index) absent-value)))
-                    (if (and hit (not (eq? stored absent-value))) (%owned-list-value stored)
+                         (stored (if index (##vector-ref l.cells index) absent-value)))
+                    (if (and hit (not (eq? stored absent-value)))
+                      (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                        (%owned-list-value stored) stored)
                       ;; Cold sites and evicted cells share ordinary cycle-aware demand.
                       ;; Only successful demand publishes the final-shape access guard.
                       (let* ((s l.shape)
-                             (value (if (eq? stored absent-value) (.ref self slot) (%owned-list-value stored)))
+                             (value (if (eq? stored absent-value) (.ref self slot)
+                                      (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                                        (%owned-list-value stored) stored)))
                              (same-shape? (eq? s l.shape)))
                         ;; Recheck after callbacks: a shared site may have rebound to another owner.
-                        (unless (slot-cache-hit? cache self revision l)
+                        (unless (%slot-cache-hit? cache self revision l)
                           (slot-cache-bind! cache self revision l
                             (if same-shape? index (slot-layout-index l slot)))) value))))))))))))
 ;; Read an already stored vector cell through the stock HashTable route.
