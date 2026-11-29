@@ -45,18 +45,55 @@
                       (list @ (.@ @ Table) Type Type. UInt Unit Identity))))))})
 
 ;; This captures protocol identities, never admitted tree identities. Each call
-;; checks the live shape again. Active read capture and observer scopes keep
-;; the original method observations and callbacks.
-(set! stock-uint-trie-shape?
-  (let* ((table (.ref UIntTrieSet 'Table))
-         (height (.ref table 'Height))
-         (wrapper (.ref table 'Wrapper))
-         (sources (apply append
-                    (map compute-precedence-list!
-                         (list UIntTrieSet table height wrapper Type Type.))))
-         (revisions (map object-revision sources)))
+;; checks the live shape again. Observer callbacks keep the original per-node
+;; method observations; pure capture frames record the exact dependency slots
+;; once before running the single-pass structural check.
+(let* ((table (.ref UIntTrieSet 'Table))
+       (height (.ref table 'Height))
+       (wrapper (.ref table 'Wrapper))
+       (shape-sources (apply append
+                        (map compute-precedence-list!
+                             (list UIntTrieSet table height wrapper Type Type.))))
+       (shape-revisions (map object-revision shape-sources))
+       (unit-sources (apply append
+                       (map compute-precedence-list!
+                            (list UIntTrieSet table height wrapper UInt Unit Identity Type Type.))))
+       (unit-revisions (map object-revision unit-sources)))
+  (set! stock-uint-trie-shape?
     (lambda (descriptor tree)
       (and (eq? descriptor table)
-           (not (%slot-read-active?))
-           (%object-revisions-current? sources revisions)
-           (uint-trie-shape-height tree)))))
+           (%object-revisions-current? shape-sources shape-revisions)
+           (if (%slot-read-active?)
+             (and (slot-read-observers-compatible? [])
+                  (let (result (uint-trie-shape-height tree))
+                    (and result
+                         (begin
+                           (.@ table .unwrap)
+                           (unless (or (Empty? tree) (Leaf? tree))
+                             (.@ table Height)
+                             (.@ table .trie-height)
+                             (.@ height .validate))
+                           result))))
+             (uint-trie-shape-height tree)))))
+  (set! stock-uint-trie-unit-element?
+    (lambda (descriptor tree)
+      (and (eq? descriptor table)
+           (%object-revisions-current? unit-sources unit-revisions)
+           (if (%slot-read-active?)
+             (and (slot-read-observers-compatible? [])
+                  (let (result (uint-trie-unit-shape-height tree))
+                    (and result
+                         (begin
+                           (.@ table .validate-shape)
+                           (.@ table .unwrap)
+                           (unless (or (Empty? tree) (Leaf? tree))
+                             (.@ table Height)
+                             (.@ table .trie-height)
+                             (.@ height .validate))
+                           (unless (Empty? tree)
+                             (.@ table Key)
+                             (.@ table Value)
+                             (.@ UInt .element?)
+                             (.@ Unit .element?))
+                           #t))))
+             (and (uint-trie-unit-shape-height tree) #t))))))

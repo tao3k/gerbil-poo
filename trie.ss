@@ -2,7 +2,8 @@
 ;;; See article "Fast Mergable Integer Maps" by Chris Okasaki & Andrew Gill, 1998
 ;;; http://www.eecs.usma.edu/webs/people/okasaki/ml98maps.ps
 
-(export (except-out #t uint-trie-shape-height stock-uint-trie-shape?))
+(export (except-out #t uint-trie-shape-height uint-trie-unit-shape-height
+                       stock-uint-trie-shape? stock-uint-trie-unit-element?))
 
 (import
   (only-in ./object/slot-observation slot-read-observers-compatible? %slot-read-active?)

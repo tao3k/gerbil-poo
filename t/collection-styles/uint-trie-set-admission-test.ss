@@ -106,6 +106,28 @@
       (check-equal? (record-fold UIntTrieSet tree) '(0 1))
       (Branch-right-set! tree (make-Skip 0 0 2 (make-Leaf (void))))
       (check-exception (record-fold UIntTrieSet tree) true))
+    (test-case "observer-free capture records O(1) stock trie dependencies regardless of size"
+      (def small (.call UIntTrieSet .<-list (iota 8)))
+      (def large (.call UIntTrieSet .<-list (iota 128)))
+      (def table (.ref UIntTrieSet 'Table))
+      (let-values (((small-items small-reads)
+                    (%call-with-recorded-slot-reads
+                      (lambda () (record-fold UIntTrieSet small))))
+                   ((large-items large-reads)
+                    (%call-with-recorded-slot-reads
+                      (lambda () (record-fold UIntTrieSet large)))))
+        (check-equal? small-items (iota 8))
+        (check-equal? large-items (iota 128))
+        ;; Single-pass stock admission + hoisted trie fold keeps read count O(1).
+        (check-equal? (length small-reads) (length large-reads))
+        (check-equal?
+          (any (lambda (read)
+                 (and (eq? (slot-read-receiver read) table)
+                      (eq? (slot-read-key read) '.unwrap))) large-reads) #t)
+        (check-equal?
+          (any (lambda (read)
+                 (and (eq? (slot-read-receiver read) table)
+                      (eq? (slot-read-key read) 'Key))) large-reads) #t)))
     (test-case "stock backing method replacement keeps its callback and refusal"
       (def table (.ref UIntTrieSet 'Table))
       (def unwrap (.ref table '.unwrap))

@@ -248,7 +248,9 @@
 
   ;; Table membership owns recursive key/value checks; Wrap recognition alone
   ;; cannot certify a tree or its normalized children. Use the common protocol.
-  .element?: (lambda (source) (table-element? @ source))
+  .element?: (lambda (source)
+               (or (stock-uint-trie-unit-element? @ source)
+                   (table-element? @ source)))
 
   ;; Check representation/height before enumerating keys; no child normalization.
   .validate-shape:
@@ -284,8 +286,9 @@
       (def h (.trie-height trie))
       (unless h (return (default))) ;; catch the empty case on top
       (when (< h (1- (integer-length key))) (return (default)))
+      (def unwrap-node .unwrap)
       (let r ((height h) (trie trie))
-        (match (.unwrap trie)
+        (match (unwrap-node trie)
           ((Leaf v) v)
           ((Branch _ left right)
            (r (1- height) (if (bit-set? height key) right left)))
@@ -442,45 +445,56 @@
   ;; : (Fun o <- (Fun o <- Key Value o) o @ ?Key)
   .foldl:
   (lambda (f acc trie (key 0))
+    (def unwrap-node .unwrap)
+    (def right-key .right-key)
+    (def skip-key .skip-key)
     (let rec ((k key) (t trie) (a acc))
-      (match (.unwrap t)
+      (match (unwrap-node t)
         ((Empty) a)
         ((Leaf v) (f k v a))
         ((Branch height left right)
-         (rec (.right-key height k) right (rec k left a)))
+         (rec (right-key height k) right (rec k left a)))
         ((Skip height bits-height bits child)
-         (rec (.skip-key height bits-height bits k) child a)))))
+         (rec (skip-key height bits-height bits k) child a)))))
 
   ;; Fold the key-values, starting from the high keys down.
   ;; : (Fun o <- (Fun o <- Key Value o) o @ ?Key)
   .foldr:
   (lambda (f acc trie (key 0))
+    (def unwrap-node .unwrap)
+    (def right-key .right-key)
+    (def skip-key .skip-key)
     (let rec ((k key) (t trie) (a acc))
-      (match (.unwrap t)
+      (match (unwrap-node t)
         ((Empty) a)
         ((Leaf v) (f k v a))
         ((Branch height left right)
-         (rec k left (rec (.right-key height k) right a)))
+         (rec k left (rec (right-key height k) right a)))
         ((Skip height bits-height bits child)
-         (rec (.skip-key height bits-height bits k) child a)))))
+         (rec (skip-key height bits-height bits k) child a)))))
 
   ;; Structural capability: public selection owns admission and Bool checks.
   ;; Retain unchanged subtrees instead of rebuilding the selected bindings.
   .filter/key:
   (lambda (pred t)
+    (def unwrap-node .unwrap)
+    (def right-key .right-key)
+    (def skip-key .skip-key)
+    (def make-branch .make-branch)
+    (def make-skip .make-skip)
     (first-value
      (let r ((k 0) (t t))
-       (match (.unwrap t)
+       (match (unwrap-node t)
          ((Empty) (values .empty #t))
          ((Leaf v) (if (pred k v) (values t #t) (values .empty #f)))
          ((Branch height left right)
           (let-values (((newleft sameleft) (r k left))
-                       ((newright sameright) (r (.right-key height k) right)))
+                       ((newright sameright) (r (right-key height k) right)))
             (if (and sameleft sameright) (values t #t)
-                (values (.make-branch height newleft newright) #f))))
+                (values (make-branch height newleft newright) #f))))
          ((Skip height bits-height bits child)
-          (let-values (((newchild samechild) (r (.skip-key height bits-height bits k) child)))
-            (if samechild (values t #t) (values (.make-skip height bits-height bits newchild) #f))))))))
+          (let-values (((newchild samechild) (r (skip-key height bits-height bits k) child)))
+            (if samechild (values t #t) (values (make-skip height bits-height bits newchild) #f))))))))
 
   ;; : (Fun UInt <- @)
   .count: (lambda (trie)
