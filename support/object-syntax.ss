@@ -1,5 +1,6 @@
 ;;; Construction option parsing, slot normalization and hygienic lexical bindings.
 (export (for-syntax parse-object-options deduplicate-slot-identifiers prepare-shared-slot-specs
+                     prepared-specs-need-slot-scope?
                      normalize-slot-specs normalize-slot-specs-for-match))
 (import (for-syntax :std/iter
                     (only-in :gerbil/compiler/base make-bound-identifier-table)
@@ -48,6 +49,21 @@
       table: (make-bound-identifier-table)
       from-end?: #t))
 
+  ;; Pure self-evaluating datums and unshadowed quoted datums cannot reference
+  ;; `self` or any lexical slot binding, so they never need syntax-parameter
+  ;; wrapping during macro expansion.
+  (def (pure-literal-slot-expr? form)
+    (let ((e (syntax-e form)))
+      (or (boolean? e)
+          (number? e)
+          (string? e)
+          (char? e)
+          (keyword? e)
+          (u8vector? e)
+          (syntax-case form ()
+            ((q _) (and (identifier? #'q) (free-identifier=? #'q #'quote)))
+            (_ #f)))))
+
   ;; Evaluate constant slots once, before installing receiver bindings.
   (def (prepare-shared-slot-specs specs)
     (let loop ((rest specs) (bindings []) (result []))
@@ -63,7 +79,21 @@
          (syntax-case spec (:=)
            ((slot := expression) (capture #'slot #'expression))
            ((slot) (capture #'slot #'slot))
-           (_ (loop tail bindings [spec . result]))))))))
+           ((slot form)
+            (pure-literal-slot-expr? #'form)
+            (loop tail bindings [#'(slot literal-slot-value form) . result]))
+           (_ (loop tail bindings [spec . result])))))))
+
+  ;; True when at least one prepared slot spec requires lexical slot-binding scope.
+  (def (prepared-specs-need-slot-scope? specs)
+    (let loop ((rest specs))
+      (match rest
+        ([] #f)
+        ([spec . tail]
+         (syntax-case spec (lexical-slot-value literal-slot-value)
+           ((_ lexical-slot-value _) (loop tail))
+           ((_ literal-slot-value _) (loop tail))
+           (_ #t)))))))
 
 
 (begin-syntax
