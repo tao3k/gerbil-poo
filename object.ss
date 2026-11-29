@@ -30,6 +30,7 @@
   (prefix-in (only-in Runtime object? make-object) @) ;; Rename them before we shadow them
   (only-in ./support/object-syntax parse-object-options
            deduplicate-slot-identifiers prepare-shared-slot-specs
+           prepared-specs-need-slot-scope?
            normalize-slot-specs normalize-slot-specs-for-match)
   (for-syntax :std/iter
               (only-in :std/list/list push! delete-duplicates/hash)

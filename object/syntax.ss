@@ -48,14 +48,28 @@
                ((name (next) form) #'(name (next) (let ((super next)) form)))
                ((name form) #'(name (super) form))))) methods)))
        (def prepared (prepare-shared-slot-specs transformed))
+       (def constants (car prepared))
+       (def prepared-methods (cadr prepared))
+       (def needs-scope?
+         (and (pair? selected)
+              (prepared-specs-need-slot-scope? prepared-methods)))
        (with-syntax (((selected ...) selected)
                      (((default-slot . default-value) ...) defaults)
-                     (((constant-id constant-value) ...) (car prepared))
-                     (((prepared-slot prepared-spec ...) ...) (cadr prepared)))
-         #'(let ((constant-id constant-value) ...)
-             (object/init self parents (selected ...)
-                          ((default-slot . default-value) ...)
-                          (prepared-slot prepared-spec ...) ...)))))))
+                     (((constant-id constant-value) ...) constants)
+                     (((prepared-slot prepared-spec ...) ...) prepared-methods))
+         (let ((init-form
+                (if needs-scope?
+                  #'(object/init self parents (selected ...)
+                                 ((default-slot . default-value) ...)
+                                 (prepared-slot prepared-spec ...) ...)
+                  #'(object/init/no-scope self parents
+                                          ((default-slot . default-value) ...)
+                                          (prepared-slot prepared-spec ...) ...))))
+           (if (null? constants)
+             init-form
+             (with-syntax ((init-form init-form))
+               #'(let ((constant-id constant-value) ...)
+                   init-form)))))))))
 
 (defrule (object/defaults (default-slot default-value) ...)
   (list (cons 'default-slot default-value) ...))
@@ -69,9 +83,19 @@
             policy: 'compact)
    defaults: (prototype-map (object/defaults (default-slot default-value) ...) policy: 'compact)))
 
-(defrules object/slot-spec (=> =>.+ lexical-slot-value)
+(defrule (object/init/no-scope self super ((default-slot default-value) ...) (slot slotspec ...) ...)
+  (make-object
+   supers: super
+   slots: (prototype-map
+            (list (cons 'slot (object/slot-spec/no-scope self slot slotspec ...)) ...)
+            policy: 'compact)
+   defaults: (prototype-map (object/defaults (default-slot default-value) ...) policy: 'compact)))
+
+(defrules object/slot-spec (=> =>.+ lexical-slot-value literal-slot-value)
   ((_ scope slot-self self slots slot lexical-slot-value value)
    ($constant-slot-spec value))
+  ((_ scope slot-self self slots slot literal-slot-value value)
+   ($self-slot-spec (lambda (self) value)))
   ((_ scope slot-self self slots slot form)
    ($self-slot-spec (lambda (self)
     (scope slot-self slots self form))))
@@ -85,6 +109,25 @@
      (defonce (next-method) (superfun))
      (scope slot-self slots self form))))
   ((_ scope slot-self self slots slot)
+   ($constant-slot-spec slot)))
+
+(defrules object/slot-spec/no-scope (=> =>.+ lexical-slot-value literal-slot-value)
+  ((_ self slot lexical-slot-value value)
+   ($constant-slot-spec value))
+  ((_ self slot literal-slot-value value)
+   ($self-slot-spec (lambda (self) value)))
+  ((_ self slot form)
+   ($self-slot-spec (lambda (self) form)))
+  ((_ self slot => form args ...)
+   ($computed-slot-spec (lambda (self superfun)
+     (form (superfun) args ...))))
+  ((_ self slot =>.+ args ...)
+   (object/slot-spec/no-scope self slot => .+ args ...))
+  ((_ self slot (next-method) form)
+   ($computed-slot-spec (lambda (self superfun)
+     (defonce (next-method) (superfun))
+     form)))
+  ((_ self slot)
    ($constant-slot-spec slot)))
 
 (defsyntax (%with-slots stx)
