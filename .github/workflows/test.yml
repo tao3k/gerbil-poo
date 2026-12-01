@@ -46,6 +46,9 @@ jobs:
         run: just build-core
       - name: Check shared and isolated build declarations
         run: just test-file t/build-test.ss
+      - name: Build optional property-testing libraries
+        if: steps.shared-cache.outputs.cache-hit != 'true'
+        run: just build-testing
       - name: Run the source example TestSuites
         run: just test-examples
       - name: Preserve standard executable permissions for artifact transfer

@@ -14,11 +14,11 @@
 ;; Library and test compilation retain the standard concurrent backend budget.
 (def build (let ((links (pkg-config-libs "openssl")))
   (defbuild-script `(
-    (gxc: "benchmarks/closure-measure" "-cc-options" "-O2")
-    (gxc: "benchmarks/dispatch-benchmark" "-cc-options" "-O2")
-    (gxc: "benchmarks/dispatch-report" "-cc-options" "-O2")
-    (gxc: "benchmarks/workloads/protected-dispatch" "-cc-options" "-O2")
-    (exe: "benchmarks/dispatch/dispatch-benchmark-main" bin: "dispatch-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=10000" "-ld-options" ,links)
-    (exe: "benchmarks/dispatch/dispatch-report-main" bin: "dispatch-report" "-cc-options" "-D___SINGLE_HOST_LIMIT=10000" "-ld-options" ,links)) parallelize: #f) main))
+    (gxc: "benchmarks/closure-measure" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+    (gxc: "benchmarks/dispatch-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+    (gxc: "benchmarks/dispatch-report" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+    (gxc: "benchmarks/workloads/protected-dispatch" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+    (exe: "benchmarks/dispatch/dispatch-benchmark-main" bin: "dispatch-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=512" "-ld-options" ,links)
+    (exe: "benchmarks/dispatch/dispatch-report-main" bin: "dispatch-report" "-cc-options" "-D___SINGLE_HOST_LIMIT=512" "-ld-options" ,links)) parallelize: #f) main))
 ;; Close the standard executor on refusal; no project process registry is used.
 (def (main . options) (call-with-build-jobs (cut apply build options)))

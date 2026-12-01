@@ -14,8 +14,8 @@
 ;; Library and test compilation retain the standard concurrent backend budget.
 (def build (let ((links (pkg-config-libs "openssl")))
   (defbuild-script `(
-    (gxc: "benchmarks/class-proto-benchmark" "-cc-options" "-O2")
-    (exe: "benchmarks/class-proto/class-proto-benchmark-main" bin: "class-proto-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=10000" "-ld-options" ,links)
+    (gxc: "benchmarks/class-proto-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+    (exe: "benchmarks/class-proto/class-proto-benchmark-main" bin: "class-proto-benchmark" "-cc-options" "-D___SINGLE_HOST_LIMIT=512" "-ld-options" ,links)
 ) parallelize: #f) main))
 ;; Close the standard executor on refusal; no project process registry is used.
 (def (main . options) (call-with-build-jobs (cut apply build options)))

@@ -10,17 +10,25 @@
 ;; Use the package root for benchmark build specs that include sibling modules.
 (def project-build-file (this-source-file))
 (defrules project-build-source () ((_ . _) project-build-file))
+;; Split large Gambit-generated C procedures at 512 labels by default so GCC
+;; does not exceed max-gcse-memory or emit -Wdisabled-optimization warnings.
+;; Do not hardcode -O2 here; Gambit and callers own the C optimization level
+;; (overrideable via GERBIL_POO_CC_OPTIONS).
+(def +default-cc-options+
+  (or (getenv "GERBIL_POO_CC_OPTIONS" #f)
+      "-D___SINGLE_HOST_LIMIT=512"))
+
 ;; Declare one production C policy through standard make. Explicit inputs keep
 ;; compiler policy and each module's existing included sources in freshness checks.
 (def (production-module name (inputs []) (cc-options "") . options)
-  [gxc: name [extra-inputs: (cons "build.ss" inputs)]
-    "-cc-options" (append-options "-O2" cc-options) options ...])
+  (let ((flags (append-options +default-cc-options+ cc-options)))
+    (if (equal? flags "")
+      [gxc: name [extra-inputs: (cons "build.ss" inputs)] options ...]
+      [gxc: name [extra-inputs: (cons "build.ss" inputs)]
+        "-cc-options" flags options ...])))
 
 (def (production-spec spec)
   (if (string? spec) (production-module spec) spec))
-
-;; Keep the established backend split bound for the table implementation.
-(def +gerbil-poo-cc-options+ "-D___SINGLE_HOST_LIMIT=10000")
 
 ;; Declare the existing platform-specific linkage for dynamic math symbols.
 (def +gerbil-poo-fq-spec+
@@ -138,30 +146,16 @@
     "number/polynomial"
     "mop/prototype-composition"
     "table/rationaldict"
-    ;; std/make tracks the standard include as an explicit compiler input.
-    ;; Gambit's built-in host limit splits large generated C procedures instead
-    ;; of making GCC optimize the entire collection module as one label graph.
-    ;; Standard compiler inputs, object caching and all stage limits remain owned
-    ;; by std/make; this is a code-generation choice, not a larger resource budget.
+    ;; std/make tracks the standard includes as explicit compiler inputs.
     ,(production-module "table"
       ["table/iterator.ss" "table/observation.ss" "table/io.ss" "table/validation.ss"
        "table/delta.ss" "table/fold.ss" "table/translation.ss"
-       "table/protocol.ss" "table/focus.ss" "table/mapping.ss" "table/styles.ss" "table/sets.ss" "table/indexes.ss" "table/order.ss"]
-      +gerbil-poo-cc-options+)
+       "table/protocol.ss" "table/focus.ss" "table/mapping.ss" "table/styles.ss" "table/sets.ss" "table/indexes.ss" "table/order.ss"])
     ,(production-module "trie" ["trie/representation.ss" "trie/changes.ss" "trie/protocol.ss" "trie/types.ss"])
     ,(production-module "type"
       ["types/sequences.ss" "types/scalar-codecs.ss" "types/combinations.ss"
        "types/pairs.ss" "types/optional.ss" "types/associative.ss" "types/sum.ss"
-       "types/gerbil-types.ss"])
-    "testing/generation-graph"
-    "testing/recursive-generation"
-    "testing/property/generator"
-    "testing/property"
-    "testing/property/model"
-    "testing/property/replay"
-    "testing/property/test"
-    "testing/type"
-    "testing/function"))
+       "types/gerbil-types.ss"])))
 
 (def build
   (let ()
