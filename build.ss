@@ -2,7 +2,7 @@
 ;;; Standard package declaration; Gerbil owns inputs, dependencies and freshness.
 (export main project-build-source)
 (import :std/build-script (only-in :std/source this-source-file)
-        (only-in :std/make include-gambit-sharp append-options)
+        (only-in :std/make include-gambit-sharp)
         (only-in "support/compile-jobs.ss" call-with-build-jobs))
 ;; Preserve the established compiler backend bound in the official entry.
 (let (options (getenv "GAMBOPT" #f))
@@ -10,17 +10,14 @@
 ;; Use the package root for benchmark build specs that include sibling modules.
 (def project-build-file (this-source-file))
 (defrules project-build-source () ((_ . _) project-build-file))
-;; Declare one production C policy through standard make. Explicit inputs keep
-;; compiler policy and each module's existing included sources in freshness checks.
-(def (production-module name (inputs []) (cc-options "") . options)
-  [gxc: name [extra-inputs: (cons "build.ss" inputs)]
-    "-cc-options" (append-options "-O2" cc-options) options ...])
 
-(def (production-spec spec)
-  (if (string? spec) (production-module spec) spec))
-
-;; Keep the established backend split bound for the table implementation.
-(def +gerbil-poo-cc-options+ "-D___SINGLE_HOST_LIMIT=10000")
+;; Declare library modules without hardcoding C compiler flags; downstream
+;; consumers and Gambit own C optimization and host-splitting policy.
+(def (library-module name (inputs []) . options)
+  (cond
+   ((and (null? inputs) (null? options)) name)
+   ((null? inputs) [gxc: name options ...])
+   (else [gxc: name [extra-inputs: inputs] options ...])))
 
 ;; Declare the existing platform-specific linkage for dynamic math symbols.
 (def +gerbil-poo-fq-spec+
@@ -28,7 +25,7 @@
    (darwin
     ;; Gambit loads this AOT module as a Mach-O bundle. Math symbols such as
     ;; pow are resolved from the host runtime when the bundle is loaded.
-    (production-module "number/finite-field" [] "" "-ld-options" "-Wl,-undefined,dynamic_lookup"))
+    (library-module "number/finite-field" [] "-ld-options" "-Wl,-undefined,dynamic_lookup"))
    (else "number/finite-field")))
 
 (def +gerbil-poo-build-spec+
@@ -54,9 +51,9 @@
     "recursive/cache"
     "recursive/handling"
     "fun"
-    ,(apply production-module "io"
+    ,(apply library-module "io"
       ["io/bytes.ss" "io/representation.ss" "io/serialization.ss" "io/gambit-writer.ss"]
-      "" (include-gambit-sharp))
+      (include-gambit-sharp))
     "types/validation-rebinding"
     "types/value-diagnostics"
     "types/class-validation"
@@ -114,9 +111,9 @@
     "mop/generalized-prototype"
     "graph/construction"
     "graph/staged-publication"
-    ,(production-module "number" ["number/modular.ss" "number/exponentiation.ss"])
+    ,(library-module "number" ["number/modular.ss" "number/exponentiation.ss"])
     "object/prototype-map"
-    ,(apply production-module "object/slot-layout" [] "" (include-gambit-sharp))
+    ,(apply library-module "object/slot-layout" [] (include-gambit-sharp))
     "object/read-route"
     "object/slot-observation"
     "object/state"
@@ -134,38 +131,24 @@
     "graph/scc"
     "graph/feedback"
     "object/reflection"
-    ,(production-module "object" ["object/representation.ss" "object/construction.ss" "object/slot-values.ss" "object/observation.ss" "object/slot-access.ss" "object/operations.ss" "object/syntax.ss" "object/mutation.ss"])
+    ,(library-module "object" ["object/representation.ss" "object/construction.ss" "object/slot-values.ss" "object/observation.ss" "object/slot-access.ss" "object/operations.ss" "object/syntax.ss" "object/mutation.ss"])
     "number/polynomial"
     "mop/prototype-composition"
     "table/rationaldict"
-    ;; std/make tracks the standard include as an explicit compiler input.
-    ;; Gambit's built-in host limit splits large generated C procedures instead
-    ;; of making GCC optimize the entire collection module as one label graph.
-    ;; Standard compiler inputs, object caching and all stage limits remain owned
-    ;; by std/make; this is a code-generation choice, not a larger resource budget.
-    ,(production-module "table"
+    ;; std/make tracks the standard includes as explicit compiler inputs.
+    ,(library-module "table"
       ["table/iterator.ss" "table/observation.ss" "table/io.ss" "table/validation.ss"
        "table/delta.ss" "table/fold.ss" "table/translation.ss"
-       "table/protocol.ss" "table/focus.ss" "table/mapping.ss" "table/styles.ss" "table/sets.ss" "table/indexes.ss" "table/order.ss"]
-      +gerbil-poo-cc-options+)
-    ,(production-module "trie" ["trie/representation.ss" "trie/changes.ss" "trie/protocol.ss" "trie/types.ss"])
-    ,(production-module "type"
+       "table/protocol.ss" "table/focus.ss" "table/mapping.ss" "table/styles.ss" "table/sets.ss" "table/indexes.ss" "table/order.ss"])
+    ,(library-module "trie" ["trie/representation.ss" "trie/changes.ss" "trie/protocol.ss" "trie/types.ss"])
+    ,(library-module "type"
       ["types/sequences.ss" "types/scalar-codecs.ss" "types/combinations.ss"
        "types/pairs.ss" "types/optional.ss" "types/associative.ss" "types/sum.ss"
-       "types/gerbil-types.ss"])
-    "testing/generation-graph"
-    "testing/recursive-generation"
-    "testing/property/generator"
-    "testing/property"
-    "testing/property/model"
-    "testing/property/replay"
-    "testing/property/test"
-    "testing/type"
-    "testing/function"))
+       "types/gerbil-types.ss"])))
 
 (def build
   (let ()
-    (defbuild-script (map production-spec +gerbil-poo-build-spec+))
+    (defbuild-script +gerbil-poo-build-spec+)
     main))
 
 (def (main . options)

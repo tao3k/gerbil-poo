@@ -20,11 +20,11 @@
   (let ()
     (defbuild-script `(
       ,@(map (cut prefix-test-spec "t" <>) study-specs)
-      (gxc: "benchmarks/closure-measure" "-cc-options" "-O2")
-      (gxc: "benchmarks/cold-handoff-test" "-cc-options" "-O2")
-      (gxc: "benchmarks/dense-repair-test" "-cc-options" "-O2")
-      (gxc: "benchmarks/ordered-scc-study" "-cc-options" "-O2")
-      (gxc: "benchmarks/scc-test" "-cc-options" "-O2")) parallelize: #f)
+      (gxc: "benchmarks/closure-measure" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+      (gxc: "benchmarks/cold-handoff-test" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+      (gxc: "benchmarks/dense-repair-test" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+      (gxc: "benchmarks/ordered-scc-study" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
+      (gxc: "benchmarks/scc-test" "-cc-options" "-D___SINGLE_HOST_LIMIT=512")) parallelize: #f)
     main))
 
 (def (main . options) (call-with-build-jobs (cut apply build options)))

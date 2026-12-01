@@ -7,9 +7,9 @@
         (only-in "../support/compile-jobs.ss" call-with-build-jobs))
 
 ;; The C harness defaults to the debugging optimization level. Timed frozen
-;; Graph kernels explicitly match production -O2; library policy is unchanged.
+;; Graph kernels use the standard production host split without hardcoding -O2.
 ;; Gambit expansion and host-size protection remain enabled for every root.
-(def +test-cc-options+ "-Og -D___SINGLE_HOST_LIMIT=4096")
+(def +test-cc-options+ "-Og -D___SINGLE_HOST_LIMIT=512")
 
 ;; Adjacent fixture-free suites share runtime images and retain private helper
 ;; scopes and export order. Modules with setup/cleanup remain separate.
@@ -54,7 +54,7 @@
     ("construction"
     ;; The owned inverse study imports this kernel through the standard root.
     (gxc: "graph-order-repair-test" (extra-inputs: ())
-      "-cc-options" "-O2 -D___SINGLE_HOST_LIMIT=4096")
+      "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
     (gxc: "construction-cache-test" (extra-inputs: ("construction-cache/cases.ss" "construction-cache/construction-workflow.ss" "construction-cache/focused-closure.ss"))))
     ("contracts"
     (gxc: "object-contract-test" (extra-inputs: ("object-contract/class-validation.ss" "object-contract/computed-validation.ss" "object-contract/container-validation.ss" "object-contract/contract-checks.ss" "object-contract/contract-family.ss" "object-contract/contract-publication.ss" "object-contract/evidence-binding.ss" "object-contract/object-contract-flow.ss" "object-contract/cases.ss")))
@@ -72,7 +72,7 @@
       "graph-algorithms/discovery-study.ss"
       "graph-algorithms/compact.ss"))
       ;; This root contains frozen kernels used for timed production comparisons.
-      "-cc-options" "-O2 -D___SINGLE_HOST_LIMIT=4096")
+      "-cc-options" "-D___SINGLE_HOST_LIMIT=512")
     (gxc: "feedback-closure-test" (extra-inputs: ("feedback-closure/cyclic-access.ss" "feedback-closure/feedback-cache.ss" "feedback-closure/cases.ss")))
     "feedback-graph-test"
     "feedback-revision-test")

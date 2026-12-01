@@ -51,22 +51,30 @@ _build-root package:
         exit "$build_status"
     fi
 
+# Build optional property-testing libraries outside default production builds.
+build-testing: build-core
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test -n "{{ timeout-executable }}" || { echo "GNU timeout is required" >&2; exit 127; }
+    printf 'BUILD-CONCURRENCY root=testing cores=%s\n' "$GERBIL_BUILD_CORES"
+    {{ platform-env }} {{ timeout-executable }} --signal=TERM --kill-after=3s 0 gxi {{ test-runtime-options }} testing/build.ss compile
+
 # Linked programs use their own native package.
-build-shared: build-core (_build-root "benchmarks/representation-startup")
+build-shared: build-testing (_build-root "benchmarks/representation-startup")
 
 build-benchmarks group: build-core
     cd "benchmarks/$1" && {{ platform-env }} {{ timeout-executable }} --signal=TERM --kill-after=3s 90s gerbil {{ test-runtime-options }} build
 
 build: build-core
 
-test: build-core
+test: build-testing
     just _test-parallel
     just test-examples
 
 test-examples +files='examples/t/...':
     just _test "$@"
 
-test-single-process: build-core
+test-single-process: build-testing
     just _test t/*/*-test.ss
     just test-examples
 
