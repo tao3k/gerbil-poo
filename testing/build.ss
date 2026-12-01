@@ -10,16 +10,6 @@
 (let (options (getenv "GAMBOPT" #f))
   (setenv "GAMBOPT" (string-append (if options (string-append options ",") "") "max-heap=2G,debug=q")))
 
-(def +testing-cc-options+
-  (or (getenv "GERBIL_POO_CC_OPTIONS" #f)
-      "-D___SINGLE_HOST_LIMIT=512"))
-
-(def (testing-module name)
-  (if (equal? +testing-cc-options+ "")
-    [gxc: name [extra-inputs: ["testing/build.ss"]]]
-    [gxc: name [extra-inputs: ["testing/build.ss"]]
-      "-cc-options" +testing-cc-options+]))
-
 (def +gerbil-poo-testing-build-spec+
   '("testing/generation-graph"
     "testing/recursive-generation"
@@ -33,7 +23,7 @@
 
 (def build
   (let ()
-    (defbuild-script (map testing-module +gerbil-poo-testing-build-spec+) prefix: "clan/poo")
+    (defbuild-script +gerbil-poo-testing-build-spec+ prefix: "clan/poo")
     main))
 
 (def (main . options)
