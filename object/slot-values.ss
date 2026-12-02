@@ -29,7 +29,7 @@
   (foldl (cut apply-slot-spec self <> <>)
     (if (slot-spec-discards-super? (car ordered)) #f (cut no-applicable-method self slot)) ordered))
 ;; Interpret one admitted SlotSpec through its original constructor semantics.
-(def (apply-slot-spec (self : object) spec superfun)
+(def (apply-slot-spec self spec superfun)
   (match spec
     (($constant-slot-spec val) (lambda _ val))
     (($thunk-slot-spec fun) fun)
