@@ -324,9 +324,9 @@
   (make-generation (lambda (random _) (generate generator random size)) (generation-sources generator)))
 ;; Scale always uses its known input. Sized owns its leaves directly, avoiding
 ;; a replacement descriptor or another callback wrapper around the same run.
-(def (generator-scale (generator : generation) (scale : :procedure) current?: (current immutable-current)) => generation
+(def (generator-scale generator (scale : :procedure) current?: (current immutable-current)) => generation
   (generator-sized (lambda (size) (generator-resize generator (scale size)))
-    current?: current sources: generator.sources))
+    current?: current sources: (generation-sources generator)))
 ;; Delay quota is invocation-local and shared by nested delayed constructors.
 (def current-delay-budget (make-parameter #f))
 ;; A suspended standard coroutine restores its earlier dynamic bindings. This
