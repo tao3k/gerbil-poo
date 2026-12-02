@@ -15,59 +15,61 @@
 (defstruct family (source keys batch inputs contracts invokers execute built bound reused) final: #t)
 ;; Return this revision's selected preparation path; this is a trace label,
 ;; not proof of lower wall time, fewer collections or valid application metadata.
-(def (family-preparation current) (input-batch-strategy (family-batch current)))
+(def (family-preparation (current : family)) (input-batch-strategy (family-batch current)))
 ;; Return whether this revision actually executed shared preparation.
 ;; A retained lookup and a direct projection both report false.
-(def (family-prepared? current) (input-batch-prepared? (family-batch current)))
+(def (family-prepared? (current : family)) => :boolean
+  (if (input-batch-prepared? (family-batch current)) #t #f))
 ;; Find the descriptor for key, or #f when absent. Does not construct, bind
 ;; or invoke a service; availability is enforced during prepare/refresh.
-(def (family-ref current key) (hash-get (family-contracts current) key))
+(def (family-ref (current : family) key) (hash-get (family-contracts current) key))
 ;; Find key's checked wrapper, or #f when absent. The caller must pass the
 ;; current view on every invocation; a reused wrapper never supplies old state.
-(def (family-invoker current key) (hash-get (family-invokers current) key))
+(def (family-invoker (current : family) key) (hash-get (family-invokers current) key))
 ;; Stage a complete family from closed per-key inputs. Validate all keys and
 ;; service availability before preparation; raise on duplicates/missing services
 ;; or invalid descriptors. Reuse requires the identical source and equal inputs;
 ;; wrapper reuse also requires identical execute. Failure returns no partial family;
 ;; callbacks must be pure because arbitrary callback side effects are not rolled back.
-(def (materialize source keys prepare-inputs construct previous policy view execute available)
+(def (materialize (source : object) keys (prepare-inputs : :procedure) (construct : :procedure) previous policy view execute (available : :procedure)) => family
   (unless (and (list? keys) (andmap symbol? keys)) (error "contract keys must be symbols"))
-  (def prior (and previous (eq? source (family-source previous)) previous))
-  ;; Validate the entire support before any shared preparation or construction.
-  (def seen (make-hash-table-eq))
-  (for (key keys)
-    (when (hash-key? seen key) (error "duplicate contract binding" key))
-    (unless (available key) (error "contract without service" key))
-    (hash-put! seen key #t))
-  (def batch (prepare-inputs (and prior (family-batch prior)) policy view keys))
-  (def shared? (and prior (equal? keys (family-keys prior))))
-  (def contracts (if shared? (family-contracts prior) (make-hash-table-eq)))
-  (def invokers (if shared? (family-invokers prior) (make-hash-table-eq)))
-  (def inputs seen)
-  (def contracts-copied? (not shared?))
-  (def invokers-copied? (not shared?))
-  (def built [])
-  (def bound [])
-  (def reused [])
-  (for (key keys)
-    (let* ((input ((input-batch-lookup batch) key))
-           (retained? (and prior (hash-key? (family-inputs prior) key)
-                           (equal? input (hash-ref (family-inputs prior) key))))
-           (contract (if retained? (family-ref prior key) (construct key input)))
-           (binding-retained? (and retained? (eq? execute (family-execute prior)))))
-      (unless (metadata.contract? contract) (error "expected contract descriptor" key))
-      (hash-put! inputs key input)
-      (if retained? (set! reused (cons key reused)) (set! built (cons key built)))
-      (unless binding-retained? (set! bound (cons key bound)))
-      (unless (and shared? retained?)
-        (unless contracts-copied? (set! contracts (hash-copy contracts)) (set! contracts-copied? #t))
-        (hash-put! contracts key contract))
-      (unless (and shared? binding-retained?)
-        (unless invokers-copied? (set! invokers (hash-copy invokers)) (set! invokers-copied? #t))
-        (hash-put! invokers key
-          (if binding-retained? (family-invoker prior key)
-            (metadata.wrap contract (lambda (args current) (execute key args current))))))))
-  (make-family source keys batch inputs contracts invokers execute (reverse built) (reverse bound) (reverse reused)))
+  (using ((keys :- :list))
+    (def prior (and previous (eq? source (family-source previous)) previous))
+    ;; Validate the entire support before any shared preparation or construction.
+    (def seen (make-hash-table-eq))
+    (for (key keys)
+      (when (hash-key? seen key) (error "duplicate contract binding" key))
+      (unless (available key) (error "contract without service" key))
+      (hash-put! seen key #t))
+    (def batch (prepare-inputs (and prior (family-batch prior)) policy view keys))
+    (def shared? (and prior (equal? keys (family-keys prior))))
+    (def contracts (if shared? (family-contracts prior) (make-hash-table-eq)))
+    (def invokers (if shared? (family-invokers prior) (make-hash-table-eq)))
+    (def inputs seen)
+    (def contracts-copied? (not shared?))
+    (def invokers-copied? (not shared?))
+    (def built [])
+    (def bound [])
+    (def reused [])
+    (for (key keys)
+      (let* ((input ((input-batch-lookup batch) key))
+             (retained? (and prior (hash-key? (family-inputs prior) key)
+                             (equal? input (hash-ref (family-inputs prior) key))))
+             (contract (if retained? (family-ref prior key) (construct key input)))
+             (binding-retained? (and retained? (eq? execute (family-execute prior)))))
+        (unless (metadata.contract? contract) (error "expected contract descriptor" key))
+        (hash-put! inputs key input)
+        (if retained? (set! reused (cons key reused)) (set! built (cons key built)))
+        (unless binding-retained? (set! bound (cons key bound)))
+        (unless (and shared? retained?)
+          (unless contracts-copied? (set! contracts (hash-copy contracts)) (set! contracts-copied? #t))
+          (hash-put! contracts key contract))
+        (unless (and shared? binding-retained?)
+          (unless invokers-copied? (set! invokers (hash-copy invokers)) (set! invokers-copied? #t))
+          (hash-put! invokers key
+            (if binding-retained? (family-invoker prior key)
+              (metadata.wrap contract (lambda (args current) (execute key args current))))))))
+    (make-family source keys batch inputs contracts invokers execute (reverse built) (reverse bound) (reverse reused))))
 ;; Derived protocol: expensive preparation can observe ONLY its closed context.
 ;; The retained lookup captures prepared immutable values, never the old snapshot.
 ;; Prices are explicit nonnegative operation weights supplied by the model.
@@ -171,7 +173,7 @@
 ;; supplied support thunk once and uses the existing immutable arity fallback.
 ;; Source/preparation-price changes require explicit reconfiguration. Initial
 ;; policy validation/choice remains a real one-time setup cost, not a free proof.
-(def (choose-source prices source keys)
+(def (choose-source (prices : object) (source : object) keys)
   (def costs (.@ source preparation-costs))
   (case (choose-selection prices (.@ costs selection-cost))
     ((dynamic) source)

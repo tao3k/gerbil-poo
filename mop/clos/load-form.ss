@@ -22,28 +22,26 @@
 
 (def +clos-unsupplied-slot-names+ (cons 'clos 'unsupplied-slot-names))
 
-;; : (-> [SchemeValue] Boolean)
-(def (unique-symbol-list? values)
-  (and (list? values)
-       (every symbol? values)
-       (null? (duplicates values eq?))))
+(def (unique-symbol-list? items) => :boolean
+  (if (and (list? items)
+           (every symbol? items)
+           (null? (duplicates items eq?)))
+    #t #f))
 
 ;;; Local slots are effective instance-allocated slots.  Shared class cells do
 ;;; not belong to an individual object's default saved state.
-;; : (-> ClosInstance [Symbol])
-(def (local-slot-names object)
+(def (local-slot-names (instance : object))
   (map (lambda (slot) (.ref slot 'identity))
        (filter
         (lambda (slot) (eq? (.ref slot 'allocation) 'instance))
-        (clos-class-effective-slots (clos-class-of object)))))
+        (clos-class-effective-slots (clos-class-of instance)))))
 
-;; : (-> ClosInstance [Symbol] Unit)
-(def (validate-saved-slot-names object names)
+(def (validate-saved-slot-names (instance : object) names)
   (unless (unique-symbol-list? names)
     (clos-fail 'invalid-load-form-slot-names operation: 'make-load-form))
   (for-each
    (lambda (name)
-     (unless (clos-slot-exists? object name)
+     (unless (clos-slot-exists? instance name)
        (clos-fail 'invalid-load-form-slot
                   slot: name operation: 'make-load-form)))
    names))
@@ -51,61 +49,57 @@
 ;;; Bound values are captured now, just as literals embedded in an ANSI
 ;;; initialization form are captured when MAKE-LOAD-FORM is called.  Unbound
 ;;; slots are omitted, so allocation leaves them uninitialized.
-;; : (-> ClosInstance [Symbol] [(Pair Symbol SchemeValue)])
-(def (saved-bound-slot-values object names)
+(def (saved-bound-slot-values (instance : object) (names : :list))
   (filter-map
    (lambda (name)
-     (and (clos-slot-bound? object name)
-          (cons name (clos-slot-value object name))))
+     (and (clos-slot-bound? instance name)
+          (cons name (clos-slot-value instance name))))
    names))
 
 ;;; The creation thunk uses ALLOCATE-INSTANCE and therefore never executes
 ;;; slot initforms.  The initialization procedure may be called with a resolver
 ;;; that maps old object references to already-created equivalents, closing
 ;;; circular object graphs without creation-form cycles.
-;; : (-> ClosInstance slot-names: (Maybe [Symbol]) environment: SchemeValue
-;;        (values Thunk (case-lambda (-> ClosInstance)
-;;                                   ((-> SchemeValue SchemeValue)
-;;                                    -> ClosInstance))))
 (def (clos-make-load-form-saving-slots
-      object
+      instance
       slot-names: (requested-names +clos-unsupplied-slot-names+)
       environment: (_environment #f))
-  (unless (clos-instance? object)
+  (unless (clos-instance? instance)
     (clos-fail 'invalid-instance operation: 'make-load-form-saving-slots))
-  (let* ((class (clos-class-of object))
-         (names
-          (if (eq? requested-names +clos-unsupplied-slot-names+)
-            (local-slot-names object)
-            requested-names)))
-    (unless (list? names)
-      (clos-fail 'invalid-load-form-slot-names
-                 operation: 'make-load-form-saving-slots))
-    (validate-saved-slot-names object names)
-    (let ((saved (saved-bound-slot-values object names))
-          (loaded #f))
-      (def (creation-form)
-        (let (created (clos-allocate-instance class))
-          (set! loaded created)
-          created))
-      (def (initialize-form resolver)
-        (unless loaded
-          (clos-fail 'load-form-not-created
-                     operation: 'make-load-form-saving-slots))
-        (unless (procedure? resolver)
-          (clos-fail 'invalid-load-reference-resolver
-                     operation: 'make-load-form-saving-slots))
-        (for-each
-         (lambda (entry)
-           (clos-set-slot-value!
-            loaded (car entry) (resolver (cdr entry))))
-         saved)
-        loaded)
-      (values
-       creation-form
-       (case-lambda
-        (() (initialize-form (lambda (value) value)))
-        ((resolver) (initialize-form resolver)))))))
+  (using ((instance :- object))
+    (let* ((class (clos-class-of instance))
+           (names
+            (if (eq? requested-names +clos-unsupplied-slot-names+)
+              (local-slot-names instance)
+              requested-names)))
+      (unless (list? names)
+        (clos-fail 'invalid-load-form-slot-names
+                   operation: 'make-load-form-saving-slots))
+      (validate-saved-slot-names instance names)
+      (let ((saved (saved-bound-slot-values instance names))
+            (loaded #f))
+        (def (creation-form)
+          (let (created (clos-allocate-instance class))
+            (set! loaded created)
+            created))
+        (def (initialize-form resolver)
+          (unless loaded
+            (clos-fail 'load-form-not-created
+                       operation: 'make-load-form-saving-slots))
+          (unless (procedure? resolver)
+            (clos-fail 'invalid-load-reference-resolver
+                       operation: 'make-load-form-saving-slots))
+          (for-each
+           (lambda (entry)
+             (clos-set-slot-value!
+              loaded (car entry) (resolver (cdr entry))))
+           saved)
+          loaded)
+        (values
+         creation-form
+         (case-lambda
+          (() (initialize-form (lambda (value) value)))
+          ((resolver) (initialize-form resolver))))))))
 
 (def make-load-form-lambda-list
   (clos-lambda-list 1 1 #f #f '() #f))
@@ -128,11 +122,10 @@
 (def make-load-form-class-specializer
   (clos-prototype-specializer (.ref ClosClass 'proto)))
 
-;; : (-> ClosClass Thunk)
-(def (proper-class-creation-form class)
-  (let (name (.ref class 'identity))
+(def (proper-class-creation-form (cls : object)) => :procedure
+  (let (name (.ref cls 'identity))
     (unless (and (symbol? name)
-                 (eq? (clos-find-class name error?: #f) class))
+                 (eq? (clos-find-class name error?: #f) cls))
       (clos-fail 'class-has-no-proper-name
                  class: name operation: 'make-load-form))
     (lambda () (clos-find-class name))))
@@ -155,8 +148,6 @@
 
 (clos-register-generic-function! clos-make-load-form-generic)
 
-;; : (-> ClosObject (Maybe SchemeValue)
-;;        (values CreationForm (Maybe InitializationForm)))
-(def (clos-make-load-form object . environment)
+(def (clos-make-load-form instance . environment)
   (apply clos-call
-         clos-make-load-form-generic (cons object environment)))
+         clos-make-load-form-generic (cons instance environment)))

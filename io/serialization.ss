@@ -15,9 +15,9 @@
      ((.has? self sexp) (object->string (.@ self sexp)))
      (else (hash<-object self)))))
 
-(def (json-string<- type x)
+(def (json-string<- (type : object) x)
   (string<-json (json<- type x)))
-(def (<-json-string type x)
+(def (<-json-string (type : object) (x : :string))
   (<-json type (json<-string x)))
 
 (define-type (methods.string<-json @ [] .json<- .<-json)

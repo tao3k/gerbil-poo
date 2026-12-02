@@ -33,7 +33,7 @@
     (unless (equal? actual-value expected-value)
       (error "Comparison failed" 'actual 'expected actual-value expected-value))))
 
-(def (roman-numeral<-digit digit (i "I") (v "V") (x "X"))
+(def (roman-numeral<-digit digit (i : :string := "I") (v : :string := "V") (x : :string := "X"))
   (case digit
     ((0) "") ((1) i) ((2) (string-append i i))
     ((3) (string-append i i i)) ((4) (string-append i v))
@@ -67,7 +67,7 @@
 ;; Assert the actual execution retained by the existing typed Record. Missing
 ;; execution is an unconditional preparation failure; rendering cannot create it.
 ;; This also admits reports delivered by ordinary FUN/Reader actions.
-(def (require-property-passed report diagnostics: (formatter report-typed-property))
+(def (require-property-passed report diagnostics: (formatter : :procedure := report-typed-property))
   (def execution (.get report execution))
   (require-kernel-passed execution diagnostics: (lambda (_) (formatter report))
     refusal: (and (not execution) (report-typed-property report))))

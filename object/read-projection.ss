@@ -86,7 +86,7 @@
   (when (current-region)
     (owned-read-hook-owner! receiver)
     (unless (memq body (read-region-bodies (current-region))) (owned-read-open!))))
-(def (call-with-owned-read-method-checks checks action value)
+(def (call-with-owned-read-method-checks (checks : :list) (action : :procedure) value)
   ;; The caller knows the delegated native operation. Check its actual read,
   ;; so an earlier shape rejection cannot open the boundary prematurely.
   (if (current-region)
@@ -130,7 +130,7 @@
       (compute-precedence-list! receiver))
     (when (object-protocol receiver)
       (for-each (lambda (boundary) (boundary)) (source-read-boundaries)))))
-(def (call-with-owned-source-reads boundary action)
+(def (call-with-owned-source-reads (boundary : :procedure) (action : :procedure))
   ;; without-observation may deliberately disable an outer runtime scope.
   ;; Reinstall only the new Reader there; do not resurrect disabled callbacks.
   (def enclosing (if (slot-read-precheck-active? before-owned-source-read)
@@ -146,41 +146,45 @@
 ;; carriers. A prior open callback does not
 ;; certify OR prohibit a later call: the caller freshly authenticates its live
 ;; declaration support. The region still retains and forwards its WHOLE trace.
-(def (owned-read-function-scope?)
-  (slot-read-observers-compatible? (list void observe-owned-hook)
-                                 (list before-owned-source-read)))
+(def (owned-read-function-scope?) => :boolean
+  (if (slot-read-observers-compatible? (list void observe-owned-hook)
+                                      (list before-owned-source-read))
+    #t #f))
 
 ;; The native observer only inspects a prepared stock receiver in this
 ;; scope. Public observers and any precheck keep their ordinary deliveries.
 (def repeat-read-observers (list void observe-owned-hook))
-(def (%owned-closed-registration?)
-  (let (region (current-region))
-    (and region (not (read-region-open? region))
-         (not (current-owned-read-open-guard))
-         (null? (current-owned-method-checks))
-         (slot-read-observers-compatible? repeat-read-observers))))
+(def (%owned-closed-registration?) => :boolean
+  (if (let (region (current-region))
+        (and region (not (read-region-open? region))
+             (not (current-owned-read-open-guard))
+             (null? (current-owned-method-checks))
+             (slot-read-observers-compatible? repeat-read-observers)))
+    #t #f))
 
-(def (%owned-private-registration?)
-  (and (%owned-closed-registration?)
-       (let (frame (read-region-private-frame (current-region)))
-         (and frame (eq? frame (%current-slot-read-frame))))))
+(def (%owned-private-registration?) => :boolean
+  (if (and (%owned-closed-registration?)
+           (let (frame (read-region-private-frame (current-region)))
+             (and frame (eq? frame (%current-slot-read-frame)))))
+    #t #f))
 
 ;; One actual runtime inventory for a fresh factory receipt, not six separate
 ;; presence records retaining that receipt/instance/specification environment.
 ;; Public/contributed values, open callbacks and an already exposed inventory
 ;; retain the ordinary query path. The inventory is NEVER an admission result.
-(def (owned-read-fields-present? receiver fields)
+(def (owned-read-fields-present? receiver (fields : :list)) => :boolean
   (let* ((region (current-region))
          (revision (and region (hash-get (read-region-owned region) receiver))))
-    (if (and revision (not (read-region-open? region))
-             (owned-read-function-scope?)
-             (= revision (object-revision receiver))
-             (not (object-%all-slots receiver)))
-      (let (names (.all-slots receiver))
-        (and (andmap (cut memq <> names) fields) #t))
-      (andmap (cut .slot? receiver <>) fields))))
+    (if (if (and revision (not (read-region-open? region))
+                 (owned-read-function-scope?)
+                 (= revision (object-revision receiver))
+                 (not (object-%all-slots receiver)))
+          (let (names (.all-slots receiver))
+            (andmap (cut memq <> names) fields))
+          (andmap (cut .slot? receiver <>) fields))
+      #t #f)))
 
-(def (call-with-owned-read-projection bodies stable? action)
+(def (call-with-owned-read-projection (bodies : :list) (stable? : :procedure) (action : :procedure))
   (if (current-region)
     ;; Nested dispatch shares ownership; an unknown body opens the WHOLE region.
     (action)

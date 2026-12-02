@@ -6,13 +6,13 @@
 (def default-representation-options (make-hash-table))
 (def current-representation-options (make-parameter default-representation-options))
 
-(def (display-separated values (port (current-output-port))
-                        prefix: (prefix "") separate-prefix?: (separate? #f)
-                        separator: (separator " ") suffix: (suffix "")
-                        display-element: (display-element display))
+(def (display-separated vals (port : :port := (current-output-port))
+                        prefix: (prefix : :string := "") separate-prefix?: (separate? : :boolean := #f)
+                        separator: (separator : :string := " ") suffix: (suffix : :string := "")
+                        display-element: (display-element : :procedure := display))
   (display prefix port)
-  (let loop ((values values) (separate? separate?))
-    (match values
+  (let loop ((vals vals) (separate? separate?))
+    (match vals
       ([value . rest]
        (when separate? (display separator port))
        (display-element value port)
@@ -23,8 +23,8 @@
        (display-element tail port))))
   (display suffix port))
 
-(def (print-representation value (port (current-output-port))
-                           (options (current-representation-options)))
+(def (print-representation value (port : :port := (current-output-port))
+                           (options :~ hash-table? := (current-representation-options)))
   (def (recur value port) (print-representation value port options))
   (cond
    ((or (number? value) (boolean? value) (string? value) (char? value)
@@ -44,7 +44,7 @@
    (else (write value port))))
 
 (defalias pr print-representation)
-(def (prn value (port (current-output-port)) (options (current-representation-options)))
+(def (prn value (port : :port := (current-output-port)) (options :~ hash-table? := (current-representation-options)))
   (pr value port options) (newline port))
-(def (repr value (options (current-representation-options)))
+(def (repr value (options :~ hash-table? := (current-representation-options)))
   (call-with-output-string [] (lambda (port) (pr value port options))))

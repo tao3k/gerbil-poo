@@ -66,9 +66,15 @@
         clos-key-declaration-ir-initform clos-key-declaration-ir-supplied
         clos-aux-declaration-ir-variable clos-aux-declaration-ir-initform
         clos-class-declaration-ir clos-slot-declaration-ir
+        clos-generic-declaration-ir
+        clos-method-combination-reference-declaration-ir
+        clos-method-declaration-ir
         clos-method-combination-declaration-ir
         clos-long-method-combination-declaration-ir
         clos-method-group-declaration-ir
+        clos-lambda-declaration-ir clos-parameter-declaration-ir
+        clos-optional-declaration-ir clos-key-declaration-ir
+        clos-aux-declaration-ir
         clos-syntax-error clos-syntax-list clos-identifier clos-function-name
         clos-literal=? clos-identifier-symbols clos-require-unique-identifiers
         parse-clos-lambda-list)
@@ -164,14 +170,14 @@
   (if (and (identifier? candidate) (free-identifier=? candidate literal)) #t #f))
 
 ;;; Symbol projection is delayed until binding identity is no longer needed.
-(def (clos-identifier-symbols (values : :list))
-  (map (lambda (value) (syntax->datum value)) values))
+(def (clos-identifier-symbols (items : :list))
+  (map (lambda (value) (syntax->datum value)) items))
 
 ;;; A hash-owned membership pass keeps duplicate checks linear in declaration
 ;;; size and reports the second occurrence at its own source location.
-(def (clos-require-unique-identifiers (values : :list) (category : :symbol) source)
+(def (clos-require-unique-identifiers (items : :list) (category : :symbol) source)
   (let ((seen (make-hash-table-eq)))
-    (let loop ((rest values))
+    (let loop ((rest items))
     (when (pair? rest)
       (let (name (syntax->datum (car rest)))
         (when (hash-key? seen name)
@@ -243,7 +249,6 @@
 
 ;;; A key head parser isolates the two admitted name forms and gives the main
 ;;; parameter parser a single, source-aware fallback boundary.
-;; : (-> Syntax (values SchemeValue Syntax))
 (def (parse-key-head head source)
   (cond
    ((identifier? head)
@@ -257,8 +262,7 @@
                            "key parameter has an invalid name" source))
       (values (syntax->datum (car explicit)) (cadr explicit))))))
 
-;; : (-> Syntax ClosKeyDeclarationIR)
-(def (parse-key-parameter source generic?)
+(def (parse-key-parameter source (generic? : :boolean)) => clos-key-declaration-ir
   (cond
    ((identifier? source)
     (clos-key-declaration-ir name: (syntax->datum source) variable: source
@@ -285,8 +289,7 @@
 
 ;;; Aux bindings are method-local sequential bindings and never contribute to
 ;;; generic congruence or dispatch arity.
-;; : (-> Syntax ClosAuxDeclarationIR)
-(def (parse-aux-parameter source)
+(def (parse-aux-parameter source) => clos-aux-declaration-ir
   (if (identifier? source)
     (clos-aux-declaration-ir variable: source initform: #'#f source: source)
     (let (items (clos-syntax-list source "invalid aux parameter"))
@@ -300,9 +303,7 @@
 
 ;;; Lambda-list variables are flattened without growing an accumulator through
 ;;; append; order is immaterial for the uniqueness-only consumer.
-;; : (-> [ClosParameterDeclarationIR] [ClosOptionalDeclarationIR] (Maybe Syntax)
-;;        [ClosKeyDeclarationIR] [ClosAuxDeclarationIR] [Syntax])
-(def (lambda-ir-variables required optional rest-variable keys aux)
+(def (lambda-ir-variables (required : :list) (optional : :list) rest-variable (keys : :list) (aux : :list))
   (foldl (lambda (group out) (foldl cons out group))
          '()
          (list (map clos-parameter-declaration-ir-variable required)
@@ -313,8 +314,7 @@
 
 ;;; The state machine admits each marker only from its legal predecessor and
 ;;; accumulates each parameter family in reverse for one final normalization.
-;; : (-> Syntax Boolean ClosLambdaDeclarationIR)
-(def (parse-clos-lambda-list source specialized?)
+(def (parse-clos-lambda-list source (specialized? : :boolean))
   (let item-loop
       ((rest (clos-syntax-list source "lambda list must be a proper list"))
        (phase 'required) (required '()) (optional '()) (rest-variable #f)
@@ -392,8 +392,7 @@
 
 ;;; APO lookup indexes required names once, then maps the declared permutation
 ;;; while detecting unknown and repeated entries at their precise syntax.
-;; : (-> [Syntax] [Syntax] [Natural])
-(def (parse-argument-precedence-order required options)
+(def (parse-argument-precedence-order (required : :list) (options : :list))
   (let (option
         (find (lambda (candidate)
                 (let (items (syntax->list candidate))
@@ -435,8 +434,7 @@
 ;;; Standard is the explicit default.  Names remain hygienic descriptor
 ;;; references while option forms are evaluated only by the generated generic
 ;;; declaration, never by this phase parser.
-;; : (-> [Syntax] ClosMethodCombinationReferenceDeclarationIR)
-(def (parse-method-combination options)
+(def (parse-method-combination (options : :list)) => clos-method-combination-reference-declaration-ir
   (let (option
         (find (lambda (candidate)
                 (let (items (syntax->list candidate))
@@ -457,8 +455,7 @@
 
 ;;; Generic options have a closed, single-occurrence vocabulary before either
 ;;; option-specific projection runs.
-;; : (-> [Syntax] Syntax Unit)
-(def (validate-generic-options options source)
+(def (validate-generic-options (options : :list) source)
   (let (seen (make-hash-table-eq))
     (for-each
      (lambda (candidate)
@@ -491,7 +488,6 @@
          (hash-put! seen kind #t)))
      options)))
 
-;; : (-> Syntax Syntax ClosMethodDeclarationIR)
 (def (parse-inline-generic-method name option)
   (let (items (cdr (clos-syntax-list
                     option "inline method option must be a list")))
@@ -516,8 +512,7 @@
                            "inline method qualifiers must be identifiers")
           (loop (cdr rest) (cons (car rest) qualifiers)))))))
 
-;; : (-> Syntax [Syntax] [ClosMethodDeclarationIR])
-(def (parse-inline-generic-methods name options)
+(def (parse-inline-generic-methods name (options : :list))
   (filter-map
    (lambda (option)
      (let (items (syntax->list option))
@@ -526,8 +521,7 @@
             (parse-inline-generic-method name option))))
    options))
 
-;; : (-> [Syntax] (values (Maybe Syntax) (Maybe Syntax) (Maybe Syntax) (Maybe Syntax) [Syntax]))
-(def (parse-generic-metadata options)
+(def (parse-generic-metadata (options : :list))
   (let loop ((rest options) (protocol #f) (documentation #f) (generic-class #f)
              (method-class #f) (declarations '()))
     (if (null? rest)
@@ -574,8 +568,7 @@
 
 ;;; Generic IR construction joins independently validated lambda-list, APO, and
 ;;; combination values without evaluating user forms.
-;; : (-> Syntax Syntax [Syntax] Syntax ClosGenericDeclarationIR)
-(def (parse-clos-generic-declaration-ir name lambda-list options source)
+(def (parse-clos-generic-declaration-ir name lambda-list (options : :list) source) => clos-generic-declaration-ir
   (clos-function-name name
                       "generic function name must be an identifier or (setf name)")
   (validate-generic-options options source)
@@ -596,8 +589,7 @@
 
 ;;; Method IR construction closes the standard qualifier set and retains specialized
 ;;; parameters for the lowering phase.
-;; : (-> Syntax Syntax Syntax [Syntax] Syntax ClosMethodDeclarationIR)
-(def (parse-clos-method-declaration-ir name qualifier lambda-list body source)
+(def (parse-clos-method-declaration-ir name qualifier lambda-list (body : :list) source) => clos-method-declaration-ir
   (clos-function-name name
                       "method generic name must be an identifier or (setf name)")
   (let (qualifier-value (syntax->datum qualifier))

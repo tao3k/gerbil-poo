@@ -39,9 +39,9 @@
   (Invalid "invalid" irritants: irritants))
 (def (invalid . args) (raise-invalid invalid args))
 
-(def (looking-for value test: (test equal?) key: (key identity))
+(def (looking-for value test: (test : :procedure := equal?) key: (key : :procedure := identity)) => :procedure
   (λ (x) (test value (key x))))
-(def (comparing-key test: (test equal?) key: (key identity))
+(def (comparing-key test: (test : :procedure := equal?) key: (key : :procedure := identity)) => :procedure
   (λ (x y) (test (key x) (key y))))
 
 ;; Gerbil draws a random hash seed when given #f. The checked component build
@@ -55,7 +55,7 @@
 
 ;; A stored symbol hash is stable even when a caller changes the string
 ;; supplied to an uninterned symbol. Resolve collisions by exact identity.
-(def (%compare-symbol-identity left right)
+(def (%compare-symbol-identity (left : :symbol) (right : :symbol))
   (if (eq? left right) 0
     (let (hash-order (- (symbol-hash left) (symbol-hash right)))
       (if (zero? hash-order)
@@ -77,12 +77,12 @@
   ((_ x f1 fs ...) (set! x ((rcompose f1 fs ...) x)))
   ((_ x) (void)))
 
-(def (number-comparer x y) (if (= x y) 0 (if (< x y) -1 1)))
+(def (number-comparer (x : :real) (y : :real)) => :fixnum (if (= x y) 0 (if (< x y) -1 1)))
 
 ;; Preserve the caller's POO refusal policy while using Gerbil's core guard.
 ;; The predicate runs once outside translation; only the local using failure is
 ;; translated. User predicate/body errors retain their original exception object.
-(def (require-value value predicate refuse)
+(def (require-value value (predicate : :procedure) (refuse : :procedure))
   (let (accepted (predicate value))
     (try
       (using (value :~ (lambda (_) accepted)) value)

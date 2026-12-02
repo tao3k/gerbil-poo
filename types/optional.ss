@@ -10,7 +10,7 @@
   .marshal: (λ (x port) (cond ((void? x) (write-u8 0 port))
                               (else (write-u8 1 port) (marshal type x port))))
   .unmarshal: (λ (port) (if (zero? (read-u8 port)) (void) (unmarshal type port))))
-(def (Maybe type) {(:: @ Maybe.) (type) sexp: `(Maybe ,(.@ type sexp))})
+(def (Maybe (type :~ object?)) {(:: @ Maybe.) (type) sexp: `(Maybe ,(.@ type sexp))})
 
 (define-type (OrFalse. @ [methods.bytes<-marshal Type.] type)
   .gerbil-type: (let (gt (and (.slot? type '.gerbil-type) (.@ type .gerbil-type)))
@@ -26,7 +26,7 @@
   .marshal: (λ (x port) (cond (x (write-u8 1 port) (marshal type x port))
                               (else (write-u8 0 port))))
   .unmarshal: (λ (port) (and (not (zero? (read-u8 port))) (unmarshal type port))))
-(def (OrFalse type) {(:: @ OrFalse.) (type) sexp: `(OrFalse ,(.@ type sexp))})
+(def (OrFalse (type :~ object?)) {(:: @ OrFalse.) (type) sexp: `(OrFalse ,(.@ type sexp))})
 
 ;; Gerbil v0.19 first-class `#f`-nullable Type aligned with `:?` / `(Maybe T)` in `:gerbil/core`.
 ;; Retains POO's existing `Maybe` (`#!void | T`) and `OrFalse` 100% unchanged.

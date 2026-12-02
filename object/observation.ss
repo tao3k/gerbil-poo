@@ -2,9 +2,9 @@
 ;;; Included by object.ss in its original namespace; no extra runtime image.
 ;; MOP read records live on the receiver and are cleared with its receiver-local cache.
 ;; A retained record may retain its receiver; no global registry retains either.
-(def (object-read-table self)
-  (or (object-%reads self)
-      (let (table (make-hash-table seed: (%graph-table-seed))) (set! (object-%reads self) table) table)))
+(def (object-read-table (self : object))
+  (or self.%reads
+      (let (table (make-hash-table seed: (%graph-table-seed))) (set! self.%reads table) table)))
 ;; Authenticate issuance and the pinned route before checking receiver freshness.
 ;; Issuance authenticates the final read class before either internal call.
 ;; Use the SAME physical fields as the issuer. Symbolic inspection metadata
@@ -18,27 +18,29 @@
 (def object-read-key record-key-field)
 (def object-read-dependencies record-dependencies-field)
 (def object-read-value record-value-field)
-(def (object-read-current? read)
-  (and (object-read-issued? read)
-       (begin (require-object-read-route! read)
-              (object-issued-read-current? read))))
+(def (object-read-current? read) => :boolean
+  (if (and (object-read-issued? read)
+           (begin (require-object-read-route! read)
+                  (object-issued-read-current? read)))
+    #t #f))
 ;; Inspect only receiver-owned state after the caller has authenticated the record.
-(def (object-issued-read-current? read)
+(def (object-issued-read-current? read) => :boolean
   (def self (slot-read-receiver read))
   (def key (object-read-key read))
-  (and (= (slot-read-revision read) (object-revision self))
-       (cond
-         ((and (pair? key) (eq? (car key) 'bootstrap))
-          (let (anchor (bootstrap-anchor self (cadr key)))
-            (and anchor (eq? (cdr anchor) (object-read-value read)))))
-         ((not (eq? (record-instance-field read) (object-%instance self))) #f)
-         ((and (pair? key) (eq? (car key) 'cache-miss))
-          (not (hash-key? (object-%instance self) (cadr key))))
-         (else
-          (and (object-%reads self) (eq? read (hash-get (object-%reads self) key))
-               (or (pair? key)
-                   (eq? (object-read-value read)
-                        (hash-ref (object-%instance self) key absent-value))))))))
+  (if (and (= (slot-read-revision read) (object-revision self))
+           (cond
+             ((and (pair? key) (eq? (car key) 'bootstrap))
+              (let (anchor (bootstrap-anchor self (cadr key)))
+                (and anchor (eq? (cdr anchor) (object-read-value read)))))
+             ((not (eq? (record-instance-field read) (object-%instance self))) #f)
+             ((and (pair? key) (eq? (car key) 'cache-miss))
+              (not (hash-key? (object-%instance self) (cadr key))))
+             (else
+              (and (object-%reads self) (eq? read (hash-get (object-%reads self) key))
+                   (or (pair? key)
+                       (eq? (object-read-value read)
+                            (hash-ref (object-%instance self) key absent-value)))))))
+    #t #f))
 ;; Trusted implementation access to the one existing writer; it remains absent
 ;; from the read-route public exports. Ordinary consumers receive only checks.
 (extern namespace: clan/poo/object/read-route %issue-read %pure-read-sweep? %read-index-size-effect-free?)
@@ -63,12 +65,12 @@
            values))))
 ;; Record the current receiver revision and instance. Include the read that
 ;; captured slot preparation among the new record's dependencies.
-(def (object-record-read self key value dependencies)
-  (def preparation (and (object-%reads self) (hash-get (object-%reads self) '(preparation))))
+(def (object-record-read (self : object) key value (dependencies : :list))
+  (def preparation (and self.%reads (hash-get self.%reads '(preparation))))
   (def parents
     (if (and preparation (not (and (pair? key) (memq (car key) '(preparation bootstrap)))))
       (cons preparation dependencies) dependencies))
-  (issue-object-read self key (object-revision self) (object-%instance self) value parents object-read-current?))
+  (issue-object-read self key (object-revision self) self.%instance value parents object-read-current?))
 
 ;; Check the receiver's read table and cached values before looking in either.
 (def (require-object-read-route! read)
@@ -78,7 +80,7 @@
 
 ;; A private replay vector stores six fields per receiver. They are borrowed
 ;; after route admission and read only during the current sweep.
-(def (open-receiver-read-route! read fields offset)
+(def (open-receiver-read-route! read (fields : :vector) (offset : :fixnum))
   (require-object-read-route! read)
   (def receiver (slot-read-receiver read))
   (def instance (object-%instance receiver))
@@ -90,26 +92,27 @@
     (##vector-set! fields offset route)
     route))
 
-(def (admitted-vector-current? read key reads fields offset)
+(def (admitted-vector-current? read key reads (fields : :vector) (offset : :fixnum)) => :boolean
   (def missing (##vector-ref fields (##fx+ offset 3)))
   (def (value-at name)
     (let (index (symbolic-table-ref (##vector-ref fields (##fx+ offset 1)) name #f))
       (if index (vector-ref (##vector-ref fields (##fx+ offset 2)) index) missing)))
-  (and (= (slot-read-revision read) (##vector-ref fields (##fx+ offset 5)))
-       (eq? (record-instance-field read) (##vector-ref fields (##fx+ offset 4)))
-       (if (and (pair? key) (eq? (car key) 'cache-miss))
-         (eq? (value-at (cadr key)) missing)
-         (and (eq? read (raw-table-ref reads key #f))
-              (or (pair? key)
-                  (let (value (value-at key))
-                    (eq? (record-value-field read)
-                         (if (eq? value missing) absent-value value))))))))
+  (if (and (= (slot-read-revision read) (##vector-ref fields (##fx+ offset 5)))
+           (eq? (record-instance-field read) (##vector-ref fields (##fx+ offset 4)))
+           (if (and (pair? key) (eq? (car key) 'cache-miss))
+             (eq? (value-at (cadr key)) missing)
+             (and (eq? read (raw-table-ref reads key #f))
+                  (or (pair? key)
+                      (let (value (value-at key))
+                        (eq? (record-value-field read)
+                             (if (eq? value missing) absent-value value)))))))
+    #t #f))
 
 ;; Only the fixed checker below runs in this sweep. The original key and live
 ;; checks stay in record order; no author work or observation is dispatched.
 ;; Each invocation owns fresh flags, including the callback-return invocation.
 ;; The projection's receiver index stores identities/positions, never approval.
-(def (require-current-read-sweep! reads receivers positions current! authenticate?)
+(def (require-current-read-sweep! (reads : :list) receivers positions (current! : :procedure) (authenticate? : :boolean))
   (if (or (not positions) (not (%pure-read-sweep?)))
     (for-each current! reads)
     ;; Interface sizing may itself change a record after issuance preflight.
@@ -170,8 +173,8 @@
       (def key (object-read-key read))
       (unless (symbol? key) (%require-read-key! key))
       key)
-    (def (bootstrap-key? key)
-      (and (pair? key) (eq? (car key) 'bootstrap)))
+    (def (bootstrap-key? key) => :boolean
+      (if (and (pair? key) (eq? (car key) 'bootstrap)) #t #f))
     (def (require-group-read-live! read key fields offset)
       (def reads (and fields
                       (or (##vector-ref fields offset)
@@ -200,10 +203,11 @@
                                   (require-group-read-live! read key routes
                                     (##fx* 6 (##vector-ref positions position))))
                                 (loop (cdr rest) (##fx+ position 1)))))))))))))
-    (def (same-roots? roots saved)
-      (if (null? saved) (null? roots)
-        (and (pair? roots) (eq? (car roots) (car saved))
-             (same-roots? (cdr roots) (cdr saved)))))
+    (def (same-roots? roots (saved : :list)) => :boolean
+      (if (if (null? saved) (null? roots)
+            (and (pair? roots) (eq? (car roots) (car saved))
+                 (same-roots? (cdr roots) (cdr saved))))
+        #t #f))
     (def (build owner roots (visit-index #f))
       (def indexed? (%pure-read-sweep?))
       (def seen (or (and visit-index (car visit-index)) (make-hash-table-eq)))
@@ -264,21 +268,21 @@
               (table-set! owners roots owner)
               next)
             (build #f roots))))))
-    (def (apply-projection selected consume fixed-result?)
-      (def traversal (projection-reads selected))
+    (def (apply-projection (selected : projection) (consume : :procedure) (fixed-result? : :boolean))
+      (def traversal selected.reads)
       ;; The receiver set is private/read-only. Nested frames and unwind remain
       ;; per call; sharing structure never shares a populated DFS seen table.
       (if fixed-result?
         ;; Selection already authenticated the whole issued traversal. The
         ;; fixed result has no callback before or after this live check.
-        (consume traversal require-live! (projection-receivers selected) (projection-positions selected))
+        (consume traversal require-live! selected.receivers selected.positions)
         (parameterize ((active-read-replays
-                        (cons (projection-receivers selected) (active-read-replays))))
-          (begin0 (consume traversal require-current! (projection-receivers selected) (projection-positions selected))
+                        (cons selected.receivers (active-read-replays))))
+          (begin0 (consume traversal require-current! selected.receivers selected.positions)
             (without-observation
               (lambda () (require-current-read-sweep! traversal
-                (projection-receivers selected) (projection-positions selected) require-current! #t)))))))
-    (def (with-projection roots consume retain? fixed-result?)
+                selected.receivers selected.positions require-current! #t)))))))
+    (def (with-projection roots (consume : :procedure) (retain? : :boolean) (fixed-result? : :boolean))
       ;; Fresh captures do not need a cache owner or weak entry.
       (def selected (without-observation
         (lambda () (if retain? (obtain roots) (using (roots :~ list?) (build #f roots))))))
@@ -358,15 +362,14 @@
                 (unless (eq? source self) (depend-on-object! self source)))
               (if static-read? (bind-group reads receivers positions static-read?) (void)))
             #f #f))))))
-(def (with-slot-dependencies self action)
-  (using ((self :~ object?) (action :~ procedure?))
-    (def revision (object-revision self))
-    (defvalues (value roots) (%call-with-recorded-slot-reads action))
-    (unless (= revision (object-revision self)) (error "object changed during dependency capture"))
-    (%register-slot-dependencies! self roots)
-    ;; Keep the original occurrences without delivering observer callbacks twice.
-    (%record-slot-reads! roots)
-    value))
+(def (with-slot-dependencies (self : object) (action : :procedure))
+  (def revision (object-revision self))
+  (defvalues (value roots) (%call-with-recorded-slot-reads action))
+  (unless (= revision (object-revision self)) (error "object changed during dependency capture"))
+  (%register-slot-dependencies! self roots)
+  ;; Keep the original occurrences without delivering observer callbacks twice.
+  (%record-slot-reads! roots)
+  value)
 
 ;; Replay authenticated reads under the same guarded source set and final check.
 (def (call-with-current-slot-reads roots action)
@@ -379,7 +382,7 @@
 (def (%replay-fresh-slot-reads! roots)
   (replay-read-list! roots void #f))
 
-(def (replay-read-list! roots observe retain?)
+(def (replay-read-list! roots observe (retain? : :boolean))
   (if (and (eq? observe void) (%pure-read-sweep?))
     (begin (%call-with-current-slot-reads roots void retain?) (void))
     (call-with-issued-reads roots
@@ -398,7 +401,7 @@
 ;; The Type catalog's warm path delivers ORIGINAL records into its caller's
 ;; frame. Keep the same selected write protection across work and delivery, not
 ;; only the initial check. Metadata inspection itself remains unobserved.
-(def (reobserve-slot-reads! roots (work void))
+(def (reobserve-slot-reads! roots (work : :procedure := void))
   (call-with-issued-reads roots
     (lambda (reads current! _receivers)
       (without-observation (lambda () (for-each current! reads)))
@@ -411,19 +414,19 @@
           (%deliver-slot-read read (object-read-value read))) reads)) #t))
 
 ;; Deliver the saved read or create one for an explicitly assigned value.
-(def (object-deliver-value self slot value)
+(def (object-deliver-value (self : object) (slot : :symbol) value)
   (def table (object-read-table self))
   (def read
     (or (hash-get table slot)
         ;; Explicit instance writes are values, never inferred computed traces.
-        (and (object-%overrides self) (hash-key? (object-%overrides self) slot)
-             (eq? value (hash-ref (object-%overrides self) slot))
+        (and self.%overrides (hash-key? self.%overrides slot)
+             (eq? value (hash-ref self.%overrides slot))
              (let (read (object-record-read self slot value '()))
                (hash-put! table slot read) read))))
   (unless read (error "unrecorded cached slot" slot))
   (%deliver-slot-read read value))
 ;; Expose pinned bootstrap values without demanding recursive object construction.
-(def (object-read-bootstrap self slot anchor)
+(def (object-read-bootstrap (self : object) (slot : :symbol) (anchor : :pair))
   (def key (list 'bootstrap slot))
   (%slot-read-demand! self key)
   (def table (object-read-table self))
@@ -434,7 +437,7 @@
   (%deliver-slot-read read (cdr anchor)))
 ;; Structural preparation can itself read MOP configuration. Retain its FIRST
 ;; preparation dependencies even when later name/presence queries are hot.
-(def (object-read-query self key action cache?: (cache? #t) presence: (slot #f))
+(def (object-read-query (self : object) key (action : :procedure) cache?: (cache? : :boolean := #t) presence: (slot #f))
   (%slot-read-demand! self key)
   (def revision (object-revision self))
   ;; Check after the precheck, which can edit the receiver. A local indexed

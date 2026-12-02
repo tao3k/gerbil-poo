@@ -20,19 +20,20 @@
 (def (scalar-recognizer name) (agetq name scalar-recognizers))
 ;; One constructor vocabulary owns prototype/Mu binder admission. A constructor
 ;; cannot become a free Type variable merely because a caller uses another phase.
-(def (type-constructor? name)
-  (or (and (scalar-recognizer name) #t)
-      (and (memq name '(Z/ UIntN IntN BytesN IntegerRange Exactly Enum List Maybe OrFalse Tuple Pair Map Sum Union Or Record
-                       TypeValuePair Function CaseFunction Object Row Mu)) #t)))
+(def (type-constructor? name) => :boolean
+  (if (or (scalar-recognizer name)
+          (memq name '(Z/ UIntN IntN BytesN IntegerRange Exactly Enum List Maybe OrFalse Tuple Pair Map Sum Union Or Record
+                       TypeValuePair Function CaseFunction Object Row Mu)))
+    #t #f))
 ;; Protocol failures remain separate from false judgments and callback exceptions.
 (deferror-class TypeRefusal () type-refusal?)
 ;; Inspect controlled failure without depending on diagnostic formatting.
-(def (type-refusal-kind cause) (car (Error-irritants cause)))
+(def (type-refusal-kind (cause : Error)) (car (Error-irritants cause)))
 ;; No failed operation returns a partial descriptor or accepted substitution.
-(def (refuse-type kind message . details)
+(def (refuse-type (kind : :symbol) (message : :string) . details)
   (raise (TypeRefusal message irritants: (cons kind details))))
 ;; One request shares this counter across parsing, expansion, search and building.
-(def (type-work budget)
+(def (type-work budget) => :procedure
   (require-value budget (in-range-inclusive? 1 1048576)
     (lambda () (refuse-type 'malformed "Type work budget must be in 1..1048576" budget)))
   (let (remaining budget)
@@ -40,7 +41,7 @@
       (when (zero? remaining) (refuse-type 'exhausted "Type work budget exhausted"))
       (set! remaining (- remaining 1)))))
 ;; Visit pairs before list operations. Physical cycles and deep spines refuse.
-(def (bounded-type-data term work)
+(def (bounded-type-data term (work : :procedure))
   (let walk ((value term) (depth 64))
     (work)
     (when (zero? depth) (refuse-type 'exhausted "Type expression depth exhausted"))
@@ -53,20 +54,21 @@
 ;; Own one finite syntax input before getters, Type admission or schema refresh.
 ;; Reuse the shared depth/work guard and copier; leaf Type identities, literal
 ;; tokens and private binding stamps are preserved, not reconstructed from sexp.
-(def (capture-type-data term work)
+(def (capture-type-data term (work : :procedure))
   (bounded-type-data term work)
   (copy-type term))
 
 ;; Only immutable scalar literals enter the decidable Exactly/Enum algebra.
 ;; Protocol escapes stay literal metadata, never Type variables or recognizers.
-(def (literal-type-value? value)
-  (or (boolean? value) (exact-integer? value) (keyword? value) (symbol? value)
-      (eq? value #!key) (eq? value #!rest)))
+(def (literal-type-value? value) => :boolean
+  (if (or (boolean? value) (exact-integer? value) (keyword? value) (symbol? value)
+          (eq? value #!key) (eq? value #!rest))
+    #t #f))
 
 ;; Admit literal keyword metadata before using Gerbil's plist conversion.
 ;; Duplicate/unknown names remain typed protocol refusals, not host binder policy.
 ;; Return standard source order so every consumer shares one association protocol.
-(def (literal-options entries allowed)
+(def (literal-options entries (allowed : :list))
   (unless (and (list? entries) (even? (length entries)))
     (refuse-type 'malformed "Expected complete literal keyword bindings" entries))
   (def bindings (plist->alist entries))
@@ -76,12 +78,12 @@
     (refuse-type 'malformed "Invalid or duplicate literal option" entries))
   bindings)
 ;; Function metadata now uses the same standard source-ordered option reader.
-(def (function-options term)
+(def (function-options (term : :pair))
   (literal-options (cdddr term) '(optional: keywords: required-keywords: rest:)))
 ;; False means unbounded, including an explicit false binding. Endpoints are
 ;; literal exact integers, not Type parameters or expressions to evaluate.
 ;; Reversed endpoints denote an empty range, matching the existing constructor.
-(def (range-bounds term)
+(def (range-bounds (term : :pair)) => :pair
   (def options (literal-options (cdr term) '(min: max:)))
   (def lower (agetq min: options)) (def upper (agetq max: options))
   (unless (and (or (not lower) (exact-integer? lower))
@@ -96,7 +98,7 @@
 ;; Admit literal widths before exponentiation or constructing a cached descriptor.
 ;; Numeric metadata is bounded to 4096 bits, byte lengths to 65536. Charge one
 ;; work unit per 64 bits/bytes; no width expression, allocation or user code runs.
-(def (descriptor-width term work)
+(def (descriptor-width (term : :list) (work : :procedure))
   (unless (and (= (length term) 2) (exact-integer? (cadr term))
                (>= (cadr term) (if (eq? (car term) 'IntN) 1 0)))
     (refuse-type 'malformed "Descriptor needs one literal nonnegative width (IntN >= 1)" term))
@@ -110,7 +112,7 @@
 ;; Admit a literal positive modulus before constructing the existing Z/ Type.
 ;; Bound and charge its bit metadata like widths; never enumerate its residues,
 ;; execute modular arithmetic or interpret a Type parameter as a numeric value.
-(def (descriptor-modulus term work)
+(def (descriptor-modulus (term : :list) (work : :procedure))
   (unless (and (= (length term) 2) (positive-integer? (cadr term)))
     (refuse-type 'malformed "Z/ needs one literal positive exact modulus" term))
   (def modulus (cadr term))
@@ -122,21 +124,21 @@
   modulus)
 ;; Project an admitted numeric width to the existing inclusive interval algebra.
 ;; Keep its original descriptor kind and width in all source/artifact metadata.
-(def (fixed-integer-bounds term)
+(def (fixed-integer-bounds (term : :pair)) => :pair
   (def bits (cadr term))
   (if (eq? (car term) 'UIntN)
     (cons 0 (1- (arithmetic-shift 1 bits)))
     (let (half (arithmetic-shift 1 (1- bits))) (cons (- half) (1- half)))))
 ;; Canonical spelling matches IntegerRange's existing min/max order and omission
 ;; of unbounded endpoints; it does not collapse descriptor kinds into Integer/UInt.
-(def (canonical-range term)
+(def (canonical-range (term : :pair))
   (def bounds (range-bounds term))
   (append '(IntegerRange) (if (car bounds) (list min: (car bounds)) [])
     (if (cdr bounds) (list max: (cdr bounds)) [])))
 ;; Bind the existing Function schema once for each consumer. Gerbil's agetq
 ;; preserves explicit false and supplies only literal metadata defaults; it does
 ;; not evaluate optional argument values, validators or a target procedure.
-(def (call-with-function-types term consume)
+(def (call-with-function-types (term : :pair) (consume : :procedure))
   (def options (function-options term))
   (consume (cadr term) (caddr term) (agetq optional: options [])
     (agetq keywords: options []) (agetq required-keywords: options []) (agetq rest: options #f)))
@@ -144,7 +146,7 @@
 ;; Use the same option order/default omission as the existing Function descriptor.
 ;; Child Type order, keyword declarations and required-key order remain literal.
 ;; Retain any nonempty required-key metadata so malformed input cannot disappear.
-(def (canonical-function term)
+(def (canonical-function (term : :pair))
   (call-with-function-types term
     (lambda (outputs inputs optional keywords required rest)
       (append (list 'Function outputs inputs)
@@ -153,7 +155,7 @@
 
 ;; Transform only Type positions. Keyword labels and required-key metadata remain
 ;; literal, even when their spelling equals a prototype parameter name.
-(def (map-function-types term transform)
+(def (map-function-types (term : :pair) (transform : :procedure))
   (cons* 'Function (map transform (cadr term)) (map transform (caddr term))
     (alist->plist
       (map-in-order (lambda (entry)
@@ -167,20 +169,20 @@
         (function-options term)))))
 ;; Flatten only contravariant Type positions using the constructor's defaults.
 ;; Source keyword order is retained; no supplied argument/default is constructed.
-(def (function-input-types term)
+(def (function-input-types (term : :pair))
   (call-with-function-types term
     (lambda (_outputs inputs optional keywords _required rest)
       (append inputs optional (map cdr keywords) (if rest (list rest) [])))))
 ;; Sum's keyword tags are literal metadata, never binders or Type variables.
 ;; Preserve declaration order while mapping only the associated payload Types.
-(def (map-sum-types term transform)
+(def (map-sum-types (term : :pair) (transform : :procedure))
   (cons 'Sum (let loop ((entries (cdr term)))
     (if (null? entries) []
       (cons (car entries) (cons (transform (cadr entries)) (loop (cddr entries))))))))
 ;; Traverse admitted Type children without treating literal tags, arrows, row
 ;; markers or Mu binders/depth as Types. Ordinary transforms retain wire spelling;
 ;; only explicit canonicalization puts Map arrows into their common shape.
-(def (map-type-children term transform (canonical? #f))
+(def (map-type-children (term : :pair) (transform : :procedure) (canonical? #f))
   (case (car term)
     ((Exactly Enum Z/ UIntN IntN BytesN) term)
     ((IntegerRange) (if canonical? (canonical-range term) term))
@@ -200,37 +202,38 @@
 ;; Candidate deduplication canonicalizes syntax without expanding Mu or splicing
 ;; rows. Complete substitution must still reject newly nested/negative recursion;
 ;; erasing a candidate's binders before that check would bypass admission.
-(def (canonical-type term work)
+(def (canonical-type term (work : :procedure))
   (work)
   (if (pair? term) (map-type-children term (cut canonical-type <> work) #t) term))
 ;; Recursion must cross a data carrier and remain positive. Nested Mu binders and
 ;; row-tail recursion are unsupported; Function arguments cannot mention self.
-(def (guarded-body? term name work)
-  (let walk ((value term) (guarded? #f) (positive? #t))
-    (work)
-    (cond ((eq? value name) (and guarded? positive?))
-          ((not (pair? value)) #t)
-          (else
-           (case (car value)
-             ((Mu) #f)
-             ((CaseFunction) (andmap (lambda (clause) (walk clause guarded? positive?)) (cdr value)))
-             ((Function)
-              (and (andmap (lambda (x) (walk x guarded? positive?)) (cadr value))
-                   (andmap (lambda (x) (walk x guarded? #f)) (function-input-types value))))
-             ((Object Record)
-              (and (andmap (lambda (field) (walk (cadr field) #t positive?)) (cadr value))
-                   (or (not (pair? (caddr value))) (walk (cadr (caddr value)) #f #f))))
-             ((Map) (if (eq? (caddr value) '<-)
-                      (and (walk (cadr value) #t positive?) (walk (cadddr value) #f #f))
-                      (and (walk (cadr value) #f #f) (walk (cadddr value) #t positive?))))
-             ((Sum) (let loop ((entries (cdr value)))
-                      (or (null? entries)
-                          (and (walk (cadr entries) #t positive?) (loop (cddr entries))))))
-             ((List Maybe OrFalse Tuple Pair Union Or) (andmap (lambda (x) (walk x #t positive?)) (cdr value)))
-             (else #t))))))
+(def (guarded-body? term (name : :symbol) (work : :procedure)) => :boolean
+  (if (let walk ((value term) (guarded? #f) (positive? #t))
+        (work)
+        (cond ((eq? value name) (and guarded? positive?))
+              ((not (pair? value)) #t)
+              (else
+               (case (car value)
+                 ((Mu) #f)
+                 ((CaseFunction) (andmap (lambda (clause) (walk clause guarded? positive?)) (cdr value)))
+                 ((Function)
+                  (and (andmap (lambda (x) (walk x guarded? positive?)) (cadr value))
+                       (andmap (lambda (x) (walk x guarded? #f)) (function-input-types value))))
+                 ((Object Record)
+                  (and (andmap (lambda (field) (walk (cadr field) #t positive?)) (cadr value))
+                       (or (not (pair? (caddr value))) (walk (cadr (caddr value)) #f #f))))
+                 ((Map) (if (eq? (caddr value) '<-)
+                          (and (walk (cadr value) #t positive?) (walk (cadddr value) #f #f))
+                          (and (walk (cadr value) #f #f) (walk (cadddr value) #t positive?))))
+                 ((Sum) (let loop ((entries (cdr value)))
+                          (or (null? entries)
+                              (and (walk (cadr entries) #t positive?) (loop (cddr entries))))))
+                 ((List Maybe OrFalse Tuple Pair Union Or) (andmap (lambda (x) (walk x #t positive?)) (cdr value)))
+                 (else #t)))))
+    #t #f))
 ;; Admit syntax independently of subtype decisions. Field labels are unique
 ;; symbols, not type variables; row tails are open/closed or (Row expression).
-(def (type-expression term variables work)
+(def (type-expression term (variables : :list) (work : :procedure))
   (call-with-current-catalogs work (lambda ()
     (bounded-type-data term work)
     (let check ((value term) (variables variables))
@@ -334,7 +337,7 @@
     term)))
   ;; Syntax-directed substitution preserves literal field labels and avoids capture
   ;; by Mu. Row positions are substituted as Types then kind/disjointness checked.
-  (def (substitute-type term substitution work)
+  (def (substitute-type term (substitution : :list) (work : :procedure))
     (work)
     (cond
      ((symbol? term) (let (binding (assq term substitution)) (if binding (cdr binding) term)))

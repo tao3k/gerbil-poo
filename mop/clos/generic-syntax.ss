@@ -17,7 +17,7 @@
   ;; A single application of a runtime binding to required parameters cannot
   ;; expand a macro that mentions the next-method bindings. Leave other
   ;; expressions on the framed entry, including callbacks in initializers.
-  (def (frameless-method-expression? body required)
+  (def (frameless-method-expression? (body : :list) (required : :list)) => :boolean
     (def (eligible-name? id)
       (and (identifier? id) (not (memq (syntax-e id) '(call-next-method next-method-p)))))
     (def (parameter? id)
@@ -25,15 +25,16 @@
            (ormap (lambda (parameter)
                     (bound-identifier=? id (clos-parameter-declaration-ir-variable parameter)))
                   required)))
-    (and (pair? body) (null? (cdr body))
-         (or (parameter? (car body))
-             (syntax-case (car body) ()
-               ((operator operand ...)
-                (and (eligible-name? #'operator)
-                     (or (parameter? #'operator)
-                         (runtime-binding? (resolve-identifier #'operator)))
-                     (andmap parameter? (syntax->list #'(operand ...)))))
-               (_ #f)))))
+    (if (and (pair? body) (null? (cdr body))
+             (or (parameter? (car body))
+                 (syntax-case (car body) ()
+                   ((operator operand ...)
+                    (and (eligible-name? #'operator)
+                         (or (parameter? #'operator)
+                             (runtime-binding? (resolve-identifier #'operator)))
+                         (andmap parameter? (syntax->list #'(operand ...)))))
+                   (_ #f))))
+      #t #f))
 
   (def (clos-generic-binding-identifier name)
     (let* ((datum (syntax->datum name))
@@ -49,8 +50,7 @@
   ;;; identifier remains a hygienic lexical reference to a POO descriptor.
   ;;; Combination arguments configure a fresh inert descriptor at declaration
   ;;; evaluation time, leaving the named combination type unchanged.
-  ;; : (-> ClosMethodCombinationReferenceDeclarationIR Syntax)
-  (def (lower-method-combination-reference reference)
+  (def (lower-method-combination-reference (reference : clos-method-combination-reference-declaration-ir))
     (let* ((name
             (clos-method-combination-reference-declaration-ir-name reference))
            (arguments
@@ -67,8 +67,7 @@
           #'(clos-configure-method-combination
              (clos-resolve-method-combination base) argument ...)))))
 
-  ;; : (-> ClosGenericDeclarationIR Syntax Syntax)
-  (def (lower-clos-generic ir source)
+  (def (lower-clos-generic (ir : clos-generic-declaration-ir) source)
     (let* ((name (clos-generic-declaration-ir-name ir))
            (binding (clos-generic-binding-identifier name))
            (lambda-ir (clos-generic-declaration-ir-lambda-list ir))
@@ -143,8 +142,7 @@
             method-effect ...
             binding)))))
 
-  ;; : (-> ClosParameterDeclarationIR Syntax)
-  (def (lower-method-specializer parameter)
+  (def (lower-method-specializer (parameter : clos-parameter-declaration-ir))
     (case (clos-parameter-declaration-ir-kind parameter)
       ((any) #'(clos-any-specializer))
       ((class)
@@ -158,8 +156,7 @@
          #'(clos-eql-specializer target)))
       (else (error "unknown CLOS specializer IR"))))
 
-  ;; : (-> ClosOptionalDeclarationIR Natural Syntax [Syntax])
-  (def (lower-optional-bindings optional index arguments)
+  (def (lower-optional-bindings (optional : clos-optional-declaration-ir) (index : :fixnum) arguments)
     (let ((variable (clos-optional-declaration-ir-variable optional))
           (initform (clos-optional-declaration-ir-initform optional))
           (supplied (clos-optional-declaration-ir-supplied optional)))
@@ -177,8 +174,7 @@
                value-binding))
             (list value-binding))))))
 
-  ;; : (-> ClosKeyDeclarationIR Natural Syntax [Syntax])
-  (def (lower-key-bindings key start arguments)
+  (def (lower-key-bindings (key : clos-key-declaration-ir) (start : :fixnum) arguments)
     (let ((name (clos-key-declaration-ir-name key))
           (variable (clos-key-declaration-ir-variable key))
           (initform (clos-key-declaration-ir-initform key))
@@ -195,8 +191,7 @@
                    (let (entry (clos-key-argument arguments start 'name))
                      (if (car entry) (cdr entry) initform))))))))
 
-  ;; : (-> ClosMethodDeclarationIR Syntax Syntax)
-  (def (lower-clos-method ir source (deferred? #f))
+  (def (lower-clos-method (ir : clos-method-declaration-ir) source (deferred? #f))
     (let* ((name (clos-method-declaration-ir-name ir))
            (binding (clos-generic-binding-identifier name))
            (qualifier (clos-method-declaration-ir-qualifier ir))

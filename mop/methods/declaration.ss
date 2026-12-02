@@ -25,7 +25,7 @@
 ;; immutable cache owner. It is private transport, not another declaration AST.
 (defstruct declared-methods (signature declarations certificate source) final: #t)
 ;; Return only the existing dispatch certificate for explicit revision/publication.
-(def (declared-snapshot group)
+(def (declared-snapshot (group : declared-methods))
   (def source (declared-methods-source group))
   (def certificate (begin (check-signature-source! source) (force (declared-methods-certificate group))))
   ;; A cold promise may execute deferred edit-compilation hooks. Recheck after
@@ -34,7 +34,7 @@
   certificate)
 ;; Invoke the established typed dispatcher. Transfer the complete cache successor
 ;; only after success; do not mutate the receiver or cache approval/body results.
-(def (invoke-declared group arguments)
+(def (invoke-declared (group : declared-methods) (arguments : :list))
   (def current (declared-snapshot group))
   (defvalues (result next) (apply extension.invoke current arguments))
   (def successor (begin
@@ -47,9 +47,9 @@
     (values result successor)))
 ;; Read the optional signature without treating a stored false as an absent field.
 ;; A signature is an existing negative-watch certificate, shared by identity.
-(def (method-signature metadata)
-  (if (.has? metadata signature)
-    (let (signature (.@ metadata signature))
+(def (method-signature (meta : object))
+  (if (.has? meta signature)
+    (let (signature (.@ meta signature))
       (unless (extension.certificate? signature) (error "invalid declared generic signature")) signature)
     #f))
 ;; Assemble inherited declaration data; Gerbil promises publish the COMPLETE
@@ -59,7 +59,7 @@
 ;; path, while each explicit batch keeps existing contribute/register order.
 ;; Registration and negative failures propagate with their existing phase/cause;
 ;; no partially installed certificate escapes and no method body runs at construction.
-(def (compile-declared signature local parent)
+(def (compile-declared (signature :~ extension.certificate?) (local : :list) parent) => declared-methods
   (unless (or (null? parent)
               (and (declared-methods? parent) (eq? signature (declared-methods-signature parent))))
     (error "inherited generic signature conflicts"))
@@ -71,13 +71,13 @@
     (declared-source signature)))
 ;; Each compiled Slot combines its local source-ordered block with the SAME
 ;; final receiver's delayed inherited group. Slot metadata edits recompile normally.
-(def (method-slot name metadata)
+(def (method-slot (name : :symbol) (meta : object))
   (def descriptor (.o (:: @ (instance Slot))
     (method-fragment method-marker)
-    (signature (method-signature metadata))
-    (contributions (.@ metadata contributions))
-    (admit (if (.has? metadata admit) (.@ metadata admit) combination.standard-contribution?))
-    (hidden (let (hidden? (if (.has? metadata hidden) (.@ metadata hidden) #f))
+    (signature (method-signature meta))
+    (contributions (.@ meta contributions))
+    (admit (if (.has? meta admit) (.@ meta admit) combination.standard-contribution?))
+    (hidden (let (hidden? (if (.has? meta hidden) (.@ meta hidden) #f))
       (unless (boolean? hidden?) (error "method visibility must be Boolean")) hidden?))
     (compute (lambda (self inherited)
       (let* ((local (admit-contributions (.@ @ admit) (.@ @ contributions)))
@@ -92,21 +92,22 @@
             (compile-declared (.@ @ signature) local parent))
           (begin (unless (list? parent) (error "inherited method slot is not a fragment list"))
             (append local parent))))))))
-  (depend-on-object! descriptor metadata)
+  (depend-on-object! descriptor meta)
   (admit-contributions (.@ descriptor admit) (.@ descriptor contributions))
   (when (.@ descriptor signature)
     (unless (eq? (.@ descriptor admit) metadata.declaration?) (error "typed generic requires method declarations"))
     (for-each (lambda (declaration) (depend-on-object! descriptor declaration)) (.@ descriptor contributions)))
   descriptor)
 ;; Recognize only this protocol's method descriptors, never similarly named records.
-(def (method-slot? descriptor)
-  (and (object? descriptor) (.has? descriptor method-fragment)
-       (eq? (.@ descriptor method-fragment) method-marker)))
+(def (method-slot? descriptor) => :boolean
+  (if (and (object? descriptor) (.has? descriptor method-fragment)
+           (eq? (.@ descriptor method-fragment) method-marker))
+    #t #f))
 ;; Combine duplicate method names in first-occurrence order. Ordinary slot collisions,
 ;; mixed policies or conflicting visibility refuse before receiver construction.
 ;; The fold accumulator has distinct keys: standard aremq therefore removes its
 ;; only previous entry, preserving all unrelated pairs and their relative order.
-(def (merge-method-fragments entries)
+(def (merge-method-fragments (entries : :list))
   (foldr (lambda (entry rest)
     (def previous (assq (car entry) rest))
     (if (not previous) (cons entry rest)
@@ -152,24 +153,24 @@
     (signature certified) (contributions declarations) (admit metadata.declaration?) (hidden hidden?))))
 ;; Standard, simple, forwarding, inner and Simula adapters all reuse existing
 ;; interpreters. They are functions suitable for .defgeneric's combination: option.
-(def (standard-combination parts arguments)
+(def (standard-combination parts (arguments : :list))
   (combination.effective (admit-contributions combination.standard-contribution? parts) arguments
     (lambda (_) (error "no primary method"))))
 ;; Custom simple policies retain their existing short-circuit/failure semantics.
-(def (simple-combination policy)
+(def (simple-combination (policy : object)) => :procedure
   (lambda (parts arguments)
     (combination.simple-effective policy (admit-contributions combination.simple-contribution? parts) arguments)))
 ;; Forwarding validates every replacement payload through the supplied Type.
-(def (forwarding-combination payload-type)
+(def (forwarding-combination (payload-type : object)) => :procedure
   (lambda (parts arguments)
     (combination.forward-effective (admit-contributions combination.forward-contribution? parts) arguments
       (lambda (_) (error "no forwarding primary method")) (cut validate payload-type <>))))
 ;; Inner bodies use their existing next-thunk calling convention and terminal.
-(def (inner-combination terminal)
+(def (inner-combination (terminal : :procedure)) => :procedure
   (lambda (parts arguments)
     (combination.inner-chain (admit-contributions procedure? parts) arguments terminal)))
 ;; Simula descriptors keep superclass-first prefixes and reverse suffix unwinding.
-(def (simula-combination parts arguments)
+(def (simula-combination parts (arguments : :list))
   (combination.simula-effective (admit-contributions combination.simula-body? parts) arguments))
 
 ;; Private source stamp binds the checked field expression/path to its exact
@@ -178,7 +179,7 @@
 (defstruct signature-origin (expression path descriptor revision) final: #t)
 ;; Read a factory stamp once while assembling a group. Runtime owners retain
 ;; that exact private record, so public metadata replacement cannot forge it.
-(def (declared-source signature)
+(def (declared-source (signature :~ extension.certificate?))
   (def descriptor (dispatch.function-signature (extension.snapshot signature)))
   (def source (and descriptor (.has? descriptor .declaration-source) (.get descriptor .declaration-source)))
   (when (signature-origin? source)
@@ -190,12 +191,13 @@
 ;; Transitive Type/global callback stability remains an explicit model premise.
 (def (check-signature-source! source)
   (when source
-    (unless (= (object-revision (signature-origin-descriptor source)) (signature-origin-revision source))
-      (refuse-type 'bounds "Declared Function descriptor was revised" (signature-origin-path source)))))
+    (using ((source :- signature-origin))
+      (unless (= (object-revision (signature-origin-descriptor source)) (signature-origin-revision source))
+        (refuse-type 'bounds "Declared Function descriptor was revised" (signature-origin-path source))))))
 ;; Extend the newly compiled Type through the existing MOP before publishing it.
 ;; Its lazy source slot captures one private stamp AFTER the supported edit, so
 ;; the exact final descriptor/revision is known and clones cannot borrow identity.
-(def (signature-descriptor descriptor expression path)
+(def (signature-descriptor (descriptor : object) expression (path : :list)) => object
   (def origin #f)
   (.setslot! descriptor .declaration-source ($computed-slot-spec (lambda (_self _inherited) origin)))
   (set! origin (make-signature-origin (copy-type expression) (map identity path)
@@ -206,7 +208,7 @@
 ;; validate its current grammar, compare the captured snapshot, then recheck live
 ;; descriptor identities/revisions and the closed positional parameter suffix.
 ;; Work belongs to the caller; computed-slot failures retain their original cause.
-(def (admit-instance-source instance captured-expression captured-bindings work (consume identity))
+(def (admit-instance-source (instance : object) captured-expression captured-bindings (work : :procedure) (consume identity))
   (def revision (object-revision instance))
   (def expression (.get instance expression))
   (type-expression expression [] work)
@@ -231,7 +233,7 @@
 ;; optional, keyword, rest and exact output rows use the existing validator;
 ;; clause order remains observable. Dispatch axes are fixed independently of
 ;; variable call length (default: first clause's required positional count).
-(def (instance-signature instance precedence watches
+(def (instance-signature (instance : object) precedence watches
        (combine standard-combination) (accept combination.standard-contribution?) (prepare #f) (budget 8192) (arity #f) (path []))
   (def work (type-work budget))
   ;; Capture the complete field selection before computed source/binding getters.
@@ -261,17 +263,18 @@
 ;; Only explicit Object paths ending at Function/CaseFunction are declaration
 ;; requirements. Other data Types remain under ordinary contract validation; their
 ;; computed values are not forced by method installation.
-(def (signature-catalog? term work)
+(def (signature-catalog? term (work : :procedure)) => :boolean
   (work)
-  (and (pair? term)
-    (case (car term)
-      ((Function CaseFunction) #t)
-      ((Object) (ormap (lambda (field) (signature-catalog? (cadr field) work)) (cadr term)))
-      (else #f))))
+  (if (and (pair? term)
+        (case (car term)
+          ((Function CaseFunction) #t)
+          ((Object) (ormap (lambda (field) (signature-catalog? (cadr field) work)) (cadr term)))
+          (else #f)))
+    #t #f))
 ;; Admit EVERY required named method, not only groups the builder chose to return.
 ;; Source/path/descriptor/revision mismatch refuses before publication. Nested
 ;; carriers reuse object construction guards; finite syntax/work bounds the walk.
-(def (admit-signatures instance receiver captured-expression captured-bindings catalog slots work)
+(def (admit-signatures (instance : object) (receiver : object) captured-expression captured-bindings catalog (slots : :list) (work : :procedure))
   (def origins [])
   (def admitted (admit-instance-source instance captured-expression captured-bindings work
     (lambda (_names)
@@ -334,7 +337,7 @@
 ;; instance; arbitrary earlier callback effects are not rolled back. Inference,
 ;; source capture, live binding checks and signature admission share one quota;
 ;; callbacks retain their own semantics and the process resource limits.
-(def (declare-instance instance build work)
+(def (declare-instance (instance : object) build (work : :procedure))
   (call-with-current-catalogs work (lambda ()
     (using (build :~ procedure?)
       (def source (.get instance prototype))
@@ -387,7 +390,7 @@
 ;; Run the injected existing solver under one request counter, then admit exactly
 ;; one complete instance. Both query and call inference share this publication
 ;; gate; errors, incomplete search and ambiguity cannot enter the builder.
-(def (infer-and-declare infer scheme candidates requests build budget)
+(def (infer-and-declare (infer : :procedure) scheme candidates requests build budget)
   (using (build :~ procedure?)
     (def work (type-work budget))
     (call-with-current-catalogs work (lambda ()

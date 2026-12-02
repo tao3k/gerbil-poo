@@ -1,24 +1,24 @@
 ;; Install a direct specification; all retained descendants lose derived caches.
 ;; : Unit <- (Object A) s:Symbol (SlotSpec A s)
-(def (.putslot! self slot slot-spec)
-  (def next (prototype-map-put (object-%slots self) slot slot-spec))
+(def (.putslot! (self : object) slot slot-spec)
+  (def next (prototype-map-put self.%slots slot slot-spec))
   (before-object-edit! self)
-  (set! (object-%slots self) next))
+  (set! self.%slots next))
 ;; Change a default persistently through the same descendant invalidation protocol.
-(def (.putdefault! self slot default)
-  (def next (prototype-map-put (object-%defaults self) slot default))
+(def (.putdefault! (self : object) slot default)
+  (def next (prototype-map-put self.%defaults slot default))
   (before-object-edit! self)
-  (set! (object-%defaults self) next))
+  (set! self.%defaults next))
 ;; Remove every direct method contribution; inherited methods/defaults can reappear.
-(def (.removeslot! self slot)
-  (def next (prototype-map-remove (object-%slots self) slot))
+(def (.removeslot! (self : object) (slot : :symbol))
+  (def next (prototype-map-remove self.%slots slot))
   (before-object-edit! self)
-  (set! (object-%slots self) next))
+  (set! self.%slots next))
 ;; Remove a direct fallback without removing inherited or explicit instance values.
-(def (.removedefault! self slot)
-  (def next (prototype-map-remove (object-%defaults self) slot))
+(def (.removedefault! (self : object) (slot : :symbol))
+  (def next (prototype-map-remove self.%defaults slot))
   (before-object-edit! self)
-  (set! (object-%defaults self) next))
+  (set! self.%defaults next))
 
 (defrules .setslot! () ((_ object. slot slot-spec) (.putslot! object. 'slot slot-spec)))
 
@@ -37,7 +37,7 @@
 ;; Assumes the top-object-proto was used.
 ;; : Unit <- (Object A) s:Symbol (A s)
 (defrule (put-object-slot! self slot value edited-slot)
-  (using (slot :~ symbol?)
+  (using (slot : :symbol)
     (set! value (own-assigned-slot-value self slot value))
     (before-object-edit! self edited-slot)
     (unless (object-%overrides self)
@@ -45,11 +45,11 @@
     (hash-put! (object-%overrides self) slot value)
     (hash-put! (%live-object-instance self) slot value)))
 
-(def (.put! self slot value) (put-object-slot! self slot value #f))
-(def (%put-assigned-slot! self slot value) (put-object-slot! self slot value slot))
+(def (.put! (self : object) (slot : :symbol) value) (put-object-slot! self slot value #f))
+(def (%put-assigned-slot! (self : object) (slot : :symbol) value) (put-object-slot! self slot value slot))
 
 ;; Protect the selected receivers while checking an edit that may run hooks.
-(def (%with-slot-edit-protection owners action)
+(def (%with-slot-edit-protection (owners : :list) (action : :procedure))
   (def protected (make-hash-table-eq))
   (for-each (lambda (owner) (hash-put! protected owner #t)) owners)
   (parameterize ((active-read-replays (cons protected (active-read-replays))))
@@ -58,7 +58,7 @@
 ;; Each row is (receiver . ((slot . value) ...)), with distinct receivers.
 ;; Prepare replacement overrides and check the entire invalidation closure
 ;; before advancing any revision. Reconstruct value stores on demand.
-(def (%publish-slot-edits! edits (scope-direct-assignments? #f))
+(def (%publish-slot-edits! (edits : :list) (scope-direct-assignments? : :boolean := #f))
   (def replacements
     (%with-slot-edit-protection (map car edits)
       (lambda ()
@@ -98,7 +98,8 @@
 ;; carbon copy / clone c...
 ;; : (Object A') <- (Object A) <<TODO: type for overrides from A to A' ...>>
 (def (.cc self . overrides)
-  (def added-hash (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)))
+  (using ((self : object))
+    (def added-hash (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)))
   (def added
     (with-list-builder (c)
       (def (add-slot! slot value)
@@ -117,7 +118,7 @@
     (prototype-map-put source slot (hash-ref added-hash slot))) (object-%slots self) added))
   ;; Clone direct metadata with direct formulas; .cc does not inherit SELF.
   (make-object slots: slots supers: (object-%supers self) defaults: (object-%defaults self)
-               protocol: (object-%protocol self) declarations: (object-%declarations self)))
+               protocol: (object-%protocol self) declarations: (object-%declarations self))))
 
 ;; Persistent direct overrides now copy balanced-tree paths; allocation and end-to-end
 ;; workflow performance still require measurement before selecting a faster policy.

@@ -9,7 +9,7 @@
 ;; graph valid. Re-stage against the actual current graph after a competing commit
 ;; or watched-input change. This is not a concurrent compare-and-swap operation.
 (def (stage-reconfiguration previous added removed replacements (limit 256)
-                               admit: (admit-result (lambda (_) #t)))
+                               admit: (admit-result : :procedure := (lambda (_) #t))) => :procedure
   (unless (and (list? added) (list? removed) (list? replacements))
     (error "recursive edit lists required"))
   (def additions (append added []))
@@ -27,7 +27,7 @@
 ;; this action explicitly re-stages, including fresh proposed-input watches.
 ;; Old returned requests keep their original checkpoint; none is silently rebased.
 ;; Preparation must be locally terminating and must not mutate/publish the graph.
-(def (restaging-action edits (limit 256) admit: (admit-result (lambda (_) #t)))
+(def (restaging-action (edits : :procedure) (limit 256) admit: (admit-result : :procedure := (lambda (_) #t))) => :procedure
   (lambda (current)
     (call-with-values (lambda () (edits current))
       (lambda (added removed replacements)

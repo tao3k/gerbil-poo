@@ -67,4 +67,14 @@
         clos-optional-declaration-ir-supplied
         clos-key-declaration-ir-name clos-key-declaration-ir-variable
         clos-key-declaration-ir-initform clos-key-declaration-ir-supplied
-        clos-aux-declaration-ir-variable clos-aux-declaration-ir-initform)
+        clos-aux-declaration-ir-variable clos-aux-declaration-ir-initform
+        clos-class-declaration-ir clos-slot-declaration-ir
+        clos-generic-declaration-ir
+        clos-method-combination-reference-declaration-ir
+        clos-method-declaration-ir
+        clos-method-combination-declaration-ir
+        clos-long-method-combination-declaration-ir
+        clos-method-group-declaration-ir
+        clos-lambda-declaration-ir clos-parameter-declaration-ir
+        clos-optional-declaration-ir clos-key-declaration-ir
+        clos-aux-declaration-ir)

@@ -20,14 +20,14 @@
     (lambda () (error "Expected a list of POO diagnostics with kind and path" failures))))
 ;; Prepare an ordered conjunction once. All checks see the same value/path;
 ;; ordinary rejection accumulates, while callback exceptions stop and propagate.
-(def (diagnostic-all checks)
+(def (diagnostic-all checks) => :procedure
   (require-value checks (list-of? procedure?)
     (lambda () (error "Diagnostic checks must be a list of procedures")))
   (lambda (value path)
     (append-map (lambda (check) (checked-issues (check value path))) checks)))
 ;; Prepare a phase boundary once. Never invoke the next phase on a nonempty
 ;; refusal; pass the exact same value/path on success, without rebasing/coercion.
-(def (diagnostic-then first next)
+(def (diagnostic-then first next) => :procedure
   (require-value first procedure? (lambda () (error "Diagnostic phases must be procedures")))
   (require-value next procedure? (lambda () (error "Diagnostic phases must be procedures")))
   (lambda (value path)
@@ -37,21 +37,21 @@
 ;; Prepare the selected Type validators once per descriptor. Rebind inherited
 ;; computations to the checked receiver rather than freezing raw getter results.
 ;; Every check finishes before obligations; Function bodies remain deferred.
-(def (validation-fields fields)
+(def (validation-fields (fields :~ object?))
   (map (lambda (name)
          (def type (.ref fields name))
          (cons name (lambda (original _receiver) (validate type original))))
        (.all-slots fields)))
 
 ;; Capture selected checks once; ordinary validation retains its no-change path.
-(def (prepare-validation fields)
+(def (prepare-validation (fields :~ object?)) => :procedure
   (def checks (validation-fields fields))
   (lambda (candidate) (rebind-validation candidate checks)))
 
 ;; Gate wrapping on structural success, then recheck the final checked object.
 ;; Constraints/refinements observe wrapped fields, never an intermediate copy.
 ;; Recognition stays separate: diagnose does not wrap or cache accepted values.
-(def (validate-object descriptor candidate)
+(def (validate-object (descriptor :~ object?) candidate)
   (def shape (diagnose-structure descriptor candidate '()))
   (unless (null? shape) (raise-type-error descriptor candidate shape))
   (let (checked ((.get descriptor prepared-validation) candidate))
@@ -90,7 +90,7 @@
     (.cc TypeContract. 'expected-type descriptor-value)))
 
 ;; Construct a POO issue without retaining the candidate or introducing a registry.
-(def (issue kind-value location)
+(def (issue (kind-value : :symbol) (location : :list))
   (.o kind: kind-value path: location))
 
 ;; Adapt required field Types once per effective descriptor, in slot order.
@@ -108,7 +108,7 @@
 
 ;; Inspect names before unknown values. Only declared fields and explicit
 ;; constraints demand values; ancestry refusal never demands candidate fields.
-(def (object-shape-issues descriptor-value value location check-field)
+(def (object-shape-issues (descriptor-value :~ object?) value (location : :list) (check-field : :procedure))
   (cond
     ((not (object? value)) (list (issue 'expected-object location)))
     ((let (prototype (.get descriptor-value required-prototype))

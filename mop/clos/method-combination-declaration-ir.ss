@@ -28,7 +28,7 @@
 ;;       ```
 ;;     %
 (def (parse-clos-method-combination-declaration-ir
-      name operator options source)
+      name operator (options : :list) source)
   (clos-identifier name "method combination name must be an identifier")
   (let option-loop ((rest options) (order 'most-specific-first)
                     (order-source #f) (identity-with-one? #f)
@@ -76,15 +76,14 @@
 
 ;;; Group option recognition is binding-aware and deliberately distinct from
 ;;; list-valued qualifier patterns.
-;; : (-> Syntax Boolean)
-(def (method-group-option? source)
+(def (method-group-option? source) => :boolean
   (let (items (syntax->list source))
-    (and items (pair? items)
-         (or (clos-literal=? (car items) #'order)
-             (clos-literal=? (car items) #'required)
-             (clos-literal=? (car items) #'description)))))
+    (if (and items (pair? items)
+             (or (clos-literal=? (car items) #'order)
+                 (clos-literal=? (car items) #'required)
+                 (clos-literal=? (car items) #'description)))
+      #t #f)))
 
-;; : (-> Syntax ClosMethodGroupDeclarationIR)
 (def (parse-method-group-declaration-ir source)
   (let* ((items (clos-syntax-list source "method group must be a list"))
          (name (and (pair? items) (car items))))
@@ -140,8 +139,7 @@
               (item-loop (cdr rest) (cons item matchers) #f order order-source
                          required? required-source description))))))))
 
-;; : (-> ClosLambdaDeclarationIR Syntax Unit)
-(def (require-ordinary-required-parameters ir source)
+(def (require-ordinary-required-parameters (ir : clos-lambda-declaration-ir) source)
   (for-each
    (lambda (parameter)
      (unless (eq? (clos-parameter-declaration-ir-kind parameter) 'any)
@@ -150,7 +148,6 @@
         "required combination parameters cannot be specialized" source)))
    (clos-lambda-declaration-ir-required ir)))
 
-;; : (-> Syntax (values ClosLambdaDeclarationIR (Maybe Syntax)))
 (def (parse-combination-arguments-lambda-list source)
   (let* ((items (clos-syntax-list source
                                   "arguments lambda list must be proper"))
@@ -173,10 +170,7 @@
       (values ir whole))))
 
 ;;; Leading long-form clauses are phase syntax, never runtime list data.
-;; : (-> [Syntax] Syntax
-;;        (values (Maybe ClosLambdaDeclarationIR) (Maybe Syntax) Syntax
-;;                [Syntax] (Maybe Syntax) [Syntax]))
-(def (parse-long-method-combination-preamble body source)
+(def (parse-long-method-combination-preamble (body : :list) source)
   (let loop ((rest body) (arguments #f) (whole #f)
              (generic-function #'generic-function)
              (declarations '()) (documentation #f))
@@ -234,7 +228,7 @@
 ;;       ```
 ;;     %
 (def (parse-clos-long-method-combination-declaration-ir
-      name lambda-list groups body source)
+      name lambda-list groups (body : :list) source) => clos-long-method-combination-declaration-ir
   (clos-identifier name "method combination name must be an identifier")
   (let ((lambda-ir (parse-clos-lambda-list lambda-list #t))
         (group-irs

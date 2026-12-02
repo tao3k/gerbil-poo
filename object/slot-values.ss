@@ -2,11 +2,11 @@
 (defstruct ($constant-slot-spec $slot-spec) (value) transparent: #t final: #t) ;; constant value
 (extern namespace: clan/poo/object/slot-observation %make-owned-list %owned-list-value %borrow-owned-list
         %slot-store-snapshot)
-(def (%owned-list-slot-spec values (copy list-copy))
-  ($constant-slot-spec (%make-owned-list values copy)))
+(def (%owned-list-slot-spec vals (copy : :procedure := list-copy)) => $constant-slot-spec
+  ($constant-slot-spec (%make-owned-list vals copy)))
 (extern namespace: clan/poo/object/slot-observation owned-list? owned-list-copy)
-(def (own-assigned-slot-value self slot value)
-  (let (spec (prototype-map-ref (object-%slots self) slot))
+(def (own-assigned-slot-value (self : object) (slot : :symbol) value)
+  (let (spec (prototype-map-ref self.%slots slot))
     (if (and ($constant-slot-spec? spec)
              (owned-list? ($constant-slot-spec-value spec))
              (list? value))
@@ -20,16 +20,16 @@
 ;; These existing constructors explicitly ignore the prior effective thunk.
 ;; Never infer this property from a Function body or a successful cached value.
 (def (slot-spec-discards-super? spec) => :boolean
-  (or ($constant-slot-spec? spec) ($thunk-slot-spec? spec) ($self-slot-spec? spec)))
+  (if (or ($constant-slot-spec? spec) ($thunk-slot-spec? spec) ($self-slot-spec? spec)) #t #f))
 ;; Lists are most-specific first. Standard reverse/foldl builds only the suffix
 ;; retained after the last super-independent contribution, without recursive
 ;; construction or a second declaration evaluator. Missing-super stays lazy.
-(def (compile-slot-specs self slot specs)
+(def (compile-slot-specs (self : object) (slot : :symbol) (specs : :list))
   (def ordered (reverse specs))
   (foldl (cut apply-slot-spec self <> <>)
     (if (slot-spec-discards-super? (car ordered)) #f (cut no-applicable-method self slot)) ordered))
 ;; Interpret one admitted SlotSpec through its original constructor semantics.
-(def (apply-slot-spec self spec superfun)
+(def (apply-slot-spec (self : object) spec superfun)
   (match spec
     (($constant-slot-spec val) (lambda _ val))
     (($thunk-slot-spec fun) fun)
@@ -41,28 +41,29 @@
   (object-%instance self))
 
 ;; A caller can check readiness without forcing evaluation or borrowing cells.
-(def (object-instantiated? self)
-  (and (object? self) (object-%instance self) #t))
+(def (object-instantiated? self) => :boolean
+  (if (and (object? self) (object-%instance self)) #t #f))
 
 ;; Authenticate the receiver's prepared route without handing out its table.
-(def (require-object-instance-route! self key)
-  (%require-read-route! key #f (object-%instance self) #f))
+(def (require-object-instance-route! (self : object) key)
+  (%require-read-route! key #f self.%instance #f))
 
 ;; Qualify both routes of a warm observed read without delivering evidence.
 ;; The caller separately qualifies the dynamic observation scope.
-(def (object-prepared-read? self (name :~ symbol?))
-  (and (object? self) (not (bootstrap-anchor self name))
-       (let ((instance (object-%instance self)) (reads (object-%reads self)))
-         (and instance reads
-              (begin (%require-read-route! name reads instance #f)
-                     (let (read (hash-get reads name))
-                       (and read (object-read-issued? read)
-                            (not (eq? absent-value (hash-ref instance name absent-value))))))))))
+(def (object-prepared-read? self (name : :symbol)) => :boolean
+  (if (and (object? self) (not (bootstrap-anchor self name))
+           (let ((instance (object-%instance self)) (reads (object-%reads self)))
+             (and instance reads
+                  (begin (%require-read-route! name reads instance #f)
+                         (let (read (hash-get reads name))
+                           (and read (object-read-issued? read)
+                                (not (eq? absent-value (hash-ref instance name absent-value)))))))))
+    #t #f))
 
 ;; Inspect a prepared value without instantiating the receiver, delivering an
 ;; observation, or invoking a default procedure. A cached #f remains a value.
 ;; Callers that need a SlotRead use .ref/cached at the actual demand boundary.
-(def (object-cached-value self (name :~ symbol?) (default #f))
+(def (object-cached-value self (name : :symbol) (default #f))
   (let (instance (and (object? self) (object-%instance self)))
     (if instance
       (begin
@@ -99,10 +100,10 @@
 ;; Only cache misses enter this path; successful #f and other values stay cached.
 (def active-slot-computations (make-parameter []))
 ;; Report receiver/slot paths without forcing any value while formatting the error.
-(defclass (CyclicSlot Exception) (path) transparent: #t)
+(defclass (CyclicSlot Exception) (path) transparent: #t final: #t)
 ;; Evaluate one uncached slot with finite cycle detection, including lazy delegates.
 ;; Failures publish no value and parameterize restores the caller's active path.
-(def (compute-slot-value self slot thunk)
+(def (compute-slot-value (self : object) (slot : :symbol) (thunk : :procedure))
   (def active (active-slot-computations))
   (def key (cons self slot))
   (when (any (lambda (entry) (and (eq? (car entry) self) (eq? (cdr entry) slot))) active)

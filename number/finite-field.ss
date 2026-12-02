@@ -91,7 +91,7 @@
               (vector-set! v i rr)
               (loop qq (1+ i))))))))
 
-(def (F_q p n xn)
+(def (F_q (p : :integer) (n : :integer) xn)
   {(:: @ [F_q.]) .p: p .n: n .xn: xn})
 
 ;; For p=2, n>=1, represent elements with integers rather than vectors of bits

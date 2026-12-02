@@ -13,11 +13,11 @@
 
 (defrule (let0 (x init) body ...) (let ((x init)) body ... x))
 
-(def (vector-index-right pred vector)
+(def (vector-index-right (pred : :procedure) (vec : :vector))
   (let/cc return
     (subvector-reverse-for-each/index
      (lambda (index value) (when (pred value) (return index)))
-     vector)
+     vec)
     #f))
 
 ;; (Univariate) Polynomials
@@ -146,7 +146,7 @@
 
 ;; Given a list of points xs of length N, return a function that given a list ys computes
 ;; the unique polynomial of degree N-1 or less that goes through the points at specified coordinates
-(def (lagrange-interpolation Poly xs)
+(def (lagrange-interpolation (Poly : object) (xs : :list)) => :procedure
   (if (null? xs)
     (lambda (ys) (check-argument (null? ys) "more ys than xs" [xs ys]) #())
     (let* ((Rone (.@ Poly .Ring .one))

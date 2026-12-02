@@ -29,7 +29,7 @@
      (else (error "No getopt-spec" x)))
     (std:->getopt-spec x)))
 
-(def (call-with-processed-command-line x command-line function)
+(def (call-with-processed-command-line x (command-line : :list) (function : :procedure))
   (if (object? x)
     (let* ((process-opts
             (cond

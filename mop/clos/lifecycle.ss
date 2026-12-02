@@ -36,9 +36,8 @@
 (extern namespace: clan/poo/mop/clos/dispatch %call-default-lifecycle)
 (extern namespace: clan/poo/object %publish-slot-edits! %with-slot-edit-protection)
 
-;; : (-> ClosInstance [Symbol] [Symbol] [SchemeValue] SchemeValue ... ClosInstance)
 (def (%clos-update-instance-for-redefined-class
-      instance-value added discarded property-list . initargs)
+      (instance-value : object) added discarded property-list . initargs)
   (let* ((class-value (.ref (.ref instance-value '%clos-state) 'class))
          (handler (class-handler class-value 'redefinition-update-handler)))
     (require-initialization-arguments
@@ -55,9 +54,8 @@
       (handler instance-value added discarded property-list)
       instance-value)))
 
-;; : (-> ClosInstance ClosInstance SchemeValue ... ClosInstance)
 (def (%clos-update-instance-for-different-class
-      previous-value instance-value . initargs)
+      (previous-value : object) (instance-value : object) . initargs)
   (let ((previous-class (clos-class-of previous-value))
         (class-value (clos-class-of instance-value)))
     (let-values (((added _) (class-slot-difference previous-class class-value)))
@@ -78,8 +76,7 @@
 
 ;;; One lazy step retains cells for still-present slots and publishes the new
 ;;; layout before the update generic initializes the added slots.
-;; : (-> ClosInstance ClosInstanceState ClosClass ClosInstanceState)
-(def (migrate-instance-generation! instance-value state class-value)
+(def (migrate-instance-generation! (instance-value : object) (state : object) (class-value : object)) => object
   (let-values (((added discarded)
                 (effective-slot-difference
                  (class-effective-slots-at-generation
@@ -96,19 +93,18 @@
        instance-value added discarded property-list)
       state)))
 
-;; : (-> ClosInstance ClosInstanceState)
 (def (ensure-current-instance-state! instance-value (update? #t))
   (unless (clos-instance? instance-value) (clos-fail 'invalid-instance))
-  (let* ((state (.ref instance-value '%clos-state))
-         (class-value (.ref state 'class)))
-    (if (= (.ref state 'generation) (.ref class-value 'generation))
-      state
-      (if update?
-        (migrate-instance-generation! instance-value state class-value)
-        (clos-fail 'instance-update-required
-                   class: (.ref class-value 'identity) operation: 'slot-value)))))
+  (using ((instance-value :- object))
+    (let* ((state (.ref instance-value '%clos-state))
+           (class-value (.ref state 'class)))
+      (if (= (.ref state 'generation) (.ref class-value 'generation))
+        state
+        (if update?
+          (migrate-instance-generation! instance-value state class-value)
+          (clos-fail 'instance-update-required
+                     class: (.ref class-value 'identity) operation: 'slot-value))))))
 
-;; : (-> ClosInstance ClosClass)
 (def (clos-class-of instance-value)
   (.ref (ensure-current-instance-state! instance-value) 'class))
 
@@ -130,7 +126,6 @@
                           (.ref (effective-slot-cell state slot) 'bound?) name)))
                  (clos-class-effective-slots (.ref state 'class)))))))
 
-;; : (-> ClosClass ClosInstance)
 (def (%clos-allocate-instance class-value . _initargs)
   (let* ((current-value (clos-resolve-class class-value))
          (state-value (make-instance-state current-value)))
@@ -144,7 +139,6 @@
       (object-protocol-set! instance-value lifecycle-instance-protocol)
       instance-value)))
 
-;; : (-> ClosInstance Symbol (Maybe ClosSlotCell))
 (def (instance-slot-cell instance-value slot-name (update? #t))
   (let* ((state (ensure-current-instance-state! instance-value update?))
          (slot (clos-find-effective-slot (.ref state 'class) slot-name)))
@@ -152,14 +146,14 @@
 
 ;; Initialization already traverses effective slot definitions.  Resolve the
 ;; cell directly instead of searching the full effective-slot list again.
-(def (effective-slot-cell state slot)
+(def (effective-slot-cell (state : object) (slot : object))
   (if (eq? (.ref slot 'allocation) 'class)
     (hash-ref/default (.ref (.ref slot 'storage-class) 'class-storage)
                       (.ref slot 'identity) (lambda () #f))
     (hash-ref/default (.ref state 'storage) (.ref slot 'identity)
                       (lambda () #f))))
 
-(def (bind-effective-slot! instance-value state slot value)
+(def (bind-effective-slot! (instance-value : object) (state : object) (slot : object) value)
   (let (cell (effective-slot-cell state slot))
     (unless cell
       (clos-fail 'slot-missing slot: (.ref slot 'identity)
@@ -172,32 +166,27 @@
       (%publish-slot-edits!
        (list (list cell (cons 'value checked) (cons 'bound? #t)))))))
 
-;; : (-> SchemeValue (Maybe Symbol))
 (def (failure-name value)
   (cond
    ((symbol? value) value)
    ((keyword? value) (string->symbol (keyword->string value)))
    (else #f)))
 
-;; : (-> ClosClass ClosInstance Symbol Symbol [SchemeValue] SchemeValue)
-(def (call-slot-missing class-value instance-value slot-name operation args)
+(def (call-slot-missing (class-value : object) (instance-value : object) (slot-name : :symbol) (operation : :symbol) (args : :list))
   (apply clos-slot-missing class-value instance-value slot-name operation
          args))
 
-;; : (-> ClosClass ClosInstance Symbol SchemeValue)
-(def (call-slot-unbound class-value instance-value slot-name)
+(def (call-slot-unbound (class-value : object) (instance-value : object) (slot-name : :symbol))
   (clos-slot-unbound class-value instance-value slot-name))
 
 ;;; The standard slot protocol is expressed as ordinary mutable generic
 ;;; functions.  Class-owned procedure handlers remain a compatibility bridge
 ;;; in the default methods, not the primary extension surface.
-;; : (-> ClosClass ClosInstance Symbol Symbol SchemeValue ... SchemeValue)
 (def (clos-slot-missing class-value instance-value slot-name operation
                             . values)
   (apply clos-call clos-slot-missing-generic
          class-value instance-value slot-name operation values))
 
-;; : (-> ClosClass ClosInstance Symbol SchemeValue)
 (def (clos-slot-unbound class-value instance-value slot-name)
   (clos-call clos-slot-unbound-generic
                  class-value instance-value slot-name))
@@ -245,78 +234,76 @@
 
 ;; Lifecycle operations may migrate. Native getters must not mutate their
 ;; active receiver; they refuse stale layouts before running update methods.
-(def (%clos-slot-value instance-value slot-name update?)
+(def (%clos-slot-value instance-value slot-name (update? : :boolean))
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (let* ((state (ensure-current-instance-state! instance-value update?))
-         (class-value (.ref state 'class))
-         (slot (clos-find-effective-slot class-value slot-name))
-         (cell (and slot (effective-slot-cell state slot))))
-    (cond
-     ((not cell)
-      (call-slot-missing class-value instance-value slot-name 'slot-value '()))
-     ((.ref cell 'bound?) (.ref cell 'value))
-     (else (call-slot-unbound class-value instance-value slot-name)))))
+  (using ((slot-name :- :symbol))
+    (let* ((state (ensure-current-instance-state! instance-value update?))
+           (class-value (.ref state 'class))
+           (slot (clos-find-effective-slot class-value slot-name))
+           (cell (and slot (effective-slot-cell state slot))))
+      (cond
+       ((not cell)
+        (call-slot-missing class-value instance-value slot-name 'slot-value '()))
+       ((.ref cell 'bound?) (.ref cell 'value))
+       (else (call-slot-unbound class-value instance-value slot-name))))))
 
-;; : (-> ClosInstance Symbol SchemeValue SchemeValue)
 (def (clos-set-slot-value! instance-value slot-name new-value)
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (let* ((class-value (clos-class-of instance-value))
-         (cell (instance-slot-cell instance-value slot-name)))
-    (if cell
-      (bind-effective-slot! instance-value (.ref instance-value '%clos-state)
-                            (clos-find-effective-slot class-value slot-name) new-value)
-      (call-slot-missing class-value instance-value slot-name
-                         'setf (list new-value)))
-    new-value))
+  (using ((slot-name :- :symbol))
+    (let* ((class-value (clos-class-of instance-value))
+           (cell (instance-slot-cell instance-value slot-name)))
+      (if cell
+        (bind-effective-slot! instance-value (.ref instance-value '%clos-state)
+                              (clos-find-effective-slot class-value slot-name) new-value)
+        (call-slot-missing class-value instance-value slot-name
+                           'setf (list new-value)))
+      new-value)))
 
-;; : (-> ClosInstance Symbol Boolean)
-(def (clos-slot-bound? instance-value slot-name)
+(def (clos-slot-bound? instance-value slot-name) => :boolean
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (let* ((class-value (clos-class-of instance-value))
-         (cell (instance-slot-cell instance-value slot-name)))
-    (if cell
-      (if (.ref cell 'bound?) #t #f)
-      (if (call-slot-missing class-value instance-value slot-name
-                             'slot-boundp '()) #t #f))))
+  (using ((slot-name :- :symbol))
+    (let* ((class-value (clos-class-of instance-value))
+           (cell (instance-slot-cell instance-value slot-name)))
+      (if cell
+        (if (.ref cell 'bound?) #t #f)
+        (if (call-slot-missing class-value instance-value slot-name
+                               'slot-boundp '()) #t #f)))))
 
-;; : (-> ClosInstance Symbol Boolean)
-(def (clos-slot-exists? instance-value slot-name)
+(def (clos-slot-exists? instance-value slot-name) => :boolean
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (if (clos-find-effective-slot
-       (clos-class-of instance-value) slot-name) #t #f))
+  (using ((slot-name :- :symbol))
+    (if (clos-find-effective-slot
+         (clos-class-of instance-value) slot-name) #t #f)))
 
-;; : (-> ClosInstance Symbol ClosInstance)
 (def (clos-slot-makunbound! instance-value slot-name)
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (let* ((class-value (clos-class-of instance-value))
-         (cell (instance-slot-cell instance-value slot-name)))
-    (if cell
-      (begin
-        (%publish-slot-edits!
-         (list (list cell (cons 'bound? #f) (cons 'value #f)))))
-      (call-slot-missing class-value instance-value slot-name
-                         'slot-makunbound '()))
-    instance-value))
+  (using ((slot-name :- :symbol))
+    (let* ((class-value (clos-class-of instance-value))
+           (cell (instance-slot-cell instance-value slot-name)))
+      (if cell
+        (begin
+          (%publish-slot-edits!
+           (list (list cell (cons 'bound? #f) (cons 'value #f)))))
+        (call-slot-missing class-value instance-value slot-name
+                           'slot-makunbound '()))
+      instance-value)))
 
-;; : (-> [SchemeValue] Boolean)
 (def initialization-argument-list? clos-initarg-list?)
 
-;; : (-> [SchemeValue] [SchemeValue])
 (def initialization-argument-names clos-initarg-names)
 
 ;; One ordered index replaces a full initarg scan for every effective slot.
 ;; Each entry retains the leftmost position because CLOS initarg lookup does.
 (def initialization-argument-index clos-initarg-index)
 
-;; : (-> [SchemeValue] [SchemeValue] (values Boolean SchemeValue))
 (def slot-initialization-argument clos-initarg-index-first-of)
 
-(def (slot-initarg-index class-value)
+(def (slot-initarg-index (class-value : object))
   (let (index (make-hash-table-eq))
     (for-each
      (lambda (slot)
@@ -327,7 +314,7 @@
 
 ;; The caller supplies exactly the methods of the lifecycle operations it will
 ;; invoke. The shared generic receives the same original keyword list.
-(def (require-initialization-arguments class-value operation values methods)
+(def (require-initialization-arguments (class-value : object) (operation : :symbol) values (methods : :procedure))
   (unless (initialization-argument-list? values)
     (clos-fail 'malformed-initialization-arguments
                class: (.ref class-value 'identity) operation: operation))
@@ -352,8 +339,7 @@
                            slot: (failure-name invalid-name)
                            operation: operation)))))))))
 
-;; : (-> ClosClass [SchemeValue] [SchemeValue])
-(def (default-initialization-arguments class-value supplied-values)
+(def (default-initialization-arguments (class-value : object) (supplied-values : :list))
   (let* ((supplied-names (initialization-argument-names supplied-values))
          (seen (make-hash-table-eq))
          (_seed-seen
@@ -376,7 +362,6 @@
            (clos-class-precedence-list class-value))))
     (append supplied-values (reverse defaults-rev))))
 
-;; : (-> ClosInstance (U Boolean [Symbol]) [SchemeValue] ClosInstance)
 (def (%clos-shared-initialize instance-value slot-names . initargs)
   (unless (or (eq? slot-names #t)
               (and (list? slot-names) (andmap symbol? slot-names)))
@@ -403,11 +388,9 @@
       (scan! (clos-class-effective-slots class-value)))
     instance-value))
 
-;; : (-> ClosInstance SchemeValue ... ClosInstance)
 (def (%clos-initialize-instance instance-value . initargs)
   (apply clos-shared-initialize instance-value #t initargs))
 
-;; : (-> ClosInstance SchemeValue ... ClosInstance)
 (def (%clos-reinitialize-instance instance-value . initargs)
   (require-initialization-arguments
    (clos-class-of instance-value) 'reinitialize-instance initargs
@@ -422,7 +405,6 @@
 
 ;;; =change-class= preserves the original POO object identity.  A distinct
 ;;; snapshot object supplies the previous-class view expected by the hook.
-;; : (-> ClosInstance ClosClass SchemeValue ... ClosInstance)
 (def (%clos-change-class instance-value new-class-value . initargs)
   (let* ((state (ensure-current-instance-state! instance-value))
          (old-class (.ref state 'class))
@@ -492,7 +474,6 @@
                 (raise-type-error completed-class instance-value)))))
         instance-value))))
 
-;; : (-> ClosClass Symbol Symbol ClosMethod)
 (def (clos-slot-reader-method class-value slot-name method-identity)
   (unless (clos-find-effective-slot class-value slot-name)
     (clos-fail 'slot-missing class: (.ref class-value 'identity)
@@ -502,7 +483,6 @@
    (lambda (_frame instance-value)
      (clos-slot-value instance-value slot-name))))
 
-;; : (-> ClosClass Symbol Symbol ClosMethod)
 (def (clos-slot-writer-method class-value slot-name method-identity)
   (unless (clos-find-effective-slot class-value slot-name)
     (clos-fail 'slot-missing class: (.ref class-value 'identity)
@@ -518,10 +498,8 @@
 ;;; The primary methods below own the default kernel behavior; callers may add
 ;;; class-specialized methods through the exported generic objects without
 ;;; installing raw class-owned procedure hooks.
-;; : (-> Symbol Natural Boolean [ClosSpecializer] Procedure
-;;        ClosGenericFunction)
-(def (standard-lifecycle-generic identity-value required-value rest-value
-                                 specializers body-value (entry #f))
+(def (standard-lifecycle-generic (identity-value : :symbol) (required-value : :fixnum) (rest-value : :boolean)
+                                 (specializers : :list) (body-value : :procedure) (entry #f))
   (let ((generic-value
          (clos-generic-function identity-value required-value
                                     rest?: rest-value

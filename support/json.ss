@@ -7,7 +7,7 @@
 (def (string<-json value)
   (json->string value sort-keys: #t))
 
-(def (json<-string text)
+(def (json<-string (text : :string))
   ;; POO's Class and Slot decoders use the HashTable interface for object
   ;; lookup.  Keep that public representation when decoding JSON objects.
   (string->json text

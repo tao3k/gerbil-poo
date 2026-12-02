@@ -84,10 +84,10 @@
 (define-type (True @ (Exactly #t)) .gerbil-type: boolean::t)
 (define-type (Unit @ (Exactly (void))) .gerbil-type: void::t)
 
-(def (first-index-hash<-vector values)
-  (def indices (make-hash-table size: (vector-length values)))
-  (for (index (in-range (vector-length values)))
-    (hash-ensure-ref indices (vector-ref values index) (lambda () index)))
+(def (first-index-hash<-vector (items : :vector))
+  (def indices (make-hash-table size: (vector-length items)))
+  (for (index (in-range (vector-length items)))
+    (hash-ensure-ref indices (vector-ref items index) (lambda () index)))
   indices)
 
 (define-type (Enum. @ [methods.marshal<-fixed-length-bytes Type.] vals)

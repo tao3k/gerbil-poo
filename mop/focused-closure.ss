@@ -8,43 +8,45 @@
 (defstruct focused-program (prepared check base budget checks) final: #t)
 ;; Describe a local closure without running it or inventing a new fragment compiler.
 ;; The outer lens-check captures mutable composed-lens dependencies explicitly.
-(def (closure-focus prepared check base budget checks: (checks []))
+(def (closure-focus prepared check base budget checks: (checks [])) => focused-program
   (unless (and (prepared-fragments? prepared) (lens-check? check)
                (exact-integer? budget) (>= budget 0) (list? checks) (andmap lens-check? checks))
     (error "prepared closure, captured outer lens and nonnegative budget required"))
   (make-focused-program prepared check base budget checks))
 ;; Hold EVERY stage's preparation and lens sources through the entire chain and
 ;; final cooking, so a later callback cannot invalidate an earlier accepted stage.
-(def (with-focused-sources stages action)
+(def (with-focused-sources stages (action : :procedure))
   (unless (and (list? stages) (andmap focused-program? stages))
     (error "finite focused closure stages required"))
-  ((foldr (lambda (stage rest) (lambda ()
-      (with-fragment-sources (focused-program-prepared stage) (lambda ()
-        (with-lens-checks (cons (focused-program-check stage) (focused-program-checks stage)) rest)))))
-    action stages)))
+  (using ((stages :- :list))
+    ((foldr (lambda (stage rest) (lambda ()
+        (with-fragment-sources (focused-program-prepared stage) (lambda ()
+          (with-lens-checks (cons (focused-program-check stage) (focused-program-checks stage)) rest)))))
+      action stages))))
 ;; One Reader maps the wider seed to its persistently replaced local fixed point.
 ;; Actual old/new child values join the finite law domain: an unlisted closure
 ;; result cannot silently pass put-get. Callback purity/immutability remain premises.
-(def (focus-closure-action stage)
+(def (focus-closure-action stage) => :procedure
   (lambda (whole)
     (with-focused-sources [stage] (lambda ()
-      (def check (focused-program-check stage))
-      (def focus (lens-check-focus check))
-      (def seed ((.@ focus .get) whole))
-      (run-lens-check check [whole] extra-values: [seed])
-      (defvalues (closed failure) (close-fragments (focused-program-prepared stage)
-        (focused-program-base stage) seed (focused-program-budget stage)
-        checks: (focused-program-checks stage)))
-      (when failure (raise failure))
-      (def raw (closed-raw closed))
-      (run-lens-check check [whole] extra-values: [seed raw])
-      (def updated ((.@ focus .set) raw whole))
-      (run-lens-check check [updated] extra-values: [seed raw])
-      updated))))
+      (using ((stage :- focused-program))
+        (def check (focused-program-check stage))
+        (def focus (lens-check-focus check))
+        (def seed ((.@ focus .get) whole))
+        (run-lens-check check [whole] extra-values: [seed])
+        (defvalues (closed failure) (close-fragments (focused-program-prepared stage)
+          (focused-program-base stage) seed (focused-program-budget stage)
+          checks: (focused-program-checks stage)))
+        (when failure (raise failure))
+        (def raw (closed-raw closed))
+        (run-lens-check check [whole] extra-values: [seed raw])
+        (def updated ((.@ focus .set) raw whole))
+        (run-lens-check check [updated] extra-values: [seed raw])
+        updated)))))
 ;; Revalidate each local equation against the FINAL wider raw value. Individually
 ;; lawful lenses may overlap: later replacement must not invalidate earlier closure.
 ;; This costs one additional raw step per stage, outside its search budget.
-(def (validate-focused stage whole)
+(def (validate-focused (stage : focused-program) whole)
   (def check (focused-program-check stage))
   (def raw ((.@ (lens-check-focus check) .get) whole))
   (run-lens-check check [whole] extra-values: [raw])
@@ -53,15 +55,16 @@
     (error "later focused update invalidated an earlier raw closure")))
 ;; Compose ordered persistent updates, final equation checks, then cooking with
 ;; the existing FUN Reader .map. No intermediate wider value is published.
-(def (focused-closures-action stages cook)
+(def (focused-closures-action stages cook) => :procedure
   (unless (procedure? cook) (error "focused closure cooking procedure required"))
-  (def chain (foldr (lambda (stage rest)
-    (.call fun.Observation. .map rest (focus-closure-action stage))) identity stages))
-  (lambda (whole)
-    (with-focused-sources stages (lambda ()
-      ((.call fun.Observation. .map (lambda (raw)
-        (for-each (lambda (stage) (validate-focused stage raw)) stages)
-        (cook raw)) chain) whole)))))
+  (using ((cook :- :procedure))
+    (def chain (foldr (lambda (stage rest)
+      (.call fun.Observation. .map rest (focus-closure-action stage))) identity stages))
+    (lambda (whole)
+      (with-focused-sources stages (lambda ()
+        ((.call fun.Observation. .map (lambda (raw)
+          (for-each (lambda (stage) (validate-focused stage raw)) stages)
+          (cook raw)) chain) whole))))))
 ;; Publish only the final cooked family; any stage, validation or cooking failure
 ;; returns the exact old publication and original exception. No external-I/O rollback.
 (def (publish-focused-closures old stages seed cook)

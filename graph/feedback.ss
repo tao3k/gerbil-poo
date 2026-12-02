@@ -22,21 +22,21 @@
 (extern namespace: clan/poo/graph/scc %retire-partition-isolates %isolated-partition-owner?
   %append-partition-owners %check-partition-retirements capture-partition-rows %partition-admitted-owned)
 (defstruct %stock-builder (value) final: #t)
-(def (%stock-builder-current?)
-  (and (%default-builder-current?) (slot-read-observers-compatible? '())))
+(def (%stock-builder-current?) => :boolean
+  (if (and (%default-builder-current?) (slot-read-observers-compatible? '())) #t #f))
 (def (%fresh-component-builder)
   (def stock? (%stock-builder-current?))
   (def builder (.cc cache.Builder.))
   (if (and stock? (%stock-builder-current?)) (make-%stock-builder builder) builder))
-(def (graph-cache-current! graph)
-  (let (owned (graph-cache-owned graph))
+(def (graph-cache-current! (current : graph-cache))
+  (let (owned current.owned)
     (when owned (graph.%component-source-current! owned)))
-  (let (guard (graph-cache-guard graph))
+  (let (guard current.guard)
     (if guard (%feedback-guard-current! guard)
-      (%feedback-cache-current! (graph-cache-values graph) (graph-cache-group-keys graph)))))
+      (%feedback-cache-current! current.values current.group-keys))))
 ;; Resolve a node through its current SCC; no caller-maintained grouping is needed.
-(def (graph-cache-ref current key)
-  (feedback-cache-ref (graph-cache-values current) ((scc.partition-owner (graph-cache-partition current)) key)))
+(def (graph-cache-ref (current : graph-cache) key)
+  (feedback-cache-ref current.values ((scc.partition-owner current.partition) key)))
 ;; Freeze code/base identities before partitioning; arbitrary mutable callbacks
 ;; still require the same pure/extensional source discipline as ConstructionCache.
 (def (freeze source)
@@ -44,7 +44,7 @@
   (graph.declaration keys (map (lambda (key) (cons key (.call source .code key))) keys)
     (map (lambda (key) (cons key (.call source .base key))) keys)))
 ;; External footprints are expressed in SCC representatives and deduplicated.
-(def (dependencies partition members)
+(def (dependencies partition (members :- :list))
   (delete-duplicates/hash
     (with-list-builder (add)
       (for (member members)
@@ -53,7 +53,7 @@
             (unless (eq? owner (car members)) (add owner))))))))
 ;; Build one scheduled computation for MEMBERS, one SCC in PARTITION.
 ;; The scheduler needs provider group keys; the resolver checks actual node keys.
-(def (group-code partition members source build (private-fragments? #f))
+(def (group-code partition (members :- :list) source (build :- :procedure) (private-fragments? #f))
   ;; Collect each declared external node and its SCC representative together.
   ;; Two nodes in the same provider group still have separate read permissions.
   (def observations #f)
@@ -86,17 +86,18 @@
 ;; graph.reconfigure. Unedited survivors keep identity; additions have no latent
 ;; providers. The ordered union determines the final deterministic SCC key order.
 ;; Descriptors/lists and callbacks obey the existing immutable-source discipline.
-(def (component-edits fragments)
+(def (component-edits (fragments :- :list))
   ;; Preserve contribution AND member order; Gerbil append-map reverses each
   ;; mapped row, so reverse restores the former apply-append semantics.
   (def (collect field) (append-map (lambda (part) (reverse (.ref part field))) fragments))
   (def (bindings field)
     (map (lambda (entry) (if (pair? entry) (cons (car entry) (cdr entry)) entry)) (collect field)))
   (values (collect 'added) (collect 'removed) (bindings 'codes) (bindings 'bases)))
-(def (distinct-symbols? names)
-  (and (list? names) (andmap symbol? names)
-       (= (length names) (length (delete-duplicates/hash names
-                                    table: (make-hash-table seed: (%graph-table-seed)))))))
+(def (distinct-symbols? names) => :boolean
+  (if (and (list? names) (andmap symbol? names)
+           (= (length names) (length (delete-duplicates/hash names
+                                        table: (make-hash-table seed: (%graph-table-seed))))))
+    #t #f))
 (def (component-source-edit spec added removed codes bases (partition #f))
   (def old-keys (.@ spec keys))
   (def supports?
@@ -120,7 +121,7 @@
       codes bases))
   (values source (append removed (map car codes) (map car bases))))
 
-(def (reconfigure-components spec fragments)
+(def (reconfigure-components spec (fragments : :list))
   (defvalues (added removed codes bases) (component-edits fragments))
   (defvalues (source _roots) (component-source-edit spec added removed codes bases))
   source)
@@ -129,7 +130,7 @@
 ;; identities and builder are unchanged. Merge/split changes therefore dirty the
 ;; new groups even when a representative survives. Downstream dirtiness is then
 ;; propagated by ConstructionCache on the NEW condensation DAG.
-(def (condense old source partition build affected?)
+(def (condense old source partition (build :- :procedure) affected?)
   (def groups (scc.partition-groups partition))
   (def old-partition (and old (graph-cache-partition old)))
   (def old-source (and old (graph-cache-source old)))
@@ -152,21 +153,21 @@
 ;; cross-service approval. Guard admission spans preparation through publication.
 ;; build is pure/locally total and must honor the declared component equations;
 ;; automatic dependency discovery inside arbitrary Scheme closures is out of scope.
-(def (admit-graph old source partition build ownership values keys guard admit (stock? #f))
+(def (admit-graph old source partition (build :- :procedure) ownership vals keys guard (admit :- :procedure) (stock? #f)) => graph-cache
   (def prior (and old (graph-cache-values old)))
-  (def candidate (make-graph-cache source partition build values ownership (and (not guard) keys) guard stock?))
-  (def (approve _ __)
-    (if (%graph-table-seed)
-      (%with-application-table-seeds (lambda () (admit old candidate)))
-      (admit old candidate)))
-  (if guard (%admit-guarded-feedback-cache prior values guard approve)
-    (%admit-feedback-cache prior values keys approve))
-  candidate)
-(def (register-directly action) (action))
-(def (start-guard candidate keys partition register)
+  (using (candidate (make-graph-cache source partition build vals ownership (and (not guard) keys) guard stock?) :- graph-cache)
+    (def (approve _ __)
+      (if (%graph-table-seed)
+        (%with-application-table-seeds (lambda () (admit old candidate)))
+        (admit old candidate)))
+    (if guard (%admit-guarded-feedback-cache prior vals guard approve)
+      (%admit-feedback-cache prior vals keys approve))
+    candidate))
+(def (register-directly (action :- :procedure)) (action))
+(def (start-guard candidate (keys :- :list) partition (register :- :procedure))
   (%start-feedback-guard candidate keys (cut scc.%partition-key-position partition <>)
     (scc.%partition-source-count partition) register))
-(def (start-owned-quotient source partition build builder private-seeds?)
+(def (start-owned-quotient source partition (build :- :procedure) builder (private-seeds? :- :boolean))
   (def (prepare)
     (def groups (scc.partition-groups partition))
     (def keys (map car groups))
@@ -182,7 +183,7 @@
       (%with-application-table-seeds (lambda () (cache.start-owned schedule builder))))
     keys))
 (def (graph-action source build admit guards builder affected? owned?: (owned? #f) stock?: (stock? #f)
-                   register-guards: (register register-directly) owned-edit?: (owned-edit? #f))
+                   register-guards: (register register-directly) owned-edit?: (owned-edit? #f)) => :procedure
   (lambda (old)
     (unless (or (not old) (graph-cache? old)) (error "feedback graph cache required"))
     (with-lens-checks guards (lambda ()
@@ -237,13 +238,14 @@
         (admit-graph old frozen partition build ownership outcomes keys guard admit
           (and stock? (or (not same-quotient?) (not ownership) (graph-cache-stock-builder? old)))))
       (if ownership (graph.%with-component-source ownership prepare) (prepare))))))
-(def (feedback-graph-action source build admit guards: (guards []) builder: (builder (.cc cache.Builder.)))
+(def (feedback-graph-action source build admit guards: (guards []) builder: (builder (.cc cache.Builder.))) => :procedure
   (graph-action source build admit guards builder #f))
 
-(def (owned-component-revision old added removed codes bases build admit builder register invalidation stock?)
-  (def old-partition (graph-cache-partition old))
+(def (owned-component-revision (old :- graph-cache) (added :- :list) (removed :- :list) (codes :- :list) (bases :- :list)
+                               (build :- :procedure) (admit :- :procedure) builder (register :- :procedure) invalidation stock?)
+  (def old-partition old.partition)
   (unless (null? removed) (%check-partition-retirements old-partition removed codes))
-  (def changed (graph.%edit-component-source (graph-cache-owned old) codes bases register
+  (def changed (graph.%edit-component-source old.owned codes bases register
                  added: added removed: removed))
   (def next (vector-ref changed 0))
   (graph.%with-component-source next
@@ -280,7 +282,7 @@
       (def edited
         (for/collect (key edited-keys)
           (cons key (group-code partition (scc.partition-members partition key) source build))))
-      (def prior (graph-cache-values old))
+      (def prior old.values)
       (def candidate
         (cond (complete? (cache.%rebuild-owned-support prior complete-keys edited builder))
               ((or (pair? added-groups) (pair? retired-groups))
@@ -292,26 +294,26 @@
                       invalidation: (and invalidation (invalidation))))))
       (def guard
         (if complete? (start-guard candidate complete-keys partition register)
-          (%revise-feedback-guard (graph-cache-guard old) candidate
+          (%revise-feedback-guard old.guard candidate
             (cut scc.%partition-key-position repaired <>)
             retired-groups register)))
       (admit-graph old source partition build next candidate #f guard admit
-        (and stock? (graph-cache-stock-builder? old))))))
+        (and stock? old.stock-builder?)))))
 
-(def (retire-isolated-components old removed build admit builder register)
+(def (retire-isolated-components (old :- graph-cache) (removed :- :list) (build :- :procedure) (admit :- :procedure) builder (register :- :procedure))
   (defvalues (partition next)
     (%with-graph-table-seeds (lambda ()
-      (values (%retire-partition-isolates (graph-cache-partition old) removed)
-              (%retire-component-source (graph-cache-owned old) removed register)))))
+      (values (%retire-partition-isolates old.partition removed)
+              (%retire-component-source old.owned removed register)))))
   (graph.%with-component-source next
     (lambda ()
       (def source (graph.%component-source-view next))
       (defvalues (candidate guard)
         (%with-graph-table-seeds (lambda ()
-          (def candidate (cache.%revise-with-builder (graph-cache-values old) [] builder
+          (def candidate (cache.%revise-with-builder old.values [] builder
                            retired: removed before?: (scc.%partition-key-before partition)
                            representatives: (cut scc.%partition-representatives partition)))
-          (values candidate (%revise-feedback-guard (graph-cache-guard old) candidate
+          (values candidate (%revise-feedback-guard old.guard candidate
             (cut scc.%partition-key-position partition <>) removed register)))))
       (admit-graph old source partition build next candidate #f guard admit #t))))
 
@@ -319,9 +321,9 @@
 ;; A caller cannot provide clean-owner claims. The real editor determines roots.
 (def (feedback-component-revision-action fragments build admit guards: (guards [])
                                          builder: (builder (.cc cache.Builder.))
-                                         invalidation: (invalidation #f))
+                                         invalidation: (invalidation #f)) => :procedure
   (%feedback-component-revision-action fragments build admit guards builder invalidation register-directly))
-(def (%feedback-component-revision-action fragments build admit guards requested-builder invalidation register)
+(def (%feedback-component-revision-action fragments build admit guards requested-builder invalidation (register :- :procedure)) => :procedure
   (lambda (old)
     (unless (graph-cache? old) (error "published feedback graph required for revision"))
     (with-lens-checks guards (lambda ()
@@ -378,7 +380,7 @@
 ;; Compose a revision of the CURRENT published source with reconstruction on the
 ;; SAME old Reader input. Guards cover revision preparation and final approval;
 ;; the callback returns one final source, never a sequence of published stages.
-(def (feedback-graph-revision-action revise build admit guards: (guards []) builder: (builder (.cc cache.Builder.)))
+(def (feedback-graph-revision-action revise build admit guards: (guards []) builder: (builder (.cc cache.Builder.))) => :procedure
   (lambda (old)
     (unless (graph-cache? old) (error "published feedback graph required for revision"))
     (with-lens-checks guards (lambda ()

@@ -31,7 +31,7 @@
       (d "}")))))
 
 (def (print-class-object
-      x (port (current-output-port)) (options (current-representation-options)))
+      (x : object) (port : :port := (current-output-port)) (options :~ hash-table? := (current-representation-options)))
   (def (d x) (display x port))
   (def (w x) (write x port))
   (d "#") (d (object->serial-number x)) (d "#;{")

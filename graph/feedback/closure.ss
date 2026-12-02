@@ -26,7 +26,7 @@
 ;; Each fragment denotes a complete component equation; intentional same-focus
 ;; incremental method contributions belong INSIDE one component or its cooking.
 ;; Pure callbacks/immutable raw data and explicit registered sources are premises.
-(def (feedback-closure-action prepared base budget checks: (checks []))
+(def (feedback-closure-action prepared base budget checks: (checks [])) => :procedure
   (lambda (seed)
     (with-fragment-sources prepared (lambda ()
       (def automatic (%with-application-table-seeds (lambda () (map (lambda (part)
@@ -52,7 +52,7 @@
 ;; search seed: every revised fixed point/residual and joint approval runs afresh.
 ;; Register approval dependencies in the preparation or supplied lens-check sources.
 ;; All such sources remain guarded until approval has consumed the exact candidate.
-(def (feedback-revision-action prepared base budget admit checks: (checks []))
+(def (feedback-revision-action prepared base budget admit checks: (checks [])) => :procedure
   (unless (procedure? admit) (error "joint feedback admission procedure required"))
   (lambda (old)
     (unless (or (not old) (closed-fragments? old)) (error "old feedback receipt or #f required"))

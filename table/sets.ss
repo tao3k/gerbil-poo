@@ -4,10 +4,10 @@
 ;; Existing source protection owns metadata preparation and the entire callback;
 ;; retained consumers receive this same family, including an independent Elt.
 ;; Each entry retains its existing non-Unit refusal rather than catching errors.
-(def (with-set-sources descriptor receive (unit-failure "set algebra requires Unit values"))
+(def (with-set-sources descriptor (receive :- :procedure) (unit-failure :- :string := "set algebra requires Unit values"))
   (with-table-sources (list descriptor) (lambda ()
     (def origins (if (.has? descriptor .sources) (.@ descriptor .sources) []))
-    (using (origins :~ list?)
+    (using (origins : :list)
       (def captured (map identity origins))
       (with-table-sources (cons descriptor captured) (lambda ()
         (def table (.@ descriptor Table))
@@ -20,7 +20,7 @@
 
 ;; Admit every input before callbacks or shortcuts, using the one source family.
 ;; Recognition does not normalize Function keys; original callback causes survive.
-(def (with-set-inputs descriptor inputs action)
+(def (with-set-inputs descriptor (inputs :- :list) (action :- :procedure))
   (with-set-sources descriptor (lambda (_sources)
     (for-each (cut require-set descriptor <>) inputs)
     (action))))
@@ -31,7 +31,7 @@
 ;; reentry before repeating a recognizer, and restores its scope on every exit.
 (def completed-set-backing (make-parameter #f))
 
-(def (require-set descriptor root (share-backing? #f))
+(def (require-set descriptor root (share-backing? :- :boolean := #f))
   (admit-table-observation descriptor root
     (lambda (descriptor root)
       (require-set-elements descriptor root)
@@ -53,10 +53,11 @@
 
 ;; Default Type recognition includes independently overridden Elt contracts.
 ;; Typed refusal is false; callback/backend errors retain their original cause.
-(def (set-element? descriptor root)
+(def (set-element? descriptor root) => :boolean
   (def checked (completed-set-backing))
-  (or (and checked (eq? descriptor (car checked)) (eq? root (cdr checked)))
-      (try (require-set-elements descriptor root) #t (catch (TypeError? _) #f))))
+  (if (or (and checked (eq? descriptor (car checked)) (eq? root (cdr checked)))
+          (try (require-set-elements descriptor root) #t (catch (TypeError? _) #f)))
+    #t #f))
 
 ;; Checked element requests must satisfy Elt AND the backing key domain before
 ;; backend work. Recognition preserves existing Function handles, never cooks them.
@@ -92,17 +93,16 @@
 ;; Own the finite element request, recognize every occurrence before backend
 ;; coalescing, then reuse the complete bulk constructor and shared Set admission.
 ;; Pair-valued elements remain opaque leaves rather than binding shells.
-(def (construct-set descriptor elements)
-  (using (elements :~ list?)
-    (def captured (map identity elements))
-    (with-set-inputs descriptor [] (lambda ()
-      (def elt (.@ descriptor Elt))
-      ;; The existing Table constructor already admits every original Key.
-      (unless (eq? elt (.@ (.@ descriptor Table) Key))
-        (for-each (cut require-table elt <>) captured))
-      (require-set descriptor
-        (.call (.@ descriptor Table) .<-list
-          (map (lambda (element) (cons element (void))) captured)))))))
+(def (construct-set descriptor (elements : :list))
+  (def captured (map identity elements))
+  (with-set-inputs descriptor [] (lambda ()
+    (def elt (.@ descriptor Elt))
+    ;; The existing Table constructor already admits every original Key.
+    (unless (eq? elt (.@ (.@ descriptor Table) Key))
+      (for-each (cut require-table elt <>) captured))
+    (require-set descriptor
+      (.call (.@ descriptor Table) .<-list
+        (map (lambda (element) (cons element (void))) captured))))))
 
  ;; Admit the complete Set once before issuing its backing stream. Each delayed
 ;; pull, including EOF, checks the captured Set/element/backend origins without
@@ -115,45 +115,44 @@
     (def table (.@ descriptor Table))
     (def versions (map object-revision sources))
     ;; Reuse the standard mapped Iterator guard; stale refusal precedes next!.
-    (def (guard action)
+    (def (guard (action :- :procedure))
       (with-table-sources sources action sources versions "stale set iterator"))
     (guard (lambda ()
       (iterator-map car (if (not from) (.call table .iter<- input)
         (.call table .iter<- input from)) guard))))))
 
 ;; Both operands, including identical/empty roots, precede relation/merge work.
-(def (with-set-tables descriptor left right action)
+(def (with-set-tables descriptor left right (action : :procedure))
   (with-set-inputs descriptor (list left right) action))
 
 ;; Predicate observations retain the Set refinement and reuse Table traversal.
 ;; Only search observations project Unit-valued bindings to optional elements;
 ;; false elements remain present shells and Function keys retain their identity.
-(def (query-set descriptor method predicate input entry?)
-  (using (predicate :~ procedure?)
-    (with-set-inputs descriptor (list input) (lambda ()
-      (def result ((.ref (.@ descriptor Table) method) (lambda (elt _) (predicate elt)) input))
-      (if entry? (map/option car result) result)))))
+(def (query-set descriptor (method :- :symbol) (predicate : :procedure) input (entry? :- :boolean))
+  (with-set-inputs descriptor (list input) (lambda ()
+    (def result ((.ref (.@ descriptor Table) method) (lambda (elt _) (predicate elt)) input))
+    (if entry? (map/option car result) result))))
 
 ;; One admitted traversal serves folds and visits in either backend direction.
 ;; Check the caller callback even for empty roots; discard visit results exactly
 ;; as for-each requires. No element is normalized or wrapped during observation.
-(def (fold-set descriptor method f seed input (visit? #f) (share-backing? #f))
-  (using (f :~ procedure?)
-    (with-set-sources descriptor (lambda (_sources)
-      (require-set descriptor input (and share-backing? (share-backing?)))
-      ((.ref (.@ descriptor Table) method)
-        (if visit? (lambda (elt _value _seed) (f elt) (void))
-          (lambda (elt _value acc) (f elt acc))) seed input)))))
+(def (fold-set descriptor (method :- :symbol) (f : :procedure) seed input
+       (visit? :- :boolean := #f) (share-backing? :? :procedure := #f))
+  (with-set-sources descriptor (lambda (_sources)
+    (require-set descriptor input (if (and share-backing? (share-backing?)) #t #f))
+    ((.ref (.@ descriptor Table) method)
+      (if visit? (lambda (elt _value _seed) (f elt) (void))
+        (lambda (elt _value acc) (f elt acc))) seed input))))
 
 ;; Used by the built-in UIntTrieSet fold. The normal receiver recognizer still
 ;; runs. Only its default implementation can consume the checked backing root.
-(def (fold-set/shared-backing descriptor f seed input share-backing?)
+(def (fold-set/shared-backing descriptor (f : :procedure) seed input (share-backing? :? :procedure))
   (fold-set descriptor '.foldl f seed input #f share-backing?))
 
 ;; Resolve and call one backing method inside the shared admission scope. Standard
 ;; apply carries its arguments; callers need no extra construction thunk. Backend
 ;; failures retain their cause and external callback effects are not undone.
-(def (build-set descriptor inputs method . args)
+(def (build-set descriptor (inputs :- :list) (method :- :symbol) . args)
   (with-set-inputs descriptor inputs (lambda ()
     (require-set descriptor (apply (.ref (.@ descriptor Table) method) args)))))
 
@@ -180,7 +179,7 @@
             (.call boundary .map
               (lambda (checked)
                 (def method (.ref methods name))
-                (using (method :~ procedure?) (apply method checked)))
+                (using (method : :procedure) (apply method checked)))
               args))))))
         (.all-slots signatures))))))
 
@@ -196,13 +195,13 @@
 
 ;; Reuse the backend's complete merge algorithm and branch order. Its persistent
 ;; output is private until complete; a failure never returns a partially built set.
-(def (merge-set-tables descriptor choose left right)
+(def (merge-set-tables descriptor (choose :- :procedure) left right)
   (build-set descriptor (list left right) '.merge (lambda (_ a b) (choose a b)) left right))
 
 ;; Subset uses the backend's short-circuit traversal and membership primitive.
 ;; It constructs no merged set and does not compare or rewrap stored elements.
-(def (subset-set-tables? table left right)
-  (.call table .every (lambda (key _) (.call table .key? right key)) left))
+(def (subset-set-tables? table left right) => :boolean
+  (if (.call table .every (lambda (key _) (.call table .key? right key)) left) #t #f))
 
 ;; Reuse the project Lens constructor and source admission with one typed key.
 ;; Recognition preserves an already wrapped Function element; it never cooks it.
@@ -211,7 +210,7 @@
     (def table (.@ descriptor Table))
     (def versions (map object-revision sources))
     ;; Both accessors guard original Set/Elt/backing origins before recognition.
-    (def (observe source action)
+    (def (observe source (action :- :procedure))
       (with-table-sources sources (lambda ()
         (unless (equal? versions (map object-revision sources)) (error "stale set focus"))
         (with-set-inputs descriptor (list source) (lambda ()
@@ -220,7 +219,7 @@
     (lens-of-get-set
       (lambda (source) (observe source (lambda () (.call table .key? source key))))
       (lambda (present? source)
-        (using (present? :~ boolean?)
+        (using (present? : :boolean)
           (observe source (lambda ()
             (require-set descriptor
               (if present? (.call table .acons key (void) source) (.call table .remove source key)))))))))))
@@ -228,16 +227,15 @@
 ;; Preserve set-specific recognition and declared origins on direct selection,
 ;; including empty inputs. Table methods own traversal; this only changes arity
 ;; and admits both returned roots before exposing any result to the caller.
-(def (select-set descriptor predicate input split?)
-  (using (predicate :~ procedure?)
-    (def table (.@ descriptor Table))
-    (with-set-inputs descriptor (list input) (lambda ()
-      (def classify (lambda (element _) (predicate element)))
-      (def roots (if split?
-        (let-values (((yes no) (.call table .partition classify input))) (list yes no))
-        (list (.call table .filter classify input))))
-      (for-each (cut require-set descriptor <>) roots)
-      (apply values roots)))))
+(def (select-set descriptor (predicate : :procedure) input (split? :- :boolean))
+  (def table (.@ descriptor Table))
+  (with-set-inputs descriptor (list input) (lambda ()
+    (def classify (lambda (element _) (predicate element)))
+    (def roots (if split?
+      (let-values (((yes no) (.call table .partition classify input))) (list yes no))
+      (list (.call table .filter classify input))))
+    (for-each (cut require-set descriptor <>) roots)
+    (apply values roots))))
 
 ;; Set decomposition protects custom refinements and metadata on both results;
 ;; only the optional pivot payload is projected to presence, retaining Unit semantics.
@@ -253,7 +251,7 @@
 
 ;; Project the shared table extraction's observation to an element while keeping
 ;; source/remainder set refinements in one protected boundary. Unit stays private.
-(def (decons-set descriptor input required?)
+(def (decons-set descriptor input (required? :- :boolean))
   (with-set-inputs descriptor (list input) (lambda ()
     (def table (.@ descriptor Table))
     (defvalues (found rest) ((.ref table (if required? '.decons '.decons/opt)) input))
@@ -270,7 +268,7 @@
 
 ;; Retain Set admission around the backing import without listing its seed.
 ;; The standard iterator mapper supplies Unit entries lazily inside that scope.
-(def (set-from-iter descriptor sequence seeds)
+(def (set-from-iter descriptor sequence (seeds :- :list))
   (with-set-inputs descriptor seeds (lambda ()
     (def elt (.@ descriptor Elt))
     (def independent? (not (eq? elt (.@ (.@ descriptor Table) Key))))
@@ -397,104 +395,107 @@
 ;; private owner buckets use structural key spaces, never business refinements.
 ;; Explicit multiple? accepts a finite list, including empty/duplicate outputs;
 ;; a list-valued single key remains unambiguous in the default cardinality.
-(def (set-image source target transform (origins []) multiple?: (multiple? #f))
-  (using ((transform :~ procedure?) (origins :~ list?) (multiple? :~ boolean?))
-    ;; Snapshot explicit origins before any descriptor getter is forced.
-    (set! origins (map identity origins))
-    (with-table-sources origins (lambda () (with-set-sources source (lambda (source-sources)
-      (with-set-sources target (lambda (target-sources)
-        (def primary (table-key-table (.@ source Table) Unit))
-        (def groups (table-key-table (.@ target Table) primary))
-        (def touched (table-key-table (.@ target Table) Unit))
-        ;; Share cardinality and recognition between cold index preparation and
-        ;; warm touched-key discovery. Admit leaves without cooking Functions.
-        (def (image-keys key)
-          (def output (transform key))
-          (def keys (if multiple? output (list output)))
-          (using (keys :~ list?)
-            ;; Own a borrowed finite result before Elt predicates can reuse it.
-            ;; Single-output keys already have a private list; leaves stay shared.
-            (when multiple? (set! keys (map identity keys)))
-            (for-each (lambda (key)
-              (unless (element? (.@ target Elt) key)
-                (raise-type-error (.@ target Elt) key 'set-image))) keys)
-            keys))
-        (def indexes (table-indexes primary
-          (list (.o name: 'image table: groups unique?: #f multiple?: #t
-            project: (lambda (key _row) (image-keys key))))))
-        (def sources (delete-duplicates/hash
-          (append (list source target indexes) origins (.@ indexes .sources)
-            source-sources target-sources (table-sources touched))
-          table: (make-hash-table-eq) from-end?: #t))
-        (def versions (map object-revision sources))
-        (def owner (list source target transform))
-        ;; Keep all inherited metadata live throughout callbacks and delivery.
-        (def (guard dependencies action)
-          (with-table-sources dependencies action sources versions "stale set image"))
-        ;; Reject foreign snapshots and changed historical delta origins first.
-        (def (observe state action)
-          (unless (and (%set-image? state) (eq? owner (%set-image-owner state)))
-            (error "incompatible set image"))
-          (guard (%set-image-sources state) (lambda ()
-            (unless (equal? (%set-image-versions state)
-                           (map object-revision (%set-image-sources state)))
+(def (set-image source target (transform : :procedure)
+       (origins : :list := []) multiple?: (multiple? : :boolean := #f))
+  ;; Snapshot explicit origins before any descriptor getter is forced.
+  (def captured (map identity origins))
+  (with-table-sources captured (lambda () (with-set-sources source (lambda (source-sources)
+    (with-set-sources target (lambda (target-sources)
+      (def primary (table-key-table (.@ source Table) Unit))
+      (def groups (table-key-table (.@ target Table) primary))
+      (def touched (table-key-table (.@ target Table) Unit))
+      ;; Share cardinality and recognition between cold index preparation and
+      ;; warm touched-key discovery. Admit leaves without cooking Functions.
+      (def (image-keys key)
+        (def output (transform key))
+        (def keys (if multiple? output (list output)))
+        (using (keys : :list)
+          ;; Own a borrowed finite result before Elt predicates can reuse it.
+          ;; Single-output keys already have a private list; leaves stay shared.
+          (def owned-keys (if multiple? (map identity keys) keys))
+          (for-each (lambda (key)
+            (unless (element? (.@ target Elt) key)
+              (raise-type-error (.@ target Elt) key 'set-image))) owned-keys)
+          owned-keys))
+      (def indexes (table-indexes primary
+        (list (.o name: 'image table: groups unique?: #f multiple?: #t
+          project: (lambda (key _row) (image-keys key))))))
+      (def sources (delete-duplicates/hash
+        (append (list source target indexes) captured (.@ indexes .sources)
+          source-sources target-sources (table-sources touched))
+        table: (make-hash-table-eq) from-end?: #t))
+      (def versions (map object-revision sources))
+      (def owner (list source target transform))
+      ;; Keep all inherited metadata live throughout callbacks and delivery.
+      (def (guard (dependencies :- :list) (action :- :procedure))
+        (with-table-sources dependencies action sources versions "stale set image"))
+      ;; Reject foreign snapshots and changed historical delta origins first.
+      (def (observe state (action :- :procedure))
+        (unless (and (%set-image? state) (eq? owner (%set-image-owner state)))
+          (error "incompatible set image"))
+        (using (state :- %set-image)
+          (guard state.sources (lambda ()
+            (unless (equal? state.versions
+                           (map object-revision state.sources))
               (error "stale set image state"))
-            (action))))
-        ;; Construct the complete image once from the existing grouped index.
-        (def (initialize input)
-          (guard sources (lambda ()
-            (require-set source input)
-            (def indexed (.call indexes .wrap input))
-            (def keys (.call indexes .index-fold indexed 'image
-              (lambda (key _bucket keys) (cons key keys)) []))
-            (def output (.call target .<-list (reverse keys)))
-            (require-set target output)
-            (make-%set-image owner indexed output sources versions))))
-        ;; Admit all source expectations before projecting. Touched target keys
-        ;; are coalesced by backend equality; bucket nonemptiness decides one
-        ;; ordinary target edit. No target snapshot diff or full scan is needed.
-        ;; The optional continuation receives the exact installed target delta.
-        (def (update state delta (receive (lambda (next _delta) next)))
-          (using (receive :~ procedure?)
-            (unless (table-delta? delta) (error "table delta required"))
-            (observe state (lambda ()
+            (action)))))
+      ;; Construct the complete image once from the existing grouped index.
+      (def (initialize input)
+        (guard sources (lambda ()
+          (require-set source input)
+          (def indexed (.call indexes .wrap input))
+          (def keys (.call indexes .index-fold indexed 'image
+            (lambda (key _bucket keys) (cons key keys)) []))
+          (def output (.call target .<-list (reverse keys)))
+          (require-set target output)
+          (make-%set-image owner indexed output sources versions))))
+      ;; Admit all source expectations before projecting. Touched target keys
+      ;; are coalesced by backend equality; bucket nonemptiness decides one
+      ;; ordinary target edit. No target snapshot diff or full scan is needed.
+      ;; The optional continuation receives the exact installed target delta.
+      (def (update state delta (receive : :procedure := (lambda (next _delta) next)))
+        (unless (table-delta? delta) (error "table delta required"))
+        (using (delta :- table-delta)
+          (observe state (lambda ()
+            (using (state :- %set-image)
               (def dependencies (delete-duplicates/hash
-                (append (%set-image-sources state) (table-delta-sources delta))
+                (append state.sources delta.sources)
                 table: (make-hash-table-eq) from-end?: #t))
               (guard dependencies (lambda ()
-                (def before (.call indexes .unwrap (%set-image-indexed state)))
-                (def indexed (.call indexes .apply-delta (%set-image-indexed state) delta
+                (def before (.call indexes .unwrap state.indexed))
+                (def indexed (.call indexes .apply-delta state.indexed delta
                   (cut require-set source <>)))
                 (def after (.call indexes .unwrap indexed))
                 (def seen (.@ touched .empty))
                 (def keys (with-list-builder (emit)
                   (for-each (lambda (change)
-                    (def key (table-change-key change))
-                    ;; Deleted/inserted owners retain the same stable finite
-                    ;; image. The backend registry coalesces shared/duplicate keys.
-                    (when (or (.call primary .key? before key) (.call primary .key? after key))
-                      (for-each (lambda (output)
-                        (unless (.call touched .key? seen output)
-                          (set! seen (.call touched .acons output (void) seen))
-                          (emit output))) (image-keys key)))) (table-delta-changes delta))))
+                    (using (change :- table-change)
+                      (def key change.key)
+                      ;; Deleted/inserted owners retain the same stable finite
+                      ;; image. The backend registry coalesces shared/duplicate keys.
+                      (when (or (.call primary .key? before key) (.call primary .key? after key))
+                        (for-each (lambda (output)
+                          (unless (.call touched .key? seen output)
+                            (set! seen (.call touched .acons output (void) seen))
+                            (emit output))) (image-keys key))))) delta.changes)))
                 (def edits (with-list-builder (emit)
                   (for-each (lambda (key)
-                    (def old (map/option identity (.call (.@ target Table) .ref/opt (%set-image-target state) key)))
+                    (def old (map/option identity (.call (.@ target Table) .ref/opt state.target key)))
                     (def present? (some? (.call indexes .index-ref/opt indexed 'image key)))
                     (unless (eq? (some? old) present?)
                       (emit (make-table-change key old (and present? (some (void))))))) keys)))
                 (def output-delta (make-table-delta (.@ (.@ target Table) Key) Unit
                   dependencies (map object-revision dependencies) edits))
-                (def output (.call (.@ target Table) .apply-delta (%set-image-target state) output-delta))
+                (def output (.call (.@ target Table) .apply-delta state.target output-delta))
                 (require-set target output)
                 (def next (make-%set-image owner indexed output dependencies (map object-revision dependencies)))
-                (receive next output-delta)))))))
-        (.cc Wrapper. Domain: source Value: target .sources: sources
-          .ap: initialize
-          .unap: (lambda (state) (observe state
-            (lambda () (.call indexes .unwrap (%set-image-indexed state)))))
-          .get: (lambda (state) (observe state (lambda () (%set-image-target state))))
-          .apply-delta: update)))))))))
+                (receive next output-delta))))))))
+      (.cc Wrapper. Domain: source Value: target .sources: sources
+        .ap: initialize
+        .unap: (lambda (state) (observe state
+          (lambda () (using (state :- %set-image) (.call indexes .unwrap state.indexed)))))
+        .get: (lambda (state) (observe state (lambda () (using (state :- %set-image) state.target))))
+        .apply-delta: update))))))))
 
 
 ;; Incremental Set operations are Unit-valued instances of table combination.
