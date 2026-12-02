@@ -18,77 +18,67 @@
         clos-combination-rest-arguments
         clos-combination-key-argument)
 
-;; : (-> [SchemeValue] Natural Boolean)
-(def (clos-positional-supplied? arguments index)
-  (< index (length arguments)))
+(def (clos-positional-supplied? (arguments : :list) (index : :fixnum)) => :boolean
+  (if (< index (length arguments)) #t #f))
 
-;; : (-> [SchemeValue] Natural Thunk SchemeValue)
-(def (clos-positional-argument arguments index default-value)
+(def (clos-positional-argument (arguments : :list) (index : :fixnum) (default-value : :procedure))
   (if (clos-positional-supplied? arguments index)
     (list-ref arguments index)
     (default-value)))
 
-;; : (-> [SchemeValue] Natural [SchemeValue])
-(def (clos-rest-arguments arguments start)
+(def (clos-rest-arguments (arguments : :list) (start : :fixnum))
   (drop arguments (min start (length arguments))))
 
-;; : (-> [SchemeValue] Natural InitargName (Pair Boolean SchemeValue))
-(def (clos-key-argument arguments start name)
+(def (clos-key-argument (arguments : :list) (start : :fixnum) name)
   (call-with-values
    (lambda ()
      (clos-initarg-ref (clos-rest-arguments arguments start) name))
    cons))
 
-;; : (-> [SchemeValue] Natural Natural Boolean Boolean [InitargName]
-;;        Boolean Boolean)
 (def (clos-method-combination-options-valid?
-      arguments required optional rest? key? keys allow-other-keys?)
+      (arguments : :list) (required : :fixnum) (optional : :fixnum)
+      (rest? : :boolean) (key? : :boolean) (keys : :list) (allow-other-keys? : :boolean)) => :boolean
   (let* ((count (length arguments))
          (start (+ required optional))
          (open-tail? (or rest? key?)))
-    (and (>= count required)
-         (or open-tail? (<= count start))
-         (or (not key?)
-             (let* ((tail (clos-rest-arguments arguments start))
-                    (valid-index (clos-identity-index keys)))
-               (and (clos-initarg-list? tail)
-                    (or allow-other-keys?
-                        (clos-allow-other-keys? tail)
-                        (not
-                         (clos-first-invalid-initarg
-                          tail valid-index
-                          clos-allow-other-keys-name?)))))))))
+    (if (and (>= count required)
+             (or open-tail? (<= count start))
+             (or (not key?)
+                 (let* ((tail (clos-rest-arguments arguments start))
+                        (valid-index (clos-identity-index keys)))
+                   (and (clos-initarg-list? tail)
+                        (or allow-other-keys?
+                            (and (clos-allow-other-keys? tail) #t)
+                            (not
+                             (clos-first-invalid-initarg
+                              tail valid-index
+                              clos-allow-other-keys-name?)))))))
+      #t #f)))
 
-;; : (-> ClosGenericFunction [SchemeValue] Natural SchemeValue)
-(def (clos-combination-required-argument generic arguments index)
+(def (clos-combination-required-argument generic (arguments : :list) (index : :fixnum))
   (let (generic-required (.ref (.ref generic 'lambda-list) 'required))
     (if (and (< index generic-required) (< index (length arguments)))
       (list-ref arguments index)
       #f)))
 
-;; : (-> ClosGenericFunction [SchemeValue] Natural Boolean)
-(def (clos-combination-optional-supplied? generic arguments index)
+(def (clos-combination-optional-supplied? generic (arguments : :list) (index : :fixnum)) => :boolean
   (let* ((lambda-list (.ref generic 'lambda-list))
          (required (.ref lambda-list 'required))
          (optional (.ref lambda-list 'optional))
          (position (+ required index)))
-    (and (< index optional) (< position (length arguments)))))
+    (if (and (< index optional) (< position (length arguments))) #t #f)))
 
-;; : (-> ClosGenericFunction [SchemeValue] Natural Thunk SchemeValue)
-(def (clos-combination-optional-argument generic arguments index default)
+(def (clos-combination-optional-argument generic (arguments : :list) (index : :fixnum) (default : :procedure))
   (if (clos-combination-optional-supplied? generic arguments index)
     (list-ref arguments (+ (.ref (.ref generic 'lambda-list) 'required) index))
     (default)))
 
-;; : (-> ClosGenericFunction [SchemeValue] [SchemeValue])
-(def (clos-combination-rest-arguments generic arguments)
+(def (clos-combination-rest-arguments generic (arguments : :list))
   (let (lambda-list (.ref generic 'lambda-list))
     (clos-rest-arguments
      arguments (+ (.ref lambda-list 'required) (.ref lambda-list 'optional)))))
 
-;; : (-> ClosGenericFunction [SchemeValue] InitargName
-;;        (Pair Boolean SchemeValue))
-(def (clos-combination-key-argument generic arguments name)
+(def (clos-combination-key-argument generic (arguments : :list) name)
   (let (lambda-list (.ref generic 'lambda-list))
     (clos-key-argument
      arguments (+ (.ref lambda-list 'required) (.ref lambda-list 'optional))

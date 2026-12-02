@@ -131,28 +131,24 @@
 
 ;;; Every grammar failure carries a stable category in the expansion message,
 ;;; while the original syntax object retains source location and lexical scope.
-;; : (-> Symbol String Syntax Bottom)
-(def (clos-syntax-error category message source)
+(def (clos-syntax-error (category : :symbol) (message : :string) source)
   (raise-syntax-error
    #f (string-append (symbol->string category) ": " message) source))
 
 ;;; Proper-list admission is centralized so no downstream parser silently
 ;;; accepts dotted declaration syntax.
-;; : (-> Syntax String [Syntax])
-(def (clos-syntax-list source message)
+(def (clos-syntax-list source (message : :string))
   (or (syntax->list source)
       (clos-syntax-error 'clos-invalid-syntax message source)))
 
 ;;; Identifier admission returns the same syntax object, preserving bindings
 ;;; for hygienic comparison and lowering.
-;; : (-> Syntax String Syntax)
-(def (clos-identifier source message)
+(def (clos-identifier source (message : :string))
   (if (identifier? source)
     source
     (clos-syntax-error 'clos-invalid-identifier message source)))
 
-;; : (-> Syntax String Syntax)
-(def (clos-function-name source message)
+(def (clos-function-name source (message : :string))
   (if (identifier? source)
     source
     (let (items (syntax->list source))
@@ -164,19 +160,16 @@
 
 ;;; Grammar markers are binding-aware; a locally shadowed =&key= is data, not
 ;;; a phase transition token.
-;; : (-> Syntax Syntax Boolean)
-(def (clos-literal=? candidate literal)
-  (and (identifier? candidate) (free-identifier=? candidate literal)))
+(def (clos-literal=? candidate literal) => :boolean
+  (if (and (identifier? candidate) (free-identifier=? candidate literal)) #t #f))
 
 ;;; Symbol projection is delayed until binding identity is no longer needed.
-;; : (-> [Syntax] [Symbol])
-(def (clos-identifier-symbols values)
+(def (clos-identifier-symbols (values : :list))
   (map (lambda (value) (syntax->datum value)) values))
 
 ;;; A hash-owned membership pass keeps duplicate checks linear in declaration
 ;;; size and reports the second occurrence at its own source location.
-;; : (-> [Syntax] Symbol Syntax Unit)
-(def (clos-require-unique-identifiers values category source)
+(def (clos-require-unique-identifiers (values : :list) (category : :symbol) source)
   (let ((seen (make-hash-table-eq)))
     (let loop ((rest values))
     (when (pair? rest)
@@ -189,8 +182,7 @@
 
 ;;; Required method parameters alone may carry class, prototype, or eql specializers;
 ;;; generic declarations retain unspecialized identifiers.
-;; : (-> Syntax (values Syntax Symbol (Maybe Syntax)))
-(def (parse-required-parameter source specialized?)
+(def (parse-required-parameter source (specialized? : :boolean))
   (cond
    ((identifier? source)
     (values source 'any #f))
@@ -227,8 +219,7 @@
 
 ;;; Optional method defaults remain syntax for later lexical lowering; generic
 ;;; lambda lists record shape only.
-;; : (-> Syntax ClosOptionalDeclarationIR)
-(def (parse-optional-parameter source generic?)
+(def (parse-optional-parameter source (generic? : :boolean)) => clos-optional-declaration-ir
   (if (identifier? source)
     (clos-optional-declaration-ir variable: source initform: #'#f supplied: #f
                           source: source)
