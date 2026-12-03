@@ -29,16 +29,15 @@
 
 ;;; A proper pattern matches length exactly.  A dotted tail =*= accepts any
 ;;; number of remaining qualifiers, while an element =*= matches one position.
-(def (qualifier-pattern-matches? pattern (qualifiers : :list)) => :boolean
+(def (qualifier-pattern-matches? pattern (qualifiers :- :list)) => :boolean
   (cond
    ((eq? pattern '*) #t)
-   ((null? pattern) (if (null? qualifiers) #t #f))
-   ((pair? pattern)
-    (if (and (pair? qualifiers)
-             (or (eq? (car pattern) '*)
-                 (equal? (car pattern) (car qualifiers)))
-             (qualifier-pattern-matches? (cdr pattern) (cdr qualifiers)))
-      #t #f))
+   ((null? pattern) (null? qualifiers))
+   ((and (pair? pattern)
+         (pair? qualifiers)
+         (or (eq? (car pattern) '*)
+             (equal? (car pattern) (car qualifiers))))
+    (qualifier-pattern-matches? (cdr pattern) (cdr qualifiers)))
    (else #f)))
 
 ;;; Predicate matchers receive the complete qualifier list.  Pattern matchers

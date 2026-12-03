@@ -223,7 +223,7 @@
 
 ;; Keep the dynamic scope intact for prechecks and compatibility inspection.
 ;; A leading runtime void can be ignored before entering a callback boundary.
-(def (%delivery-observers (observers : :list))
+(def (%delivery-observers (observers :- :list))
   (if (and (pair? observers) (eq? (car observers) void))
     (%delivery-observers (cdr observers))
     observers))

@@ -203,11 +203,12 @@
                                   (require-group-read-live! read key routes
                                     (##fx* 6 (##vector-ref positions position))))
                                 (loop (cdr rest) (##fx+ position 1)))))))))))))
-    (def (same-roots? roots (saved : :list)) => :boolean
-      (if (if (null? saved) (null? roots)
-            (and (pair? roots) (eq? (car roots) (car saved))
-                 (same-roots? (cdr roots) (cdr saved))))
-        #t #f))
+    (def (same-roots? roots (saved :- :list)) => :boolean
+      (cond
+       ((null? saved) (null? roots))
+       ((and (pair? roots) (eq? (car roots) (car saved)))
+        (same-roots? (cdr roots) (cdr saved)))
+       (else #f)))
     (def (build owner roots (visit-index #f))
       (def indexed? (%pure-read-sweep?))
       (def seen (or (and visit-index (car visit-index)) (make-hash-table-eq)))

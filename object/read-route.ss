@@ -390,11 +390,12 @@
     (def write-birth! record-birth-set!)
     ;; Recurse over the private finite sequence: a cyclic or improper presented
     ;; spine cannot extend the comparison past the saved sequence's length.
-    (def (same-list? current (saved : :list)) => :boolean
-      (if (if (null? saved) (null? current)
-            (and (pair? current) (eq? (car current) (car saved))
-                 (same-list? (cdr current) (cdr saved))))
-        #t #f))
+    (def (same-list? current (saved :- :list)) => :boolean
+      (cond
+       ((null? saved) (null? current))
+       ((and (pair? current) (eq? (car current) (car saved)))
+        (same-list? (cdr current) (cdr saved)))
+       (else #f)))
     ;; A single non-vector identity needs no separate private vector. The
     ;; dense fallback also handles unusual vector-valued parents without an
     ;; ambiguous tag. Public spines, repeated occurrences and delivery stay
