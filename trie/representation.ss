@@ -98,6 +98,6 @@
 (defstruct $Costep (height key) transparent: #t final: #t) ; height: (Or Height '(-1 #f)) key: Key
 (defstruct $Unstep (left right skip) transparent: #t final: #t) ;; left: (Fun trunk <- Key Height trunk branch) right: (Fun trunk <- Key Height branch trunk) skip: (Fun trunk <- Key Height Height Key trunk) ;; the first argument, key, only contains the high bits and must be shifted by 1+ the second argument Height, to get the full key for the first element of the trie node resulting from unstepping. ;; trunk is conceptually branch plus optional path-dependent information
 (defstruct $Path (costep steps) transparent: #t final: #t) ; costep: Costep steps: (List (Step t))
-(def ($Path-key path)
-  (using (costep ($Path-costep path) :- $Costep)
+(def ($Path-key (path : $Path))
+  (using (costep path.costep :- $Costep)
     costep.key)) ;; key used in a path

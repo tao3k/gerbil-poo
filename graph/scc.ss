@@ -36,32 +36,33 @@
 (defstruct owned-partition (roster forward backward owner members shape retired? ranks) final: #t)
 (defstruct quotient-support (added retired) final: #t)
 (def partition? %partition?)
-(def (partition-groups part)
-  (def groups (%partition-groups part))
+(def (partition-groups (part : %partition))
+  (def groups part.groups)
   (cond
    ((procedure? groups) (groups))
-   ((%partition-owned part)
+   (part.owned
     => (lambda (owned)
-         (with-list-builder (add)
-           (if (eq? (owned-partition-shape owned) 'singletons)
-             (%roster-for-each (lambda (key)
-               (when (or (not (owned-partition-retired? owned)) (owned-active-owner owned key))
-                 (add (list key)))) (owned-partition-roster owned))
-             (%roster-for-each (lambda (key)
-               (when (eq? key (owned-active-owner owned key))
-                 (add (partition-members part key)))) (owned-partition-roster owned))))))
+         (using (owned :- owned-partition)
+           (with-list-builder (add)
+             (if (eq? owned.shape 'singletons)
+               (%roster-for-each (lambda (key)
+                 (when (or (not owned.retired?) (owned-active-owner owned key))
+                   (add (list key)))) owned.roster)
+               (%roster-for-each (lambda (key)
+                 (when (eq? key (owned-active-owner owned key))
+                   (add (partition-members part key)))) owned.roster))))))
    (else groups)))
 (def partition-owner %partition-owner)
 (def partition-reads %partition-reads)
 (def partition-work %partition-work)
-(def (owned-active-owner owned key)
-  (%index-ref (owned-partition-owner owned) key #f))
-(def (owned-member-list entry)
+(def (owned-active-owner (owned :- owned-partition) key)
+  (%index-ref owned.owner key #f))
+(def (owned-member-list (entry :- :pair))
   (let (row (cdr entry))
     (if (procedure? row) (row #f) row)))
-(def (observe-member part representative size?)
-  (def owned (%partition-owned part))
-  (def members (%partition-members part))
+(def (observe-member (part :- %partition) representative (size? :- :boolean))
+  (def owned part.owned)
+  (def members part.members)
   (if (procedure? members)
     (members representative size?)
     (let (entry (if owned
@@ -71,14 +72,14 @@
            (cond (size? (car entry))
                  (owned (let (row (cdr entry)) (if (procedure? row) (row #f) (list-copy row))))
                  (else (cdr entry)))))))
-(def (partition-members part representative)
+(def (partition-members (part : %partition) representative)
   (observe-member part representative #f))
 ;; Deliver source-order members of an existing representative. The
 ;; visitor cannot change the partition's owned member storage.
-(def (partition-for-each-member part representative visit)
+(def (partition-for-each-member (part : %partition) representative visit)
   (unless (procedure? visit) (error "component member visitor required"))
-  (def owned (%partition-owned part))
-  (def members (%partition-members part))
+  (def owned part.owned)
+  (def members part.members)
   (cond
    ((and owned (procedure? members)) (members representative visit))
    (owned
@@ -89,28 +90,30 @@
     (let (row (partition-members part representative))
       (and row (begin (for-each visit row) #t))))))
 
-(def (visit-owned-members entry visit)
+(def (visit-owned-members (entry :- :pair) (visit :- :procedure))
   (let (row (cdr entry))
     (if (procedure? row) (row visit)
       (begin (for-each visit row) #t))))
 
-(def (observe-group part node size?)
-  (def owned (%partition-owned part))
+(def (observe-group (part :- %partition) node (size? :- :boolean))
+  (def owned part.owned)
   (def representative
     (if owned (and (symbol? node) (%index-ref (owned-partition-owner owned) node #f))
-      (let (owners (%partition-owners part))
+      (let (owners part.owners)
         (if (procedure? owners) (owners node #t) (hash-get owners node)))))
   (and representative (observe-member part representative size?)))
-(def (partition-group-of part node)
+(def (partition-group-of (part : %partition) node)
   (observe-group part node #f))
-(def (partition-group-size part node)
-  (let (members (%partition-members part))
-    (if (and (procedure? members) (%partition-owned part))
+(def (partition-group-size (part : %partition) node)
+  (let (members part.members)
+    (if (and (procedure? members) part.owned)
       (members node #t)
       (observe-group part node #t))))
-(def (work-receipt owner-count input-edges discoveries-count edges-count finish-count
-                   pop-count normalized-count group-count span-buckets span-edges quotient-count
-                   singleton-count reverse-count ranked-count rank-edge-count)
+(def (work-receipt (owner-count :- :integer) (input-edges :- :integer) (discoveries-count :- :integer)
+                   (edges-count :- :integer) (finish-count :- :integer) (pop-count :- :integer)
+                   (normalized-count :- :integer) (group-count :- :integer) (span-buckets :- :integer)
+                   (span-edges :- :integer) (quotient-count :- :integer) (singleton-count :- :integer)
+                   (reverse-count :- :integer) (ranked-count :- :integer) (rank-edge-count :- :integer))
   (.o validation-owners: owner-count validation-edges: input-edges
       discoveries: discoveries-count edge-visits: edges-count finishes: finish-count
       member-pops: pop-count normalization-owners: normalized-count groups: group-count
@@ -123,56 +126,57 @@
 ;; Reuse the existing owner index; lowlinks/active flags are contiguous cells.
 ;; A frame is #(owner discovery-slot remaining-edges). Only its tail changes;
 ;; the SCC stack observes the unchanged owner/slot (DiscoveryFrame law).
-(def (discover-wide keys reads)
+(def (discover-wide (keys :- :list) (reads :~ hash-table?))
   (def indices (make-hash-table-eq))
   (def low (make-vector (length keys) 0))
   (def active (make-vector (length keys) #f))
   (def owners (make-hash-table-eq))
   (def stack []) (def next 0) (def component 0)
   (def examined 0) (def finished 0) (def popped 0)
-  (def (enter key)
-    (def slot next)
-    (def frame (vector key slot (hash-ref reads key)))
-    (hash-put! indices key slot)
-    (vector-set! low slot slot)
-    (vector-set! active slot #t)
-    (set! next (1+ next))
-    (set! stack (cons frame stack))
-    frame)
-  (for (root keys)
-    (unless (hash-key? indices root)
-      (let walk ((frames (list (enter root))))
-        (unless (null? frames)
-          (let* ((frame (car frames)) (key (vector-ref frame 0))
-                 (slot (vector-ref frame 1)) (pending (vector-ref frame 2))
-                 (parents (cdr frames)))
-            (if (pair? pending)
-              (let* ((dep (car pending)) (dep-slot (hash-get indices dep)))
-                (vector-set! frame 2 (cdr pending))
-                (set! examined (1+ examined))
-                ;; Scheme zero is truthy: discovery slot zero is present.
-                (cond
-                  ((not dep-slot) (walk (cons (enter dep) frames)))
-                  ((vector-ref active dep-slot)
-                   (vector-set! low slot (min (vector-ref low slot) dep-slot))
-                   (walk frames))
-                  (else (walk frames))))
-              (begin
-                (set! finished (1+ finished))
-                (when (= (vector-ref low slot) slot)
-                  (let pop ()
-                    (let* ((member (car stack)) (name (vector-ref member 0)))
-                      (set! stack (cdr stack))
-                      (vector-set! active (vector-ref member 1) #f)
-                      (hash-put! owners name component)
-                      (set! popped (1+ popped))
-                      (unless (eq? name key) (pop))))
-                  (set! component (1+ component)))
-                (when (pair? parents)
-                  (let (parent-slot (vector-ref (car parents) 1))
-                    (vector-set! low parent-slot
-                      (min (vector-ref low parent-slot) (vector-ref low slot)))))
-                (walk parents))))))))
+  (using ((low :- :vector) (active :- :vector))
+    (def (enter key)
+      (def slot next)
+      (def frame (vector key slot (hash-ref reads key)))
+      (hash-put! indices key slot)
+      (vector-set! low slot slot)
+      (vector-set! active slot #t)
+      (set! next (1+ next))
+      (set! stack (cons frame stack))
+      frame)
+    (for (root keys)
+      (unless (hash-key? indices root)
+        (let walk ((frames (list (enter root))))
+          (unless (null? frames)
+            (let* ((frame (car frames)) (key (vector-ref frame 0))
+                   (slot (vector-ref frame 1)) (pending (vector-ref frame 2))
+                   (parents (cdr frames)))
+              (if (pair? pending)
+                (let* ((dep (car pending)) (dep-slot (hash-get indices dep)))
+                  (vector-set! frame 2 (cdr pending))
+                  (set! examined (1+ examined))
+                  ;; Scheme zero is truthy: discovery slot zero is present.
+                  (cond
+                    ((not dep-slot) (walk (cons (enter dep) frames)))
+                    ((vector-ref active dep-slot)
+                     (vector-set! low slot (min (vector-ref low slot) dep-slot))
+                     (walk frames))
+                    (else (walk frames))))
+                (begin
+                  (set! finished (1+ finished))
+                  (when (= (vector-ref low slot) slot)
+                    (let pop ()
+                      (let* ((member (car stack)) (name (vector-ref member 0)))
+                        (set! stack (cdr stack))
+                        (vector-set! active (vector-ref member 1) #f)
+                        (hash-put! owners name component)
+                        (set! popped (1+ popped))
+                        (unless (eq? name key) (pop))))
+                    (set! component (1+ component)))
+                  (when (pair? parents)
+                    (let (parent-slot (vector-ref (car parents) 1))
+                      (vector-set! low parent-slot
+                        (min (vector-ref low parent-slot) (vector-ref low slot)))))
+                  (walk parents)))))))))
   (values owners next component examined finished popped))
 
 (defstruct ordinal-capture (buckets adapter) final: #t)
@@ -181,7 +185,7 @@
 (def (capture-roster-length keys)
   (if (vector? keys) (vector-length keys) (length keys)))
 
-(def (capture-compact keys reads edges)
+(def (capture-compact (keys :- :list) (reads :~ hash-table?) edges) => compact-graph
   (def count (length keys))
   (unless (and (fixnum? count) (fixnum? (1+ count)) (fixnum? edges) (<= 0 count 4294967295)
                (<= 0 edges 4294967295))
@@ -227,7 +231,7 @@
 ;; One owner index serves BOTH source support admission and row ID encoding.
 ;; Every author is still read independently, in source order. Only the pure
 ;; support check/encoding interval is shared (normalized_capture_trace law).
-(def (append-ordered-targets! raw deps chunk start names)
+(def (append-ordered-targets! raw (deps :- :pair) chunk (start :- :fixnum) names)
   ;; The reserved suffix holds at most 32 words. Until the scan reaches (),
   ;; its writes are outside the captured graph and can be overwritten.
   (def first (car deps))
@@ -255,13 +259,13 @@
 
 ;; Restore the accepted rows into the original table adapter. Preserve any
 ;; projected tokens without replaying authors or calling a replaced delegate.
-(def (restore-ordinal-rows! keys backend row-at)
+(def (restore-ordinal-rows! (keys :- :vector) backend (row-at :- :procedure))
   (def restored (make-gc-table (vector-length keys) gc-hash-table::t))
   (for (i (in-range (vector-length keys)))
     (gc-table-set! restored (vector-ref keys i) (row-at i)))
   (&gc-table-gcht-set! backend (&gc-table-gcht restored)))
 
-(def (ordinal-row-reader keys buckets table backend rows (decode #f))
+(def (ordinal-row-reader (keys :- :vector) buckets (table :~ hash-table?) backend rows (decode #f)) => :procedure
   (def retirement (make-mutex 'captured-rows))
   (def (sparse-row i)
     (gc-table-ref backend (vector-ref keys i) #f))
@@ -296,7 +300,7 @@
                    (else (vector-ref rows i))))))))
         (lookup key empty-default?))))
 
-(def (capture-graph keys read-owner (symbolic-rows? #t) (edge-word-ceiling 4294967295)
+(def (capture-graph keys (read-owner :- :procedure) (symbolic-rows? #t) (edge-word-ceiling 4294967295)
                     (ordered-rows? 'adjacent) (stable-rows? #f) (compact-rows? #f) (declared-rows #f)
                     (admitted-positions #f))
   ;; The private reduced ceiling exercises exactly the native wide fallback in
@@ -569,85 +573,87 @@
 ;; Return reachable keys in source order using the saved adjacency rows.
 ;; Small walks retain bounded list membership. Large sparse walks use a private
 ;; ID set; dense marks appear only after N <= 32 * entered (Lean workspace law).
-(def (compact-reachable graph root (work #f) (saturate? #t))
-  (def names (compact-graph-names graph))
-  (def positions (compact-graph-positions graph))
-  (def offsets (compact-graph-offsets graph))
-  (def targets (compact-graph-targets graph))
+(def (compact-reachable (graph :- compact-graph) root (work #f) (saturate? #t))
+  (def names graph.names)
+  (def positions graph.positions)
+  (def offsets graph.offsets)
+  (def targets graph.targets)
   (def root-id (hash-ref positions root))
-  (def count (vector-length names))
-  (def first (u32vector-ref offsets root-id))
-  (def last (u32vector-ref offsets (fx+ root-id 1)))
-  (def (indexed frames cursor end ids seen)
-    (def entered (length ids))
-    (def marks #f) (def sparse #f)
-    (def capacity (max 64 (fx+ (length frames) 1)))
-    (def saved-cursors (make-u32vector capacity 0))
-    (def saved-ends (make-u32vector capacity 0))
-    (when work (vector-set! work 1 (+ (vector-ref work 1) (* 2 capacity))))
-    (for ((frame (reverse frames)) (at (in-range (length frames))))
-      (u32vector-set! saved-cursors at (car frame))
-      (u32vector-set! saved-ends at (cdr frame)))
-    (if (<= count (* 32 entered))
-      (begin (set! marks (make-u8vector count 0))
-             (when work (vector-set! work 0 count))
-             (for (id ids) (u8vector-set! marks id 1)))
-      (begin (set! sparse (make-hash-table-eq))
-             (for (id ids) (hash-put! sparse id #t))))
-    (let walk ((top (length frames)) (cursor cursor) (end end) (seen seen))
-      (if (fx< cursor end)
-        (let* ((dep (u32vector-ref targets cursor)) (next (fx+ cursor 1))
-               (known? (if marks (fx= (u8vector-ref marks dep) 1) (hash-key? sparse dep))))
-          (if known? (walk top next end seen)
-            (begin
-              (set! entered (fx+ entered 1))
-              ;; All admitted IDs have now entered in the original preorder.
-              ;; None of the remaining row suffixes can change the result.
-              (if (and saturate? (fx= entered count))
-                (cons (vector-ref names dep) seen)
-                (let ()
-                  (if marks (u8vector-set! marks dep 1)
-                    (begin
-                      (hash-put! sparse dep #t)
-                      (when (<= count (* 32 entered))
-                        (set! marks (make-u8vector count 0))
-                        (when work (vector-set! work 0 count))
-                        (for (id (hash-keys sparse)) (u8vector-set! marks id 1))
-                        (set! sparse #f))))
-                  (when (fx= top capacity)
-                    (let* ((grown (min count (* 2 capacity)))
-                           (cursors (make-u32vector grown 0)) (ends (make-u32vector grown 0)))
-                      (when work
-                        (vector-set! work 1 (+ (vector-ref work 1) (* 2 grown)))
-                        (vector-set! work 2 (+ (vector-ref work 2) (* 2 top))))
-                      (u32vector-copy! cursors 0 saved-cursors 0 top)
-                      (u32vector-copy! ends 0 saved-ends 0 top)
-                      (set! saved-cursors cursors) (set! saved-ends ends)
-                      (set! capacity grown)))
-                  (u32vector-set! saved-cursors top next)
-                  (u32vector-set! saved-ends top end)
-                  (walk (fx+ top 1) (u32vector-ref offsets dep)
-                        (u32vector-ref offsets (fx+ dep 1)) (cons (vector-ref names dep) seen)))))))
-        (if (fx= top 0) seen
-          (let (parent (fx- top 1))
-            (walk parent (u32vector-ref saved-cursors parent)
-                  (u32vector-ref saved-ends parent) seen))))))
-  ;; No N-sized allocation on a small closure, including nonempty source rows.
-  (let walk ((frames []) (cursor first) (end last) (ids (list root-id)) (seen (list root)) (entered 1))
-    (if (fx< cursor end)
-      (let* ((dep (u32vector-ref targets cursor)) (next (fx+ cursor 1)))
-        (cond ((memq dep ids) (walk frames next end ids seen entered))
-              ((fx< entered 64)
-               (walk (cons (cons next end) frames) (u32vector-ref offsets dep)
-                     (u32vector-ref offsets (fx+ dep 1)) (cons dep ids)
-                     (cons (vector-ref names dep) seen) (fx+ entered 1)))
-              (else (indexed frames cursor end ids seen))))
-      (if (null? frames) seen
-        (let (parent (car frames))
-          (walk (cdr frames) (car parent) (cdr parent) ids seen entered))))))
+  (using ((names :- :vector) (root-id :- :fixnum))
+    (def count (vector-length names))
+    (def first (u32vector-ref offsets root-id))
+    (def last (u32vector-ref offsets (fx+ root-id 1)))
+    (using ((count :- :fixnum) (first :- :fixnum) (last :- :fixnum))
+      (def (indexed frames cursor end ids seen)
+        (def entered (length ids))
+        (def marks #f) (def sparse #f)
+        (def capacity (max 64 (fx+ (length frames) 1)))
+        (def saved-cursors (make-u32vector capacity 0))
+        (def saved-ends (make-u32vector capacity 0))
+        (when work (vector-set! work 1 (+ (vector-ref work 1) (* 2 capacity))))
+        (for ((frame (reverse frames)) (at (in-range (length frames))))
+          (u32vector-set! saved-cursors at (car frame))
+          (u32vector-set! saved-ends at (cdr frame)))
+        (if (<= count (* 32 entered))
+          (begin (set! marks (make-u8vector count 0))
+                 (when work (vector-set! work 0 count))
+                 (for (id ids) (u8vector-set! marks id 1)))
+          (begin (set! sparse (make-hash-table-eq))
+                 (for (id ids) (hash-put! sparse id #t))))
+        (let walk ((top (length frames)) (cursor cursor) (end end) (seen seen))
+          (if (fx< cursor end)
+            (let* ((dep (u32vector-ref targets cursor)) (next (fx+ cursor 1))
+                   (known? (if marks (fx= (u8vector-ref marks dep) 1) (hash-key? sparse dep))))
+              (if known? (walk top next end seen)
+                (begin
+                  (set! entered (fx+ entered 1))
+                  ;; All admitted IDs have now entered in the original preorder.
+                  ;; None of the remaining row suffixes can change the result.
+                  (if (and saturate? (fx= entered count))
+                    (cons (vector-ref names dep) seen)
+                    (let ()
+                      (if marks (u8vector-set! marks dep 1)
+                        (begin
+                          (hash-put! sparse dep #t)
+                          (when (<= count (* 32 entered))
+                            (set! marks (make-u8vector count 0))
+                            (when work (vector-set! work 0 count))
+                            (for (id (hash-keys sparse)) (u8vector-set! marks id 1))
+                            (set! sparse #f))))
+                      (when (fx= top capacity)
+                        (let* ((grown (min count (* 2 capacity)))
+                               (cursors (make-u32vector grown 0)) (ends (make-u32vector grown 0)))
+                          (when work
+                            (vector-set! work 1 (+ (vector-ref work 1) (* 2 grown)))
+                            (vector-set! work 2 (+ (vector-ref work 2) (* 2 top))))
+                          (u32vector-copy! cursors 0 saved-cursors 0 top)
+                          (u32vector-copy! ends 0 saved-ends 0 top)
+                          (set! saved-cursors cursors) (set! saved-ends ends)
+                          (set! capacity grown)))
+                      (u32vector-set! saved-cursors top next)
+                      (u32vector-set! saved-ends top end)
+                      (walk (fx+ top 1) (u32vector-ref offsets dep)
+                            (u32vector-ref offsets (fx+ dep 1)) (cons (vector-ref names dep) seen)))))))
+            (if (fx= top 0) seen
+              (let (parent (fx- top 1))
+                (walk parent (u32vector-ref saved-cursors parent)
+                      (u32vector-ref saved-ends parent) seen))))))
+      ;; No N-sized allocation on a small closure, including nonempty source rows.
+      (let walk ((frames []) (cursor first) (end last) (ids (list root-id)) (seen (list root)) (entered 1))
+        (if (fx< cursor end)
+          (let* ((dep (u32vector-ref targets cursor)) (next (fx+ cursor 1)))
+            (cond ((memq dep ids) (walk frames next end ids seen entered))
+                  ((fx< entered 64)
+                   (walk (cons (cons next end) frames) (u32vector-ref offsets dep)
+                         (u32vector-ref offsets (fx+ dep 1)) (cons dep ids)
+                         (cons (vector-ref names dep) seen) (fx+ entered 1)))
+                  (else (indexed frames cursor end ids seen))))
+          (if (null? frames) seen
+            (let (parent (car frames))
+              (walk (cdr frames) (car parent) (cdr parent) ids seen entered))))))))
 
 ;; The wide-domain fallback keeps bounded list setup and borrows row tails.
-(def (wide-reachable reads root)
+(def (wide-reachable (reads :~ hash-table?) root)
   (def seen-index #f)
   (let walk ((pending (list (list root))) (seen []) (entered 0))
     (cond ((null? pending) seen)
@@ -666,15 +672,15 @@
 
 ;; Separate closure environments retire normalized row copies on the packed
 ;; path. Only the selected structural layout enters the POO value's kernel.
-(def (compact-query index) (lambda (root) (compact-reachable index root)))
-(def (wide-query reads) (lambda (root) (wide-reachable reads root)))
-(def (reachability-value origin owners declared edges query)
+(def (compact-query (index :- compact-graph)) => :procedure (lambda (root) (compact-reachable index root)))
+(def (wide-query (reads :~ hash-table?)) => :procedure (lambda (root) (wide-reachable reads root)))
+(def (reachability-value origin owners declared edges (query :- :procedure))
   (.o source: origin owner-count: owners edge-count: edges declared-edges: declared
     .reachable: query))
 
 ;; Historical structural index: captured rows/IDs are owned by this POO value.
 ;; Queries cannot acquire authors again, publish, or authorize currentness.
-(def (capture-reachability-components keys read-owner)
+(def (capture-reachability-components keys (read-owner :- :procedure))
   ;; The encoding index admits symbols and uniqueness before any author.
   ;; Keep finite-list admission here, then own the roster; do not build a
   ;; second duplicate table (empty_owner_index_admits_exactly_nodup).
@@ -685,7 +691,7 @@
     (values (if index (compact-query index) (wide-query reads)) (length keys) declared edges)))
 ;; Functional bridge for owner-private captured data. Internal authority never
 ;; passes through an extensible Slot or an externally observable synthetic object.
-(def (capture-reachability-procedure keys read-owner)
+(def (capture-reachability-procedure keys (read-owner : :procedure))
   (let-values (((query _owners _declared _edges)
                 (capture-reachability-components keys read-owner))) query))
 (def (capture-reachability origin)
@@ -695,179 +701,182 @@
     (reachability-value origin owners declared edges query)))
 
 (def active-tour-evidence (gensym 'active-tour))
-(def (certify-active-tour offsets targets parents root tip arc slot count)
+(def (certify-active-tour offsets targets parents (root :- :fixnum) (tip :- :fixnum) (arc :- :fixnum) (slot :- :fixnum) (count :- :fixnum)) => :boolean
   (def edges (u32vector-length targets))
   (def start (u32vector-ref offsets tip))
-  (and (fx< slot (fx- (u32vector-ref offsets (fx+ tip 1)) start))
-       (fx= (u32vector-ref targets (fx+ start slot)) root)
-       (fx> arc 0) (fx<= arc edges) (fx= (u32vector-ref targets (fx- arc 1)) tip)
-       (let check ((node tip) (incoming arc) (left count))
-         (cond
-          ((fx= incoming 0) (and (fx= node root) (fx= left 1)))
-          ((or (fx<= left 1) (fx= node root)) #f)
-          (else
-           (let (prior (u32vector-ref parents node))
-             (and (fx<= prior edges)
-                  (let* ((parent (if (fx= prior 0) root (u32vector-ref targets (fx- prior 1))))
-                         (at (fx- incoming 1)))
-                    (and (fx<= (u32vector-ref offsets parent) at)
-                         (fx< at (u32vector-ref offsets (fx+ parent 1)))
-                         (check parent prior (fx- left 1)))))))))))
+  (if (and (fx< slot (fx- (u32vector-ref offsets (fx+ tip 1)) start))
+           (fx= (u32vector-ref targets (fx+ start slot)) root)
+           (fx> arc 0) (fx<= arc edges) (fx= (u32vector-ref targets (fx- arc 1)) tip)
+           (let check ((node tip) (incoming arc) (left count))
+             (cond
+              ((fx= incoming 0) (and (fx= node root) (fx= left 1)))
+              ((or (fx<= left 1) (fx= node root)) #f)
+              (else
+               (let (prior (u32vector-ref parents node))
+                 (and (fx<= prior edges)
+                      (let* ((parent (if (fx= prior 0) root (u32vector-ref targets (fx- prior 1))))
+                             (at (fx- incoming 1)))
+                        (and (fx<= (u32vector-ref offsets parent) at)
+                             (fx< at (u32vector-ref offsets (fx+ parent 1)))
+                             (check parent prior (fx- left 1))))))))))
+    #t #f))
 
 ;; Streamlined Algorithm T over the same immutable CSR capture. Low/leader bits
 ;; share one word. The second word changes from active parent-arc link, through
 ;; follower link, to the final component label. Save the active link BEFORE any
 ;; postvisit write. No workspace or approval escapes this invocation.
-(def (compact-discover graph (stop-when-done? #t) (record-return? #f))
-  (def offsets (compact-graph-offsets graph))
-  (def targets (compact-graph-targets graph))
-  (def count (vector-length (compact-graph-names graph)))
+(def (compact-discover (graph :- compact-graph) (stop-when-done? #t) (record-return? #f))
+  (def offsets graph.offsets)
+  (def targets graph.targets)
+  (def count (vector-length graph.names))
   (unless (and (fixnum? (* 2 count)) (<= (* 2 count) 4294967295))
     (error "compact SCC state word range" count))
   (def infinity (fx+ (fx* 2 count) 1))
-  (def lows (make-u32vector count 0))
-  (def pointers (make-u32vector count 0))
-  (def returns #f)
-  (def clock 0) (def component 0) (def followers 0)
-  (def examined 0) (def finished 0) (def popped 0)
-  (def (enter node parent-arc)
-    (set! clock (fx+ clock 2))
-    (u32vector-set! lows node clock)
-    (u32vector-set! pointers node parent-arc)
-    clock)
-  (def (remember-return! node at)
-    (def slot (fx- at (u32vector-ref offsets node)))
-    (unless returns (set! returns (make-u8vector count 255)))
-    (if (and (u8vector? returns) (fx< slot 255))
-      (u8vector-set! returns node slot)
-      (begin
-        (when (u8vector? returns)
-          (let (wide (make-u32vector count 4294967295))
-            (for (i (in-range count))
-              (let (choice (u8vector-ref returns i))
-                (unless (fx= choice 255) (u32vector-set! wide i choice))))
-            (set! returns wide)))
-        (u32vector-set! returns node slot))))
-  (let search ((root 0))
-    (cond
-      ((fx= root count)
-       (unless (and (fx= clock (fx* 2 count)) (fx= finished count)
-                    (fx= popped count) (fx= followers 0))
-         (error "shared SCC incomplete owner retirement"))
-       (vector pointers count component examined finished popped returns))
-      ((not (fx= (u32vector-ref lows root) 0)) (search (fx+ root 1)))
-      (else
-        (let walk ((node root) (cursor (u32vector-ref offsets root))
-                   (end (u32vector-ref offsets (fx+ root 1)))
-                   (arc 0) (current-low (enter root 0)))
-          (if (fx< cursor end)
-            (let* ((dep (u32vector-ref targets cursor))
-                   (dep-low (u32vector-ref lows dep)) (next (fx+ cursor 1)))
-              (set! examined (fx+ examined 1))
-              (if (fx= dep-low 0)
-                (begin
-                  ;; Suspended ancestors must expose their most recent low value.
-                  (u32vector-set! lows node current-low)
-                  (let (child-low (enter dep arc))
-                    (walk dep (u32vector-ref offsets dep)
-                          (u32vector-ref offsets (fx+ dep 1)) next child-low)))
-                (if (fx< dep-low current-low)
+  (using ((count :- :fixnum) (infinity :- :fixnum))
+    (def lows (make-u32vector count 0))
+    (def pointers (make-u32vector count 0))
+    (def returns #f)
+    (def clock 0) (def component 0) (def followers 0)
+    (def examined 0) (def finished 0) (def popped 0)
+    (def (enter node parent-arc)
+      (set! clock (fx+ clock 2))
+      (u32vector-set! lows node clock)
+      (u32vector-set! pointers node parent-arc)
+      clock)
+    (def (remember-return! node at)
+      (def slot (fx- at (u32vector-ref offsets node)))
+      (unless returns (set! returns (make-u8vector count 255)))
+      (if (and (u8vector? returns) (fx< slot 255))
+        (u8vector-set! returns node slot)
+        (begin
+          (when (u8vector? returns)
+            (let (wide (make-u32vector count 4294967295))
+              (for (i (in-range count))
+                (let (choice (u8vector-ref returns i))
+                  (unless (fx= choice 255) (u32vector-set! wide i choice))))
+              (set! returns wide)))
+          (u32vector-set! returns node slot))))
+    (let search ((root 0))
+      (cond
+        ((fx= root count)
+         (unless (and (fx= clock (fx* 2 count)) (fx= finished count)
+                      (fx= popped count) (fx= followers 0))
+           (error "shared SCC incomplete owner retirement"))
+         (vector pointers count component examined finished popped returns))
+        ((not (fx= (u32vector-ref lows root) 0)) (search (fx+ root 1)))
+        (else
+          (let walk ((node root) (cursor (u32vector-ref offsets root))
+                     (end (u32vector-ref offsets (fx+ root 1)))
+                     (arc 0) (current-low (enter root 0)))
+            (if (fx< cursor end)
+              (let* ((dep (u32vector-ref targets cursor))
+                     (dep-low (u32vector-ref lows dep)) (next (fx+ cursor 1)))
+                (set! examined (fx+ examined 1))
+                (if (fx= dep-low 0)
                   (begin
-                    (when record-return? (remember-return! node cursor))
-                    (walk node next end arc (fxior dep-low 1)))
-                  (walk node next end arc current-low))))
-            (let* ((parent-arc (u32vector-ref pointers node))
-                   (leader? (fx= (fxand current-low 1) 0)))
-              (set! finished (fx+ finished 1))
-              (when (fx> finished count) (error "shared SCC repeated postvisit"))
-              (cond
-                ;; Algorithm T's stop-when-done rule, restricted to one component
-                ;; covering the whole roster. The marked low 3 reaches the first
-                ;; DFS root. Active ancestors reach this node and live followers
-                ;; reach an active ancestor. Complete entry and no retirement
-                ;; therefore allow one label for every owner. The independent
-                ;; spanning/quotient check still runs on the original rows.
-                ((and stop-when-done? (fx= current-low 3) (fx= clock (fx* 2 count))
-                      (fx= popped 0))
-                 ;; An active stack that covers the roster with a closing
-                 ;; arc to the root is itself the two-direction certificate.
-                 (let (tour? (and returns (fx= followers 0)
-                                 (certify-active-tour offsets targets pointers root node arc
-                                   (if (u8vector? returns) (u8vector-ref returns node)
-                                     (u32vector-ref returns node)) count)))
-                   ;; Replay only the pending parent relaxations. Parents that
-                   ;; already attained low 3 retain the earlier return arc.
-                   (when (and record-return? (not tour?))
-                     (let unwind ((arc arc) (parent-arc parent-arc))
-                       (unless (fx= arc 0)
-                         (let (parent (if (fx= parent-arc 0) root
-                                        (u32vector-ref targets (fx- parent-arc 1))))
-                           (when (fx> (u32vector-ref lows parent) 3)
-                             (remember-return! parent (fx- arc 1)))
-                           (unwind parent-arc (u32vector-ref pointers parent))))))
-                   (u32vector-fill! pointers (fx+ count 1))
-                   (vector pointers count 1 examined finished 0 (if tour? active-tour-evidence returns))))
-                (else
-                  (if leader?
-                    (let (label (fx+ (fx+ count 1) component))
-                      (let pop ()
-                        (unless (fx= followers 0)
-                          (let (member (fx- followers 1))
-                            (when (fx>= (u32vector-ref lows member) current-low)
-                              (set! followers (u32vector-ref pointers member))
-                              (u32vector-set! pointers member label)
-                              (u32vector-set! lows member infinity)
-                              (set! popped (fx+ popped 1))
-                              (pop)))))
-                      (u32vector-set! pointers node label)
-                      (u32vector-set! lows node infinity)
-                      (set! popped (fx+ popped 1))
-                      (set! component (fx+ component 1)))
+                    ;; Suspended ancestors must expose their most recent low value.
+                    (u32vector-set! lows node current-low)
+                    (let (child-low (enter dep arc))
+                      (walk dep (u32vector-ref offsets dep)
+                            (u32vector-ref offsets (fx+ dep 1)) next child-low)))
+                  (if (fx< dep-low current-low)
                     (begin
-                      (u32vector-set! lows node current-low)
-                      (u32vector-set! pointers node followers)
-                      (set! followers (fx+ node 1))))
-                  (if (fx= arc 0)
-                    (begin
-                      (unless (fx= followers 0) (error "shared SCC live followers after root"))
-                      (search (fx+ root 1)))
-                    (begin
-                      (let* ((parent (if (fx= parent-arc 0) root
-                                       (u32vector-ref targets (fx- parent-arc 1))))
-                             (parent-low (u32vector-ref lows parent))
-                             (child-low (if leader? infinity current-low)))
-                        (if (fx< child-low parent-low)
-                          (begin
-                            (when record-return? (remember-return! parent (fx- arc 1)))
+                      (when record-return? (remember-return! node cursor))
+                      (walk node next end arc (fxior dep-low 1)))
+                    (walk node next end arc current-low))))
+              (let* ((parent-arc (u32vector-ref pointers node))
+                     (leader? (fx= (fxand current-low 1) 0)))
+                (set! finished (fx+ finished 1))
+                (when (fx> finished count) (error "shared SCC repeated postvisit"))
+                (cond
+                  ;; Algorithm T's stop-when-done rule, restricted to one component
+                  ;; covering the whole roster. The marked low 3 reaches the first
+                  ;; DFS root. Active ancestors reach this node and live followers
+                  ;; reach an active ancestor. Complete entry and no retirement
+                  ;; therefore allow one label for every owner. The independent
+                  ;; spanning/quotient check still runs on the original rows.
+                  ((and stop-when-done? (fx= current-low 3) (fx= clock (fx* 2 count))
+                        (fx= popped 0))
+                   ;; An active stack that covers the roster with a closing
+                   ;; arc to the root is itself the two-direction certificate.
+                   (let (tour? (and returns (fx= followers 0)
+                                   (certify-active-tour offsets targets pointers root node arc
+                                     (if (u8vector? returns) (u8vector-ref returns node)
+                                       (u32vector-ref returns node)) count)))
+                     ;; Replay only the pending parent relaxations. Parents that
+                     ;; already attained low 3 retain the earlier return arc.
+                     (when (and record-return? (not tour?))
+                       (let unwind ((arc arc) (parent-arc parent-arc))
+                         (unless (fx= arc 0)
+                           (let (parent (if (fx= parent-arc 0) root
+                                          (u32vector-ref targets (fx- parent-arc 1))))
+                             (when (fx> (u32vector-ref lows parent) 3)
+                               (remember-return! parent (fx- arc 1)))
+                             (unwind parent-arc (u32vector-ref pointers parent))))))
+                     (u32vector-fill! pointers (fx+ count 1))
+                     (vector pointers count 1 examined finished 0 (if tour? active-tour-evidence returns))))
+                  (else
+                    (if leader?
+                      (let (label (fx+ (fx+ count 1) component))
+                        (let pop ()
+                          (unless (fx= followers 0)
+                            (let (member (fx- followers 1))
+                              (when (fx>= (u32vector-ref lows member) current-low)
+                                (set! followers (u32vector-ref pointers member))
+                                (u32vector-set! pointers member label)
+                                (u32vector-set! lows member infinity)
+                                (set! popped (fx+ popped 1))
+                                (pop)))))
+                        (u32vector-set! pointers node label)
+                        (u32vector-set! lows node infinity)
+                        (set! popped (fx+ popped 1))
+                        (set! component (fx+ component 1)))
+                      (begin
+                        (u32vector-set! lows node current-low)
+                        (u32vector-set! pointers node followers)
+                        (set! followers (fx+ node 1))))
+                    (if (fx= arc 0)
+                      (begin
+                        (unless (fx= followers 0) (error "shared SCC live followers after root"))
+                        (search (fx+ root 1)))
+                      (begin
+                        (let* ((parent (if (fx= parent-arc 0) root
+                                         (u32vector-ref targets (fx- parent-arc 1))))
+                               (parent-low (u32vector-ref lows parent))
+                               (child-low (if leader? infinity current-low)))
+                          (if (fx< child-low parent-low)
+                            (begin
+                              (when record-return? (remember-return! parent (fx- arc 1)))
+                              (walk parent arc (u32vector-ref offsets (fx+ parent 1)) parent-arc
+                                (fxior child-low 1)))
                             (walk parent arc (u32vector-ref offsets (fx+ parent 1)) parent-arc
-                              (fxior child-low 1)))
-                          (walk parent arc (u32vector-ref offsets (fx+ parent 1)) parent-arc
-                            parent-low))))))))))))))
+                              parent-low)))))))))))))))
 
-(def (compact-rank state count node)
+(def (compact-rank state (count :- :fixnum) (node :- :fixnum)) => :fixnum
   (let (retired (u32vector-ref state node))
     (unless (fx> retired count) (error "compact SCC unretired owner" node retired))
     (fx- (fx- retired count) 1)))
 
-(def (compact-component-owners graph result (table #f))
-  (def names (compact-graph-names graph))
-  (def count (vector-length names))
-  (def state (vector-ref result 0))
-  (def owners (or table (make-hash-table-symbolic size: count seed: (%graph-table-seed))))
-  (def raw-owners (interface-instance-object owners))
-  (unless (symbol-hash-table? raw-owners) (error "compact owner index representation"))
-  (for (node (in-range count))
-    (symbolic-table-set! raw-owners (vector-ref names node) (compact-rank state count node)))
-  owners)
+(def (compact-component-owners (graph :- compact-graph) (result :- :vector) (table #f))
+  (def names graph.names)
+  (using ((names :- :vector))
+    (def count (vector-length names))
+    (def state (vector-ref result 0))
+    (def owners (or table (make-hash-table-symbolic size: count seed: (%graph-table-seed))))
+    (def raw-owners (interface-instance-object owners))
+    (unless (symbol-hash-table? raw-owners) (error "compact owner index representation"))
+    (for (node (in-range count))
+      (symbolic-table-set! raw-owners (vector-ref names node) (compact-rank state count node)))
+    owners))
 
 ;; A verified source rank already proves every SCC is a singleton. Assign only
 ;; the N result labels; do not allocate DFS state or replay E captured edges.
 ;; Self loops preserve both bits; any cross-owner cycle clears both bits.
 ;; Counter zeroes mean NO DFS discoveries/finishes/pops or edge visits occurred.
-(def (compact-selected-discover graph (record-return? #f))
-  (def direction (compact-graph-direction graph))
+(def (compact-selected-discover (graph :- compact-graph) (record-return? #f))
+  (def direction graph.direction)
   (if (fx= direction 0) (compact-discover graph #t record-return?)
-    (let* ((count (vector-length (compact-graph-names graph)))
+    (let* ((count (vector-length graph.names))
            (_ (unless (and (fixnum? (* 2 count)) (<= (* 2 count) 4294967295))
                 (error "compact SCC state word range" count)))
            (state (make-u32vector count 0))
@@ -879,14 +888,14 @@
           (assign (fx+ node 1))))
       (vector state count count 0 0 0 #f))))
 
-(def (compact-discovery-result graph)
+(def (compact-discovery-result (graph :- compact-graph))
   (let (result (compact-selected-discover graph))
     (vector-set! result 0 (compact-component-owners graph result)) result))
 
 ;; Private layout refinement of the existing discovery operation. No public
 ;; representation or Module identity changes, no shared traversal workspace.
 ;; Word-domain dispatch preserves the original wide representation outside u32.
-(def (discover keys reads (captured-edges #f) (captured-index #f))
+(def (discover keys (reads :~ hash-table?) (captured-edges #f) (captured-index #f))
   (def count (capture-roster-length keys))
   (def (list-keys) (if (vector? keys) (vector->list keys) keys))
   (def edges (or captured-edges
@@ -899,7 +908,7 @@
     (discover-wide (list-keys) reads)))
 
 ;; The component-ID map is transient: normalization returns only final indices.
-(def (normalize keys owners (owned? #f) (state #f))
+(def (normalize keys (owners :~ hash-table?) (owned? #f) (state #f))
   (def representatives (make-hash-table-eq))
   (def members (if owned? (make-hash-table-symbolic seed: (%graph-table-seed)) (make-hash-table-eq))) (def ranks (make-hash-table-eq)) (def order [])
   (defrule (add-owner key id)
@@ -955,7 +964,7 @@
       (error "declared graph source changed during capture"))
     part))
 
-(def (capture-partition spec owned?)
+(def (capture-partition spec (owned? :- :boolean))
   (def publication (%declared-row-source spec))
   (def (finish source part)
     (when (and source (not (eq? source (%declared-row-source spec))))
@@ -971,7 +980,7 @@
           (lambda (key)
             (let (code (.call spec .code key)) (if code (.@ code reads) [])))
           owned? declared)))))
-(def (capture-partition-rows keys read-owner owned? (declared-rows #f) (roster #f))
+(def (capture-partition-rows keys (read-owner :- :procedure) (owned? :- :boolean) (declared-rows #f) (roster #f))
   ;; The encoding index admits symbols and uniqueness before any author.
   ;; Keep finite-list admission here, then own the roster; do not build a
   ;; second duplicate table (empty_owner_index_admits_exactly_nodup).
@@ -1040,7 +1049,7 @@
       (finish-partition keys reads validation-owners declared-edges
         owners next component examined-edges finished popped owned? complete retain-inverse?))))
 
-(def (finish-compact-public keys reads index owners validation-owners declared-edges complete retain-inverse?
+(def (finish-compact-public (keys :- :vector) reads (index :- compact-graph) owners validation-owners declared-edges (complete :- :procedure) retain-inverse?
                             (capture #f))
   (def count (vector-length keys))
   (def ordinal? (and capture (> count 1)
@@ -1056,7 +1065,7 @@
     (if (= (vector-ref result 2) 1)
       (let (certificate (certify-ordinal-whole index (vector-ref result 0) (vector-ref result 6)))
         (publish-ordinal-whole keys reads (ordinal-capture-buckets capture) table
-          validation-owners declared-edges (u32vector-length (compact-graph-targets index))
+          validation-owners declared-edges (u32vector-length index.targets)
           result complete certificate))
       (finish-ordinal-components keys reads index (ordinal-capture-buckets capture) table
         validation-owners declared-edges result complete))
@@ -1073,8 +1082,8 @@
         table (vector-ref result 1) (vector-ref result 2) (vector-ref result 3)
         (vector-ref result 4) (vector-ref result 5) #f complete retain-inverse? state))))
 
-(def (certify-ordinal-whole index labels (choices #f))
-  (def count (vector-length (compact-graph-names index)))
+(def (certify-ordinal-whole (index :- compact-graph) labels (choices #f))
+  (def count (vector-length index.names))
   (cond
    ;; Discovery consumes the active links in the independent tour check
    ;; before overwriting every label with the same whole-component rank.
@@ -1088,63 +1097,65 @@
    (else (certify-ordinal-whole-transpose index labels) #f)))
 
 ;; Keep the independent transpose check for a missing or rejected witness.
-(def (certify-ordinal-whole-transpose index labels)
-  (def keys (compact-graph-names index))
-  (def count (vector-length keys))
-  (def offsets (compact-graph-offsets index))
-  (def targets (compact-graph-targets index))
-  (def incoming (make-u32vector (fx+ count 1) 0))
-  (for (node (in-range count))
-    (unless (fx= 0 (compact-rank labels count node))
-      (error "invalid whole SCC label" (vector-ref keys node))))
-  ;; Count into the start cells. After prefix summing, each cell holds an
-  ;; exclusive end. Filling backwards moves it to the final start.
-  (def edge-count (u32vector-length targets))
-  (for (at (in-range edge-count))
-    (def target (u32vector-ref targets at))
-    (u32vector-set! incoming target (fx+ 1 (u32vector-ref incoming target))))
-  (let prefix ((node 0) (end 0))
-    (if (fx= node count)
-      (u32vector-set! incoming count end)
-      (let (next (fx+ end (u32vector-ref incoming node)))
-        (u32vector-set! incoming node next)
-        (prefix (fx+ node 1) next))))
-  (def sources (make-u32vector edge-count))
-  (let fill ((node (fx- count 1)))
-    (unless (fx< node 0)
-      (let row ((at (u32vector-ref offsets node)) (end (u32vector-ref offsets (fx+ node 1))))
-        (when (fx< at end)
-          (let* ((target (u32vector-ref targets at)) (dst (fx- (u32vector-ref incoming target) 1)))
-            (u32vector-set! incoming target dst)
-            (u32vector-set! sources dst node)
-            (row (fx+ at 1) end))))
-      (fill (fx- node 1))))
-  (def marks (make-u8vector count 0))
-  (def pending (make-u32vector count))
-  (def (span starts ends flag)
-    (u32vector-set! pending 0 0)
-    (u8vector-set! marks 0 (fxior (u8vector-ref marks 0) flag))
-    (let visit ((read 0) (end 1))
-      (unless (fx= read end)
-        (let (node (u32vector-ref pending read))
-          (let row ((at (u32vector-ref starts node))
-                    (last (u32vector-ref starts (fx+ node 1))) (next end))
-            (if (fx= at last)
-              (visit (fx+ read 1) next)
-              (let* ((dep (u32vector-ref ends at)) (seen (u8vector-ref marks dep)))
-                (if (fx= (fxand seen flag) 0)
-                  (begin
-                    (u8vector-set! marks dep (fxior seen flag))
-                    (u32vector-set! pending next dep)
-                    (row (fx+ at 1) last (fx+ next 1)))
-                  (row (fx+ at 1) last next)))))))))
-  (span offsets targets 1)
-  (span incoming sources 2)
-  (for (node (in-range count))
-    (unless (fx= (u8vector-ref marks node) 3)
-      (error "invalid SCC spanning certificate" (vector-ref keys node)))))
+(def (certify-ordinal-whole-transpose (index :- compact-graph) labels)
+  (def keys index.names)
+  (using ((keys :- :vector))
+    (def count (vector-length keys))
+    (def offsets index.offsets)
+    (def targets index.targets)
+    (def incoming (make-u32vector (fx+ count 1) 0))
+    (for (node (in-range count))
+      (unless (fx= 0 (compact-rank labels count node))
+        (error "invalid whole SCC label" (vector-ref keys node))))
+    ;; Count into the start cells. After prefix summing, each cell holds an
+    ;; exclusive end. Filling backwards moves it to the final start.
+    (def edge-count (u32vector-length targets))
+    (for (at (in-range edge-count))
+      (def target (u32vector-ref targets at))
+      (u32vector-set! incoming target (fx+ 1 (u32vector-ref incoming target))))
+    (let prefix ((node 0) (end 0))
+      (if (fx= node count)
+        (u32vector-set! incoming count end)
+        (let (next (fx+ end (u32vector-ref incoming node)))
+          (u32vector-set! incoming node next)
+          (prefix (fx+ node 1) next))))
+    (def sources (make-u32vector edge-count))
+    (let fill ((node (fx- count 1)))
+      (unless (fx< node 0)
+        (let row ((at (u32vector-ref offsets node)) (end (u32vector-ref offsets (fx+ node 1))))
+          (when (fx< at end)
+            (let* ((target (u32vector-ref targets at)) (dst (fx- (u32vector-ref incoming target) 1)))
+              (u32vector-set! incoming target dst)
+              (u32vector-set! sources dst node)
+              (row (fx+ at 1) end))))
+        (fill (fx- node 1))))
+    (def marks (make-u8vector count 0))
+    (def pending (make-u32vector count))
+    (using ((marks :- :u8vector))
+      (def (span starts ends flag)
+        (u32vector-set! pending 0 0)
+        (u8vector-set! marks 0 (fxior (u8vector-ref marks 0) flag))
+        (let visit ((read 0) (end 1))
+          (unless (fx= read end)
+            (let (node (u32vector-ref pending read))
+              (let row ((at (u32vector-ref starts node))
+                        (last (u32vector-ref starts (fx+ node 1))) (next end))
+                (if (fx= at last)
+                  (visit (fx+ read 1) next)
+                  (let* ((dep (u32vector-ref ends at)) (seen (u8vector-ref marks dep)))
+                    (if (fx= (fxand seen flag) 0)
+                      (begin
+                        (u8vector-set! marks dep (fxior seen flag))
+                        (u32vector-set! pending next dep)
+                        (row (fx+ at 1) last (fx+ next 1)))
+                      (row (fx+ at 1) last next)))))))))
+      (span offsets targets 1)
+      (span incoming sources 2)
+      (for (node (in-range count))
+        (unless (fx= (u8vector-ref marks node) 3)
+          (error "invalid SCC spanning certificate" (vector-ref keys node)))))))
 
-(def (ordinal-spans offsets targets ranks roots sizes marks span-groups internal-count)
+(def (ordinal-spans offsets targets ranks roots sizes (marks :- :u8vector) (span-groups :- :u8vector) (internal-count :- :fixnum))
   (def count (u32vector-length ranks))
   (def components (u32vector-length roots))
   (def incoming (make-u32vector (fx+ count 1) 0))
@@ -1204,11 +1215,11 @@
 ;; Each non-root choice names one real outgoing edge. Mark a chain before
 ;; following it, and finalize the chain only after it reaches its group root
 ;; or a finalized suffix. A pending mark belongs to the current chain.
-(def (certify-ordinal-return index choices ranks sizes marks (span-groups #f))
+(def (certify-ordinal-return (index :- compact-graph) choices ranks sizes (marks :- :u8vector) (span-groups #f))
   (let/cc reject
-    (def count (vector-length (compact-graph-names index)))
-    (def offsets (compact-graph-offsets index))
-    (def targets (compact-graph-targets index))
+    (def count (vector-length index.names))
+    (def offsets index.offsets)
+    (def targets index.targets)
     (def groups (u32vector-length sizes))
     (def roots (make-u32vector groups count))
     (def narrow? (u8vector? choices))
@@ -1274,12 +1285,12 @@
 
 ;; Check every original cross-group edge. An internal functional group
 ;; needs only a closed tour. A branching group can use the return choices.
-(def (certify-ordinal-components index ranks roots sizes (choices #f))
-  (def keys (compact-graph-names index))
+(def (certify-ordinal-components (index :- compact-graph) ranks roots sizes (choices #f))
+  (def keys index.names)
   (def count (vector-length keys))
   (def components (u32vector-length roots))
-  (def offsets (compact-graph-offsets index))
-  (def targets (compact-graph-targets index))
+  (def offsets index.offsets)
+  (def targets index.targets)
   (def span-groups (make-u8vector components 0))
   (def internal-count 0)
   (def span-edges 0)
@@ -1357,8 +1368,8 @@
                             (if forest? (fx- span-nodes span-count) reverse-edges)))
         singletons reverse-edges))))
 
-(def (certified-ordinal-components index result)
-  (def keys (compact-graph-names index))
+(def (certified-ordinal-components (index :- compact-graph) (result :- :vector))
+  (def keys index.names)
   (def count (vector-length keys))
   (def components (vector-ref result 2))
   (def ranks (vector-ref result 0))
@@ -1386,7 +1397,7 @@
 
 ;; Supply the existing reverse index from immutable ordinal rows. The
 ;; sparse index fork continues to own edits to individual reader buckets.
-(def (dense-ordinal-backward keys offsets targets)
+(def (dense-ordinal-backward (keys :- :vector) offsets targets) => :procedure
   (def count (vector-length keys))
   (def incoming (make-u32vector (fx+ count 1) 0))
   (def readers (make-u32vector (u32vector-length targets)))
@@ -1418,7 +1429,7 @@
 ;; Most narrow rows have at most one reader. Keep the latest source ordinal
 ;; inline and spill only additional readers, with the latest reader first.
 ;; Bound the number of spill entries before switching to the dense CSR base.
-(def (sparse-ordinal-backward keys offsets targets)
+(def (sparse-ordinal-backward (keys :- :vector) offsets targets)
   (let/cc decline
     (def count (vector-length keys))
     (def latest (make-u32vector count count))
@@ -1446,17 +1457,17 @@
           (cons (vector-ref keys reader)
             (if spill (list-copy (gc-table-ref spill provider [])) [])))))))
 
-(def (ordinal-backward keys offsets targets project)
+(def (ordinal-backward (keys :- :vector) offsets targets (project :- :procedure))
   (project (or (sparse-ordinal-backward keys offsets targets)
                (dense-ordinal-backward keys offsets targets))))
 
-(def (finish-ordinal-owned index buckets (roster #f) (declared-edges #f))
-  (def keys (compact-graph-names index))
+(def (finish-ordinal-owned (index :- compact-graph) buckets (roster #f) (declared-edges #f)) => %partition
+  (def keys index.names)
   (def count (vector-length keys))
-  (def offsets (compact-graph-offsets index))
-  (def targets (compact-graph-targets index))
+  (def offsets index.offsets)
+  (def targets index.targets)
   (def edges (u32vector-length targets))
-  (def direction (compact-graph-direction index))
+  (def direction index.direction)
   (def result (compact-selected-discover index #t))
   (defvalues (ranks roots sizes span-buckets span-edges singletons reverse-count)
     (certified-ordinal-components index result))
@@ -1549,7 +1560,7 @@
       (vector-ref result 4) (vector-ref result 5) count components span-buckets span-edges
       edges singletons reverse-count 0 0) groups member))
 
-(def (finish-ordinal-components keys reads index buckets owners validation-owners declared-edges result complete)
+(def (finish-ordinal-components (keys :- :vector) reads (index :- compact-graph) buckets owners validation-owners declared-edges (result :- :vector) (complete :- :procedure))
   (def count (vector-length keys))
   (def components (vector-ref result 2))
   (defvalues (ranks roots sizes span-buckets span-edges singletons reverse-count)
@@ -1558,20 +1569,20 @@
     (lambda (node) (vector-ref keys (u32vector-ref roots (u32vector-ref ranks node))))))
   (def members (make-hash-table-eq))
   (defvalues (member groups) (ordinal-component-members keys buckets members ranks roots sizes))
-  (def edges (u32vector-length (compact-graph-targets index)))
+  (def edges (u32vector-length index.targets))
   (complete
     (make-%partition groups (cut find-owner <>) (cut reads <>) member
       (work-receipt validation-owners declared-edges count (vector-ref result 3)
         (vector-ref result 4) (vector-ref result 5) count components span-buckets span-edges
         edges singletons reverse-count 0 0) find-owner #f)))
 
-(def (certify-ordinal-singletons index)
+(def (certify-ordinal-singletons (index :- compact-graph))
   ;; Direction selects a proposed ranking. Check the independently captured
   ;; edges in owner and row order before materializing the public groups.
-  (def keys (compact-graph-names index))
-  (def offsets (compact-graph-offsets index))
-  (def targets (compact-graph-targets index))
-  (def forward? (zero? (fxand (compact-graph-direction index) 1)))
+  (def keys index.names)
+  (def offsets index.offsets)
+  (def targets index.targets)
+  (def forward? (zero? (fxand index.direction 1)))
   (for (owner (in-range (vector-length keys)))
     (let visit ((at (u32vector-ref offsets owner)) (end (u32vector-ref offsets (fx+ owner 1))))
       (unless (fx= at end)
@@ -1586,7 +1597,7 @@
   (&raw-table-count-set! backend (&raw-table-count prepared))
   (&raw-table-free-set! backend (&raw-table-free prepared)))
 
-(def (ordinal-owner-reader keys buckets table (representative #f) (owner-at #f))
+(def (ordinal-owner-reader (keys :- :vector) buckets (table :~ hash-table?) (representative #f) (owner-at #f)) => :procedure
   (def backend (interface-instance-object table))
   (def pending? #t)
   (def retirement (make-mutex 'partition-owners))
@@ -1610,7 +1621,7 @@
                 (set! pending? #f))))))
       (if optional? (hash-get table key) (hash-ref table key))))))
 
-(def (publish-ordinal-whole keys reads buckets owners validation-owners declared-edges edges result complete certificate)
+(def (publish-ordinal-whole (keys :- :vector) reads buckets owners validation-owners declared-edges edges (result :- :vector) (complete :- :procedure) certificate)
   (def count (vector-length keys))
   (def root (vector-ref keys 0))
   (def find-owner (ordinal-owner-reader keys buckets owners root))
@@ -1644,7 +1655,7 @@
         (case certificate ((tour) count) ((forest) (+ edges (1- count))) (else (* 2 edges)))
         edges 0 (if certificate 0 edges) 0 0) find-owner #f)))
 
-(def (ordinal-component-members keys buckets table ranks roots sizes)
+(def (ordinal-component-members (keys :- :vector) buckets (table :~ hash-table?) ranks roots sizes)
   (def count (vector-length keys))
   (def backend (interface-instance-object table))
   (def retirement (make-mutex 'partition-members))
@@ -1703,7 +1714,7 @@
             (and entry (if size? (car entry) (cdr entry)))))))
   (values member groups))
 
-(def (ordinal-singleton-members keys buckets table)
+(def (ordinal-singleton-members (keys :- :vector) buckets (table :~ hash-table?))
   (def backend (interface-instance-object table))
   (def count (vector-length keys))
   (def cells #f)
@@ -1772,7 +1783,7 @@
             ordered))))
   (values member groups))
 
-(def (publish-ordinal-singletons keys reads buckets owners members validation-owners declared-edges quotient-edges complete)
+(def (publish-ordinal-singletons (keys :- :vector) reads buckets owners members validation-owners declared-edges quotient-edges (complete :- :procedure))
   (def count (vector-length keys))
   (defvalues (find-member groups) (ordinal-singleton-members keys buckets members))
   (def find-owner (ordinal-owner-reader keys buckets owners))
@@ -1852,9 +1863,9 @@
 ;; Owned partition keeps the existing SCC result and only adds the indexes
 ;; required to revise that result without rereading a declaration.
 (def absent-owned-entry (gensym 'absent-owned-entry))
-(def (owned-snapshot owned work (groups #f) (member #f))
+(def (owned-snapshot (owned :- owned-partition) work (groups #f) (member #f)) => %partition
   (def (require-active! key)
-    (when (and (owned-partition-retired? owned) (not (owned-active-owner owned key)))
+    (when (and owned.retired? (not (owned-active-owner owned key)))
       (raise-unbound-key partition-owner key)))
   (def (lookup index key)
     (unless (symbol? key) (error "component key must be a symbol" key))
@@ -1864,16 +1875,16 @@
         (if (eq? value absent-owned-entry) (raise-unbound-key partition-owner key) value))
       (%index-ref index key)))
   (make-%partition groups
-    (cut lookup (owned-partition-owner owned) <>)
-    (lambda (key) (list-copy (lookup (owned-partition-forward owned) key)))
+    (cut lookup owned.owner <>)
+    (lambda (key) (list-copy (lookup owned.forward key)))
     member work #f owned))
 
-(def (own-partition keys reads captured-positions direction part (inverse #f) (certified-cycle? #f)
-                       (roster #f))
+(def (own-partition (keys :- :list) (reads :~ hash-table?) captured-positions direction (part :- %partition) (inverse #f) (certified-cycle? #f)
+                       (roster #f)) => %partition
   (def positions (or captured-positions (make-hash-table-symbolic seed: (%graph-table-seed))))
   (def backward (or inverse (make-hash-table-symbolic seed: (%graph-table-seed))))
   (def cycle? (if inverse certified-cycle?
-                (and (pair? keys) (pair? (cdr keys)) (= (hash-length (%partition-members part)) 1))))
+                (and (pair? keys) (pair? (cdr keys)) (= (hash-length part.members) 1))))
   (unless (and inverse captured-positions)
     (for ((key keys) (position (in-range (length keys))))
       (unless captured-positions (hash-put! positions key position))
@@ -1884,7 +1895,7 @@
         (for (provider row)
           (hash-put! backward provider (cons key (hash-ref backward provider [])))))))
   (owned-snapshot (make-owned-partition (or roster (%roster keys positions)) (%index reads) (%index backward)
-                    (%index (%partition-owners part)) (%index (%partition-members part))
+                    (%index part.owners) (%index part.members)
                     ;; Capture already authenticated both rank-direction bits.
                     ;; Carry that structural evidence instead of scanning again.
                     (cond (cycle? 'cycle)
@@ -1894,7 +1905,7 @@
 
 ;; A node is entered once in each union walk. Mark on enqueue so a wide hub
 ;; does not place duplicate pending entries on the traversal stack.
-(def (edit-region-walk roots index additions counts)
+(def (edit-region-walk (roots :- :list) index (additions :~ hash-table?) (counts :- :vector))
   (def reached (make-hash-table-symbolic))
   (def pending [])
   (def (enter key)
@@ -1918,53 +1929,54 @@
 ;; Structural edit over the exact predecessor partition and fixed support.
 ;; The caller above this layer must authenticate where the replacement rows
 ;; came from. This operation detaches them, checks all keys, and runs no author.
-(def (%partition-source-count part)
-  (%roster-width (owned-partition-roster (%partition-owned part))))
-(def (%partition-key-position part key)
-  (or (%roster-position (owned-partition-roster (%partition-owned part)) key)
+(def (%partition-source-count (part : %partition))
+  (%roster-width (owned-partition-roster part.owned)))
+(def (%partition-key-position (part : %partition) key)
+  (or (%roster-position (owned-partition-roster part.owned) key)
       (raise-unbound-key %partition-key-position key)))
-(def (%partition-key-before part)
+(def (%partition-key-before (part : %partition)) => :procedure
   (lambda (a b) (< (%partition-key-position part a) (%partition-key-position part b))))
-(def (%partition-order-keys part keys)
+(def (%partition-order-keys (part : %partition) (keys : :list))
   (list-sort (%partition-key-before part) keys))
-(def (%partition-representatives part)
-  (def owned (%partition-owned part))
-  (def roster (owned-partition-roster owned))
-  (if (and (eq? (owned-partition-shape owned) 'singletons) (not (owned-partition-retired? owned)))
-    (%roster-keys roster)
-    (with-list-builder (add)
-      (%roster-for-each (lambda (key)
-        (when (eq? key (owned-active-owner owned key)) (add key))) roster))))
+(def (%partition-representatives (part : %partition))
+  (using (owned part.owned :- owned-partition)
+    (def roster owned.roster)
+    (if (and (eq? owned.shape 'singletons) (not owned.retired?))
+      (%roster-keys roster)
+      (with-list-builder (add)
+        (%roster-for-each (lambda (key)
+          (when (eq? key (owned-active-owner owned key)) (add key))) roster)))))
 
 ;; Retire only vertices isolated in this exact, already repaired partition.
 ;; Keep ordinal and source-order storage borrowed from the predecessor.
-(def (%isolated-partition-owner? part key)
-  (let (old (%partition-owned part))
-    (and old (symbol? key) (eq? key (owned-active-owner old key))
-         (null? (%index-ref (owned-partition-forward old) key))
-         (call/cc (lambda (return)
-           (%for-each-reverse-bucket (lambda (_) (return #f))
-             (%index-ref (owned-partition-backward old) key []))
-           #t)))))
+(def (%isolated-partition-owner? (part : %partition) key) => :boolean
+  (if (let (old part.owned)
+        (and old (symbol? key) (eq? key (owned-active-owner old key))
+             (null? (%index-ref (owned-partition-forward old) key))
+             (call/cc (lambda (return)
+               (%for-each-reverse-bucket (lambda (_) (return #f))
+                 (%index-ref (owned-partition-backward old) key []))
+               #t))))
+    #t #f))
 (def (%retire-partition-isolates prior keys (roster #f))
   (def old (and (partition? prior) (%partition-owned prior)))
   (unless (and old (list? keys)) (error "owned partition and finite retirements required"))
   (if (null? keys) prior
-    (let ()
-      (def owner (%index-fork (owned-partition-owner old)))
-      (def members (%index-fork (owned-partition-members old)))
-      (def prior-forward (owned-partition-forward old))
-      (def prior-backward (owned-partition-backward old))
+    (using (old :- owned-partition)
+      (def owner (%index-fork old.owner))
+      (def members (%index-fork old.members))
+      (def prior-forward old.forward)
+      (def prior-backward old.backward)
       (def forward #f)
       (def backward #f)
       (for (key keys)
         (unless (and (symbol? key) (eq? key (%index-ref owner key #f)))
           (error "component retirement requires an active isolated owner" key))
-        (unless (null? (%index-ref (owned-partition-forward old) key))
+        (unless (null? (%index-ref old.forward key))
           (error "component retirement still has providers" key))
         (%for-each-reverse-bucket
           (lambda (reader) (error "component retirement still has readers" key reader))
-          (%index-ref (owned-partition-backward old) key []))
+          (%index-ref old.backward key []))
         (%index-retire! owner key)
         (%index-retire! members key)
         (when (%index-overridden? prior-forward key)
@@ -1974,50 +1986,50 @@
           (unless backward (set! backward (%index-fork prior-backward)))
           (%index-retire! backward key [])))
       (owned-snapshot
-        (make-owned-partition (or roster (owned-partition-roster old))
+        (make-owned-partition (or roster old.roster)
           (or forward prior-forward) (or backward prior-backward) owner members
-          (owned-partition-shape old) #t (owned-partition-ranks old))
+          old.shape #t old.ranks)
         (if (and roster (partition-work prior))
           (.cc (partition-work prior) retired-owners: (length keys) roster-materialized: 0)
           (.o retired-owners: (length keys) roster-materialized: 0))))))
 
 ;; The predecessor inverse certifies that every surviving reader of a
 ;; retired provider supplies a replacement before author row capture.
-(def (%check-partition-retirements prior removed codes)
-  (def old (%partition-owned prior))
-  (def removed-index (make-hash-table-eq))
-  (def edited (make-hash-table-eq))
-  (for (key removed)
-    (unless (and (symbol? key) (owned-active-owner old key) (not (hash-key? removed-index key)))
-      (error "conflicting or stale component membership contributions" key))
-    (hash-put! removed-index key #t))
-  (for (entry codes)
-    (when (pair? entry) (hash-put! edited (car entry) #t)))
-  (for (key removed)
-    (%for-each-reverse-bucket
-      (lambda (reader)
-        (unless (or (hash-key? removed-index reader) (hash-key? edited reader))
-          (error "component retirement still has an unedited reader" key reader)))
-      (%index-ref (owned-partition-backward old) key []))))
+(def (%check-partition-retirements (prior : %partition) (removed : :list) (codes : :list))
+  (using (old prior.owned :- owned-partition)
+    (def removed-index (make-hash-table-eq))
+    (def edited (make-hash-table-eq))
+    (for (key removed)
+      (unless (and (symbol? key) (owned-active-owner old key) (not (hash-key? removed-index key)))
+        (error "conflicting or stale component membership contributions" key))
+      (hash-put! removed-index key #t))
+    (for (entry codes)
+      (when (pair? entry) (hash-put! edited (car entry) #t)))
+    (for (key removed)
+      (%for-each-reverse-bucket
+        (lambda (reader)
+          (unless (or (hash-key? removed-index reader) (hash-key? edited reader))
+            (error "component retirement still has an unedited reader" key reader)))
+        (%index-ref old.backward key [])))))
 
 ;; The component source has already reserved these exact ordinals. Seed empty
 ;; rows and singleton membership before the existing replacement algorithm.
-(def (%append-partition-owners prior roster names)
-  (def old (%partition-owned prior))
-  (def forward (%index-fork (owned-partition-forward old)))
-  (def backward (%index-fork (owned-partition-backward old)))
-  (def owner (%index-fork (owned-partition-owner old)))
-  (def members (%index-fork (owned-partition-members old)))
-  (for (key names)
-    (%index-write! forward key [])
-    (%index-write! backward key [])
-    (%index-write! owner key key)
-    (%index-write! members key (list 1 key)))
-  (def shape (owned-partition-shape old))
-  (owned-snapshot
-    (make-owned-partition roster forward backward owner members
-      (and (not (eq? shape 'cycle)) shape) (owned-partition-retired? old) #f)
-    #f))
+(def (%append-partition-owners (prior : %partition) roster (names : :list)) => %partition
+  (using (old prior.owned :- owned-partition)
+    (def forward (%index-fork old.forward))
+    (def backward (%index-fork old.backward))
+    (def owner (%index-fork old.owner))
+    (def members (%index-fork old.members))
+    (for (key names)
+      (%index-write! forward key [])
+      (%index-write! backward key [])
+      (%index-write! owner key key)
+      (%index-write! members key (list 1 key)))
+    (def shape old.shape)
+    (owned-snapshot
+      (make-owned-partition roster forward backward owner members
+        (and (not (eq? shape 'cycle)) shape) old.retired? #f)
+      #f)))
 
 (def (revise-partition prior replacements quotient?: (quotient? #f))
   (def old (and (partition? prior) (%partition-owned prior)))

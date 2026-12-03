@@ -95,15 +95,16 @@
     (reverse stamps)))
 ;; One pure epoch fold serves growing discovery ledgers and closed guards.
 ;; It observes original owner identities and declared epochs without refreshing.
-(def (stamps-current? sources)
-  (every (lambda (entry) (= (cdr entry) (object-revision (car entry)))) sources))
+(def (stamps-current? (sources :- :list)) => :boolean
+  (if (every (lambda (entry) (= (cdr entry) (object-revision (car entry)))) sources) #t #f))
 ;; Refuse result admission after any declared source changed, including callbacks.
 ;; A malformed observer is an error, rather than truthy authority or retirement.
-(def (current? sources (sampler #f))
-  (and (stamps-current? sources)
-       (or (not sampler) (not (.has? sampler .current?))
-         (and (core.boolean-result (.call sampler .current?) "source observer must return a boolean")
-              (stamps-current? sources)))))
+(def (current? (sources :- :list) (sampler #f)) => :boolean
+  (if (and (stamps-current? sources)
+           (or (not sampler) (not (.has? sampler .current?))
+             (and (core.boolean-result (.call sampler .current?) "source observer must return a boolean")
+                  (stamps-current? sources))))
+    #t #f))
 ;; Read optional observer metadata once at the existing checked action boundary.
 ;; Absence alone is opt-out; present values must be callable before any later
 ;; declaration getter. This returns the original procedure, not a wrapper/cache.
@@ -113,11 +114,11 @@
       (lambda () (error "source observer must be a procedure")))))
 ;; Admit the finite row at its public boundary, then detach only stamp pairs.
 ;; Owner identity and declared epochs remain exact; this never refreshes a clock.
-(def (copy-source-stamps sources)
+(def (copy-source-stamps (sources :- :list))
   (map (lambda (entry) (cons (car entry) (cdr entry))) sources))
 ;; Copy declared epochs before reading hook metadata. The product may omit a
 ;; passive guard only when its earlier aggregate epoch check already covers it.
-(def (bind-source-guard sources sampler retain?)
+(def (bind-source-guard (sources :- :list) sampler retain?)
   (def owned (copy-source-stamps sources))
   (def hook (source-observer sampler))
   (and (or (not retain?) (retain? hook))
@@ -129,7 +130,7 @@
 ;; Bind from one admitted snapshot. Metadata getters and the optional owned
 ;; factory are separate actions: an obsolete getter cannot invoke its result,
 ;; and an obsolete false factory result cannot enter the raw fallback.
-(def (sampler-generation sampler sources)
+(def (sampler-generation sampler (sources :- :list))
   (with-source-stamps sources
     (def owned (core.with-sources [] (.get sampler generation)))
     (def candidate (checked-generation (and owned (core.with-sources [] (owned sampler)))))
@@ -152,19 +153,19 @@
     n))
 ;; Replace one coordinate using the product's shared checked action. A revised
 ;; shrink callback cannot reach packing or a later child's shrink callback.
-(def (coordinate-shrinks children values pack call)
-  (let loop ((children children) (values values) (before []))
+(def (coordinate-shrinks (children :- :list) (vals :- :list) (pack :- :procedure) (call :- :procedure))
+  (let loop ((children children) (vals vals) (before []))
     (if (null? children) []
       (append
         (map-in-order (lambda (smaller)
           ;; A packer may consume its temporary row. Fresh prefix AND suffix
           ;; pairs keep that mutation away from the remaining coordinates.
-          (call pack (foldl cons (cons smaller (list-copy (cdr values))) before)))
-          (sampler-children (car children) (car values) call))
-        (loop (cdr children) (cdr values) (cons (car values) before))))))
+          (call pack (foldl cons (cons smaller (list-copy (cdr vals))) before)))
+          (sampler-children (car children) (car vals) call))
+        (loop (cdr children) (cdr vals) (cons (car vals) before))))))
 ;; Identity sharing retains first-observation stamps. Product and Map factories
 ;; use the same standard hash policy; rediscovery never refreshes old authority.
-(def (retain-source-stamps! ledger stamps)
+(def (retain-source-stamps! (ledger :~ hash-table?) (stamps : :list))
   (delete-duplicates/hash stamps table: ledger key: car from-end?: #t))
 ;; Products share draw/shrink/measure composition for tuples, pairs and call rows.
 (def (product-generator descriptor (children :~ proper-list?) (unpack : :procedure) (pack : :procedure))
@@ -324,7 +325,7 @@
 ;; Omitted endpoints are admitted only for IntegerRange; fixed/modular carriers
 ;; must expose exact finite endpoints. Custom predicates must faithfully admit
 ;; their declared interval or supply their own .generator override.
-(def (integer-range-generator descriptor finite?)
+(def (integer-range-generator descriptor (finite? :- :boolean))
   (def lower (core.with-sources [] (.get descriptor .most-negative)))
   (def upper (core.with-sources [] (.get descriptor .most-positive)))
   (unless (and (or (exact-integer? lower) (and (not finite?) (not lower)))
@@ -388,13 +389,14 @@
 
 ;; Recognition uses the sampler's bounded grammar when present, avoiding an unbounded
 ;; recursive Type predicate on cyclic carriers or unguarded descriptor aliases.
-(def (accepts-value? sampler value)
-  (if (.has? sampler .accept?) (.call sampler .accept? value)
-    (element? (.get sampler descriptor) value)))
+(def (accepts-value? sampler value) => :boolean
+  (if (if (.has? sampler .accept?) (.call sampler .accept? value)
+        (element? (.get sampler descriptor) value))
+    #t #f))
 
 ;; Compile the typed domain boundary once. The independent kernel receives only
 ;; admission/cost/current callbacks, never a Type, Record or object-revision API.
-(def (property-specification sampler sources (retain? #f))
+(def (property-specification sampler (sources :- :list) (retain? #f))
   (with-source-stamps sources
     (def measure (core.with-sources [] (.@ sampler measure)))
     (def guard (core.with-sources [] (bind-source-guard sources sampler retain?)))
@@ -403,7 +405,7 @@
       (testing.make-specification accept measure))))
 ;; One ordered binding path serves runs and diagnostics, without rereading
 ;; declaration snapshots or retaining a transient checker during execution.
-(def (prepare-sampler sampler sources)
+(def (prepare-sampler sampler (sources :- :list))
   (let* ((generation (sampler-generation sampler sources))
          (specification (property-specification sampler sources)))
     (values generation specification)))
@@ -422,7 +424,7 @@
 
 ;; Interpret only POO's own generation refusal categories. All other exceptions
 ;; keep their original cause and the kernel owns ordinary failure/error reporting.
-(def (generation-status cause)
+(def (generation-status cause) => :symbol
   (cond ((and (generation-refusal? cause) (eq? (generation-refusal-kind cause) 'stale)) 'stale)
         ((and (generation-refusal? cause) (eq? (generation-refusal-kind cause) 'unguarded)) 'unsupported)
         ((generation-refusal? cause) 'exhausted) (else 'error)))
@@ -512,7 +514,7 @@
 
 ;; Project generic replay back to the same POO metadata, retaining the exact
 ;; originally captured sources rather than taking a permissive fresh snapshot.
-(def (replayed-report report execution sources sampler)
+(def (replayed-report report execution (sources :- :list) sampler)
   (.cc report sources: sources sampler: sampler name: (testing.report-name execution) accepted: (testing.report-accepted execution)
     discarded: (testing.report-discarded execution) labels: (testing.report-labels execution)
     status: (testing.report-status execution) trial: (testing.report-trial execution)
@@ -537,7 +539,7 @@
 ;; predicate through ordinary higher-order/multiple-value Scheme composition.
 ;; The metadata scope ends before the runner: it must own error/stale receipts,
 ;; rather than have its original cause replaced by an enclosing post-check.
-(def (call-with-replay-execution report admit use)
+(def (call-with-replay-execution report (admit :- :procedure) (use :- :procedure))
   (def epoch (object-revision report))
   (def sources []) (def hook #f) (def sampler-stamp #f)
   ;; Report revision is invocation-only; it is not added to returned source rows.
@@ -681,7 +683,7 @@
 
 ;; Shared callback lifting keeps validation/transition stages separate under the
 ;; active declaration scope, including pure admission and dependency repair.
-(def (trace-callback action)
+(def (trace-callback (action :- :procedure)) => :procedure
   (lambda arguments (core.with-sources [] (apply action arguments))))
 
 ;; Type preparation is a domain layer over the ordinary Gerbil model protocol.
@@ -769,7 +771,7 @@
 
 ;; Validate observed replies and snapshots at ONE comparison boundary. A declared
 ;; equality relation must return Boolean; an exception is an error, never a pass.
-(def (trace-equal? descriptor same? expected actual call)
+(def (trace-equal? descriptor (same? :- :procedure) expected actual (call :- :procedure))
   (def left (call validate descriptor expected)) (def right (call validate descriptor actual))
   (call same? left right))
 
@@ -821,5 +823,5 @@
 ;; Bind only a valid callable request; constructing a property cannot postpone
 ;; a static fixture/equality error until after an unrelated generator has drawn.
 (def (trace-property model (with-system : :procedure)
-                     same?: (same? : :procedure := equal?))
+                     same?: (same? : :procedure := equal?)) => :procedure
   (lambda (commands) (.get (check-trace model commands with-system same?: same?) matched?)))

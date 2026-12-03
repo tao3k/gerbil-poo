@@ -10,32 +10,35 @@
 ;; warm certificates, and built/reused record actual selected constructor branches.
 (defstruct family (owner contexts services built reused) final: #t)
 ;; Return the checked service for key; missing keys raise through hash-ref.
-(def (family-ref current key) (hash-ref (family-services current) key))
+(def (family-ref (current : family) key) (hash-ref (family-services current) key))
 ;; Test current support without constructing or invoking a generic.
-(def (family-has? current key) (hash-key? (family-services current) key))
+(def (family-has? (current : family) key) => :boolean
+  (if (hash-key? (family-services current) key) #t #f))
 ;; List current service keys; hash iteration order is not a declaration order.
-(def (family-keys current) (hash-keys (family-services current)))
+(def (family-keys (current : family)) (hash-keys (family-services current)))
 ;; Invoke the current checked generic and transport its cache successor.
 ;; Return the same family on a cache hit; otherwise privately copy the service table.
 (def (invoke current key . args)
-  (def prior (family-ref current key))
-  (defvalues (result next) (apply dispatch-extension.invoke prior args))
-  (if (eq? prior next) (values result current)
-    (let (services (hash-copy (family-services current)))
-      (hash-put! services key next)
-      (values result (make-family (family-owner current) (family-contexts current) services
-                                 (family-built current) (family-reused current))))))
+  (using ((current : family))
+    (def prior (family-ref current key))
+    (defvalues (result next) (apply dispatch-extension.invoke prior args))
+    (if (eq? prior next) (values result current)
+      (let (services (hash-copy (family-services current)))
+        (hash-put! services key next)
+        (values result (make-family (family-owner current) (family-contexts current) services
+                                   (family-built current) (family-reused current)))))))
 ;; Validate the complete generic association list and stage a private cold table.
 ;; Invalid certificates and duplicate bindings raise before publication.
-(def (cold-family owner bindings)
+(def (cold-family (owner : object) bindings) => family
   (def services (make-hash-table-eq))
   (unless (list? bindings) (error "expected generic association list"))
-  (for (entry bindings)
-    (unless (and (pair? entry) (symbol? (car entry)) (dispatch-extension.certificate? (cdr entry)))
-      (error "invalid generic binding" entry))
-    (when (hash-key? services (car entry)) (error "duplicate generic binding" (car entry)))
-    (hash-put! services (car entry) (cdr entry)))
-  (make-family owner #f services (map car bindings) []))
+  (using ((bindings :- :list))
+    (for (entry bindings)
+      (unless (and (pair? entry) (symbol? (car entry)) (dispatch-extension.certificate? (cdr entry)))
+        (error "invalid generic binding" entry))
+      (when (hash-key? services (car entry)) (error "duplicate generic binding" (car entry)))
+      (hash-put! services (car entry) (cdr entry)))
+    (make-family owner #f services (map car bindings) [])))
 ;; Closed per-key projection and its constructor protocol. The default expands
 ;; separately for seed and methods, preserving custom identity-sensitive behavior.
 ;; .instantiate returns a checked generic or raises a keyed registration/negative
@@ -63,52 +66,53 @@
 ;; Project closed contexts in key order and retain only same-owner equal contexts.
 ;; Changed entries invoke the projection's instantiation protocol; keyed failures
 ;; propagate without publishing a partial table. Repeated keys keep the first entry.
-(def (project-family owner projection keys seed methods watches previous policy cooked (sized? #f) (empty-storage #f))
+(def (project-family (owner : object) (projection : object) keys seed methods watches previous policy cooked (sized? #f) (empty-storage #f)) => family
   (unless (and (list? keys) (andmap symbol? keys)) (error "generic keys must be symbols"))
-  (def prior (and previous (eq? owner (family-owner previous)) (family-contexts previous) previous))
-  (def contexts (cond (empty-storage (empty-storage (length keys)))
-    (sized? (make-hash-table-eq size: (length keys))) (else (make-hash-table-eq))))
-  ;; Capture the owner-bound constructor callback once, not once per changed key.
-  (def instantiate (.@ projection .instantiate))
-  ;; Stage fresh checked cells before choosing copied storage on owner handoff.
-  ;; The old owner supplies capacity only; no old entry is accepted as current.
-  (def staging? (and sized? previous (not prior) (not empty-storage)))
-  (def pending [])
-  (def services (cond (prior (family-services prior)) (staging? #f)
-    (empty-storage (empty-storage (length keys)))
-    (sized? (make-hash-table-eq size: (length keys)))
-    (else (make-hash-table-eq))))
-  (def copied? (not prior))
-  (def built [])
-  (def reused [])
-  (for (key keys)
-    (unless (hash-key? contexts key)
-      (let (context (at-stage key 'projection (cut .call projection project key policy cooked)))
-      (hash-put! contexts key context)
-      (if (and prior (hash-key? (family-contexts prior) key)
-               (equal? context (hash-ref (family-contexts prior) key)))
-        (set! reused (cons key reused))
-        (begin
-          (if staging?
-            (set! pending (cons (cons key (instantiate seed methods watches key context)) pending))
-            (begin
-              (unless copied? (set! services (hash-copy services)) (set! copied? #t))
-              (hash-put! services key (instantiate seed methods watches key context))))
-          (set! built (cons key built)))))))
-  (when staging?
-    ;; Copy comparable nonempty storage; support contraction/expansion uses a
-    ;; correctly sized fresh table. No callback observes an uncertified workspace.
-    (let* ((count (hash-length contexts))
-           (workspace? (and (> count 0) (= count (hash-length (family-services previous))))))
-      (set! services (if workspace? (hash-copy (family-services previous))
-        (make-hash-table-eq size: count)))
-      (when workspace?
-        (for (key (hash-keys services))
-          (unless (hash-key? contexts key) (hash-remove! services key))))
-      ;; Keys are unique and constructor order is already recorded in built.
-      ;; Private insertion order is unobservable; avoid another reversed list.
-      (for (entry pending) (hash-put! services (car entry) (cdr entry)))))
-  (make-family owner contexts services (reverse built) (reverse reused)))
+  (using ((keys :- :list))
+    (def prior (and previous (eq? owner (family-owner previous)) (family-contexts previous) previous))
+    (def contexts (cond (empty-storage (empty-storage (length keys)))
+      (sized? (make-hash-table-eq size: (length keys))) (else (make-hash-table-eq))))
+    ;; Capture the owner-bound constructor callback once, not once per changed key.
+    (def instantiate (.@ projection .instantiate))
+    ;; Stage fresh checked cells before choosing copied storage on owner handoff.
+    ;; The old owner supplies capacity only; no old entry is accepted as current.
+    (def staging? (and sized? previous (not prior) (not empty-storage)))
+    (def pending [])
+    (def services (cond (prior (family-services prior)) (staging? #f)
+      (empty-storage (empty-storage (length keys)))
+      (sized? (make-hash-table-eq size: (length keys)))
+      (else (make-hash-table-eq))))
+    (def copied? (not prior))
+    (def built [])
+    (def reused [])
+    (for (key keys)
+      (unless (hash-key? contexts key)
+        (let (context (at-stage key 'projection (cut .call projection project key policy cooked)))
+        (hash-put! contexts key context)
+        (if (and prior (hash-key? (family-contexts prior) key)
+                 (equal? context (hash-ref (family-contexts prior) key)))
+          (set! reused (cons key reused))
+          (begin
+            (if staging?
+              (set! pending (cons (cons key (instantiate seed methods watches key context)) pending))
+              (begin
+                (unless copied? (set! services (hash-copy services)) (set! copied? #t))
+                (hash-put! services key (instantiate seed methods watches key context))))
+            (set! built (cons key built)))))))
+    (when staging?
+      ;; Copy comparable nonempty storage; support contraction/expansion uses a
+      ;; correctly sized fresh table. No callback observes an uncertified workspace.
+      (let* ((count (hash-length contexts))
+             (workspace? (and (> count 0) (= count (hash-length (family-services previous))))))
+        (set! services (if workspace? (hash-copy (family-services previous))
+          (make-hash-table-eq size: count)))
+        (when workspace?
+          (for (key (hash-keys services))
+            (unless (hash-key? contexts key) (hash-remove! services key))))
+        ;; Keys are unique and constructor order is already recorded in built.
+        ;; Private insertion order is unobservable; avoid another reversed list.
+        (for (entry pending) (hash-put! services (car entry) (cdr entry)))))
+    (make-family owner contexts services (reverse built) (reverse reused))))
 ;; Only the projected context reaches compilation. Equal version labels or a
 ;; caller's clean-key predicate cannot authorize reuse. Model identity binds code.
 ;; Derive cold build and retained refresh from the same closed projection protocol.
@@ -140,7 +144,7 @@
 (def empty-eq-storage (HashTable (make-hash-table-eq)))
 ;; Use the standard typed interface, including the optional positional capacity.
 ;; Each call returns distinct empty storage; the source is never filled or mutated.
-(def (fresh-eq-storage capacity) (HashTable-new empty-eq-storage capacity))
+(def (fresh-eq-storage (capacity : :fixnum)) (HashTable-new empty-eq-storage capacity))
 ;; Compose empty representation construction with the existing checked projection
 ;; chain. New owners still rebuild EVERY key; same-owner COW and context equality
 ;; retain exact warm siblings. Failed construction discards only private storage.
@@ -156,11 +160,11 @@
 (defstruct failure (key stage cause) final: #t)
 ;; Evaluate a possibly multiple-valued callback and attach key/phase on exceptions.
 ;; Success values are forwarded unchanged; arbitrary callback effects are not rolled back.
-(def (at-stage key phase thunk)
+(def (at-stage (key : :symbol) (phase : :symbol) (thunk : :procedure))
   (try (thunk) (catch (cause) (raise (make-failure key phase cause)))))
 ;; Construct a cold seed, install declared methods and check negative watches.
 ;; A nonempty seed cache or failed registration/watch raises a typed keyed failure.
-(def (build-generic seed methods watches key policy cooked)
+(def (build-generic seed methods watches (key : :symbol) policy cooked)
   (def candidate
     (at-stage key 'registration
       (lambda ()

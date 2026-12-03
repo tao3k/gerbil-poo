@@ -13,7 +13,7 @@
 ;; Boundary failure carries the exact phase/cause; source errors remain explicit.
 (defstruct failure (stage cause) final: #t)
 ;; Start a session for one immutable typed generator, never another program's memo.
-(def (session program) (make-session-state program (cached.empty program)))
+(def (session program) => session-state (make-session-state program (cached.empty program)))
 ;; Recognize the private Gerbil session carrier without forcing its program.
 (def session? session-state?)
 ;; Inspect memo size/statistics through the cache's read-only API.
@@ -52,23 +52,25 @@
               (make-result (recursive.value-result completion) #f next reused))))))
     (catch (cause) (make-result #f (make-failure stage cause) next reused))))
 ;; Lift a value into a retained-session action, using the Gerbil FUN convention.
-(def (pure-action value) (lambda (state) (make-result value #f state 'unknown)))
+(def (pure-action value) => :procedure (lambda (state) (make-result value #f state 'unknown)))
 ;; Bind threads the exact next session even after output rejection; failures stop
 ;; the chain without rolling back completed source work or forcing later actions.
-(def (bind-action action next)
+(def (bind-action (action : :procedure) (next : :procedure)) => :procedure
   (lambda (state)
     (def result (action state))
     (if (result-failure result) result ((next (result-value result)) (result-next result)))))
 ;; Map successful values while preserving failure/state semantics via the same bind.
-(def (map-action transform action) (bind-action action (lambda (answer) (pure-action (transform answer)))))
+(def (map-action (transform : :procedure) (action : :procedure)) => :procedure
+  (bind-action action (lambda (answer) (pure-action (transform answer)))))
 ;; POO/FUN composition of checked requests: actions are state -> retained result.
 (define-type (RequestAction. @ fun.ParametricFunctor.)
   .ap: pure-action .bind: bind-action .map: map-action)
 ;; Capture registry/slot/argument, not an admitted result or stale schema decision.
-(def (call-action registry slot argument budget) (cut call-slot <> registry slot argument budget))
+(def (call-action registry slot argument budget) => :procedure
+  (cut call-slot <> registry slot argument budget))
 ;; Traverse checked requests in order using FUN bind. An output refusal preserves
 ;; its completed memo and stops before remaining requests; the original is untouched.
-(def (call-batch current registry requests budget)
+(def (call-batch current registry (requests : :list) budget)
   (def action (foldl (lambda (request accumulated)
     (bind-action accumulated (lambda (answers)
       (map-action (cut cons <> answers) (call-action registry (car request) (cdr request) budget)))))

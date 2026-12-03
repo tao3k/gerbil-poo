@@ -16,7 +16,7 @@
   .unmarshal: (lambda (port) (let* ((a (unmarshal left port))
                                (d (unmarshal right port)))
                           (cons a d))))
-(def (Pair left right)
+(def (Pair (left :~ object?) (right :~ object?))
   {(:: @ Pair.) left right sexp: `(Pair ,(.@ left sexp) ,(.@ right sexp))})
 
 (define-type (TypeValuePair @ Type.)

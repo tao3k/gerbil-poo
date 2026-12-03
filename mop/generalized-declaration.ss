@@ -36,64 +36,68 @@
 (def fragment-preparation-descriptors
   [Type. Declaration. GeneralizedDeclaration. Fragment Fragment. gp.Protocol.])
 (def fragment-preparation-revisions (map object-revision fragment-preparation-descriptors))
-(def (%fragment-preparation-current?)
-  (%object-revisions-current? fragment-preparation-descriptors fragment-preparation-revisions))
+(def (%fragment-preparation-current?) => :boolean
+  (if (%object-revisions-current? fragment-preparation-descriptors fragment-preparation-revisions) #t #f))
 ;; Only constructors in this module create prepared receipts; sources/versions are
 ;; private snapshots. This provenance is not a proof seal or raw mutation sandbox.
 (defstruct prepared-fragments (snapshot sources versions names) final: #t)
 ;; Return a fresh label list without exposing the receipt's source/version storage.
-(def (fragment-names prepared) (map identity (prepared-fragments-names prepared)))
+(def (fragment-names (prepared : prepared-fragments)) (map identity (prepared-fragments-names prepared)))
 ;; Inspect the already expanded complete stream without rerunning a nonlocal
 ;; finalizer on subsets. Descriptor edits invalidate the owning preparation.
 (def (fragment-descriptors prepared)
   (with-fragment-sources prepared (lambda ()
-    (map identity (gp.prepared-fragments (prepared-fragments-snapshot prepared))))))
+    (using ((prepared :- prepared-fragments))
+      (map identity (gp.prepared-fragments (prepared-fragments-snapshot prepared)))))))
 ;; Stable source admission applies to zero-depth observation and cooking too.
 ;; Supported writes during callbacks refuse; external effects are never rolled back.
-(def (fragment-sources-current? prepared)
-  (%object-revisions-current? (prepared-fragments-sources prepared)
-                              (prepared-fragments-versions prepared)))
-(def (%watch-fragment-sources prepared witness)
+(def (fragment-sources-current? (prepared : prepared-fragments)) => :boolean
+  (if (%object-revisions-current? (prepared-fragments-sources prepared)
+                                  (prepared-fragments-versions prepared))
+    #t #f))
+(def (%watch-fragment-sources (prepared : prepared-fragments) (witness : object)) => :boolean
   (for-each (cut depend-on-object! witness <>) (prepared-fragments-sources prepared))
   (fragment-sources-current? prepared))
-(def (with-fragment-sources prepared action)
+(def (with-fragment-sources prepared (action : :procedure))
   (unless (prepared-fragments? prepared) (error "prepared fragment source required"))
-  (unless (fragment-sources-current? prepared)
-    (error "stale generalized declaration sources"))
-  (parameterize ((active-object-constructions
-      (append (prepared-fragments-sources prepared) (active-object-constructions))))
-    (action)))
+  (using ((prepared :- prepared-fragments))
+    (unless (fragment-sources-current? prepared)
+      (error "stale generalized declaration sources"))
+    (parameterize ((active-object-constructions
+        (append (prepared-fragments-sources prepared) (active-object-constructions))))
+      (action))))
 ;; Expand/finalize the whole ordered source, admit every descriptor, then compile
 ;; with the existing generalized assembler. No raw carrier or cooked result is built
 ;; until observation. Cook/get/set/wrapper callbacks must be pure and locally total.
 (def (prepare-fragments expander context cook forms)
   (unless (and (object? expander) (object? context) (procedure? cook) (list? forms)
                (andmap object? forms)) (error "generalized declaration sources required"))
-  (for-each instantiate-object! (cons expander (cons context forms)))
-  (def initial (append (list expander context) forms (map (lambda (form) (.@ form descriptor)) forms)))
-  (for-each instantiate-object! initial)
-  (parameterize ((active-object-constructions (append initial (active-object-constructions))))
-    (def entries (expand-declarations expander context forms))
-    (unless (and (list? entries) (andmap (lambda (entry)
-      (and (pair? entry) (symbol? (car entry)) (element? Fragment (cdr entry)))) entries)
-      (= (length entries) (length (delete-duplicates/hash (map car entries)
-                                    table: (make-hash-table seed: (%graph-table-seed))))))
-      (error "distinct named generalized fragments required"))
-    (def descriptors (map cdr entries))
-    (def sources (delete-duplicates/hash
-      (append initial descriptors (map (lambda (part) (.@ part focus)) descriptors)
-        (apply append (map (lambda (part) (.@ part sources)) descriptors))) table: (make-hash-table-eq)))
-    (for-each instantiate-object! sources)
-    (parameterize ((active-object-constructions (append sources (active-object-constructions))))
-      (def guarded-cook
-        (if (%graph-table-seed)
-          (lambda (raw) (%with-application-table-seeds (lambda () (cook raw))))
-          cook))
-      (def protocol (.cc gp.Protocol. cook: guarded-cook compile: (lambda (part)
-        (def compiled (.@ part .compile))
-        (unless (procedure? compiled) (error "fragment compiler must return a delayed prototype")) compiled)))
-      (def snapshot (gp.prepare protocol descriptors))
-      (make-prepared-fragments snapshot sources (map object-revision sources) (map car entries)))))
+  (using ((expander :- object) (context :- object) (cook :- :procedure) (forms :- :list))
+    (for-each instantiate-object! (cons expander (cons context forms)))
+    (def initial (append (list expander context) forms (map (lambda (form) (.@ form descriptor)) forms)))
+    (for-each instantiate-object! initial)
+    (parameterize ((active-object-constructions (append initial (active-object-constructions))))
+      (def entries (expand-declarations expander context forms))
+      (unless (and (list? entries) (andmap (lambda (entry)
+        (and (pair? entry) (symbol? (car entry)) (element? Fragment (cdr entry)))) entries)
+        (= (length entries) (length (delete-duplicates/hash (map car entries)
+                                      table: (make-hash-table seed: (%graph-table-seed))))))
+        (error "distinct named generalized fragments required"))
+      (def descriptors (map cdr entries))
+      (def sources (delete-duplicates/hash
+        (append initial descriptors (map (lambda (part) (.@ part focus)) descriptors)
+          (apply append (map (lambda (part) (.@ part sources)) descriptors))) table: (make-hash-table-eq)))
+      (for-each instantiate-object! sources)
+      (parameterize ((active-object-constructions (append sources (active-object-constructions))))
+        (def guarded-cook
+          (if (%graph-table-seed)
+            (lambda (raw) (%with-application-table-seeds (lambda () (cook raw))))
+            cook))
+        (def protocol (.cc gp.Protocol. cook: guarded-cook compile: (lambda (part)
+          (def compiled (.@ part .compile))
+          (unless (procedure? compiled) (error "fragment compiler must return a delayed prototype")) compiled)))
+        (def snapshot (gp.prepare protocol descriptors))
+        (make-prepared-fragments snapshot sources (map object-revision sources) (map car entries))))))
 ;; Same source grammar and computed splicing as .declare, with an arbitrary cooked
 ;; representation instead of the record-only object<-declarations constructor.
 (defrule (.prototype expander context cook forms ...)
@@ -102,15 +106,20 @@
 ;; supplies base/seed and depth; finite observation is not a general fixed-point proof.
 (def (observe-fragments prepared base seed depth)
   (with-fragment-sources prepared
-    (lambda () (gp.observe (prepared-fragments-snapshot prepared) base seed depth))))
+    (lambda ()
+      (using ((prepared :- prepared-fragments))
+        (gp.observe (prepared-fragments-snapshot prepared) base seed depth)))))
 ;; One actual raw transition for controlled closure; no cooking of the result or
 ;; equality guess is performed here. It has the same source guard as observation.
 (def (step-fragments prepared final base)
   (with-fragment-sources prepared
-    (lambda () (gp.step (prepared-fragments-snapshot prepared) final base))))
+    (lambda ()
+      (using ((prepared :- prepared-fragments))
+        (gp.step (prepared-fragments-snapshot prepared) final base)))))
 ;; Bind as Gerbil FUN Reader, reusing the existing observer and checking current
 ;; registered source versions on EACH seed; no result/approval is cached across calls.
-(def (bind-fragments prepared base depth)
+(def (bind-fragments prepared base depth) => :procedure
   (unless (prepared-fragments? prepared) (error "prepared fragment source required"))
-  (def action (gp.bind-observer (prepared-fragments-snapshot prepared) base depth))
-  (lambda (seed) (with-fragment-sources prepared (lambda () (action seed)))))
+  (using ((prepared :- prepared-fragments))
+    (def action (gp.bind-observer (prepared-fragments-snapshot prepared) base depth))
+    (lambda (seed) (with-fragment-sources prepared (lambda () (action seed))))))

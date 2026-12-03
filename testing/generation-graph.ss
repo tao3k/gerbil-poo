@@ -12,7 +12,7 @@
 ;; Inspect the precise exhausted resource without parsing an error message.
 (def (generation-refusal-kind cause) (car (Error-irritants cause)))
 ;; All controlled limits carry the original operation/resource tag.
-(def (refuse-generation kind) (raise (GenerationRefusal "generation limit" irritants: [kind])))
+(def (refuse-generation (kind : :symbol)) (raise (GenerationRefusal "generation limit" irritants: [kind])))
 ;; Graph nodes contain stable integer edges; no recursive value is used as a hash key.
 (defstruct node (descriptor kind children sampler branches) final: #t)
 ;; Graph discovery captures every descriptor and explicit sampler dependency.
@@ -21,21 +21,22 @@
 ;; Discovery and evaluation share the same epoch and opaque-sampler admission.
 ;; Callers prepare the sampler spine once; checking never rebuilds a node list.
 ;; Every present hook uses the core Boolean contract before the next participant.
-(def (graph-sources-current? stamps samplers)
+(def (graph-sources-current? (stamps : :list) (samplers : :list)) => :boolean
   ;; Keep epoch reads pure and separate from observer actions. Recheck after
   ;; each true reply, so a revised participant cannot reach the next hook.
   (def (epochs-current?)
     (every (lambda (entry) (= (cdr entry) (object-revision (car entry)))) stamps))
-  (and (epochs-current?)
-    (every (lambda (sampler)
-      (or (not (.has? sampler .current?))
-        (and (boolean-result (.call sampler .current?) "source observer must return a boolean")
-             (epochs-current?)))) samplers)))
+  (if (and (epochs-current?)
+        (every (lambda (sampler)
+          (or (not (.has? sampler .current?))
+            (and (boolean-result (.call sampler .current?) "source observer must return a boolean")
+                 (epochs-current?)))) samplers))
+    #t #f))
 
 ;; One preparation boundary owns the constructor's declaration binding. Retarget
 ;; through a fresh constructor, never by inheriting a different Type's parser/tree.
 ;; Mandatory identities cannot be removed by replacing application dependencies.
-(def (generator-sources sampler (retain! void) (expected #f))
+(def (generator-sources sampler (retain! void) (expected #f)) => :pair
   (retain! sampler)
   ;; Register a returned identity inside its checked action, before returning
   ;; observers can revise a previously unseen Type. Later reads share the ledger.
@@ -69,7 +70,8 @@
     (require-value search (in-range-inclusive? 1 1048576) refuse)))
 ;; Classify standard carrier constructors; explicit .generator overrides remain
 ;; opaque leaves with declared callback dependencies. Container semantics are reused.
-(def (describe descriptor scalar capture! discover declare-children own-directory)
+(def (describe descriptor (scalar :- :procedure) (capture! :- :procedure) (discover :- :procedure)
+               (declare-children :- :procedure) (own-directory :- :procedure))
   (validate Type descriptor)
   (def ancestors (compute-precedence-list! descriptor))
   ;; Explicit finite-empty samplers must not poison an otherwise viable Union.
@@ -119,47 +121,48 @@
 ;; Refuse cycles containing only transparent alternatives. A supported recursive
 ;; cycle must cross a concrete List/Tuple/Pair or tagged Sum carrier, so finite values make
 ;; structural progress. This is guarded finite-data generation, not arbitrary knots.
-(def (check-guarded nodes)
-  (def colors (make-vector (vector-length nodes) 'white))
-  ;; Standard finite graph DFS visits each transparent edge once; graph admission
-  ;; already bounds both vertices and edges before this local traversal starts.
-  (def (visit index)
-    (case (vector-ref colors index)
-      ((gray) (refuse-generation 'unguarded))
-      ((white)
-       (vector-set! colors index 'gray)
-       (let (node (vector-ref nodes index))
-         (when (memq (node-kind node) '(union maybe or-false))
-           (for-each visit (node-children node))))
-       (vector-set! colors index 'black))))
-  (for-each visit (iota (vector-length nodes))))
+(def (check-guarded (nodes :- :vector))
+  (using (colors (make-vector (vector-length nodes) 'white) :- :vector)
+    ;; Standard finite graph DFS visits each transparent edge once; graph admission
+    ;; already bounds both vertices and edges before this local traversal starts.
+    (def (visit (index :- :fixnum))
+      (case (vector-ref colors index)
+        ((gray) (refuse-generation 'unguarded))
+        ((white)
+         (vector-set! colors index 'gray)
+         (using (n (vector-ref nodes index) :- node)
+           (when (memq n.kind '(union maybe or-false))
+             (for-each visit n.children)))
+         (vector-set! colors index 'black))))
+    (for-each visit (iota (vector-length nodes)))))
 
 ;; Saturated minimum node costs at each unfolding depth. Every edge reads the
 ;; preceding row, so SCCs need no unsafe host fixed point. #f means no finite
 ;; inhabitant at this depth; nodes+1 means inhabited but over the configured quota.
-(def (cost-table nodes depth budget)
-  (def table (make-vector (+ depth 1)))
-  (def cap (+ budget 1))
-  (vector-set! table 0 (make-vector (vector-length nodes) #f))
-  (for (level (in-range 1 (+ depth 1)))
-    (def previous (vector-ref table (- level 1)))
-    (def row (make-vector (vector-length nodes) #f))
-    (for (index (in-range (vector-length nodes)))
-      (def node (vector-ref nodes index))
-      (def costs (map (cut vector-ref previous <>) (node-children node)))
-      (vector-set! row index
-        (case (node-kind node)
-          ((leaf list maybe or-false) 1)
-          ((tuple pair) (and (every identity costs) (min cap (+ 1 (apply + costs)))))
-          ((union sum) (let (known (filter identity costs)) (and (pair? known) (min cap (+ 1 (apply min known))))))
-          (else #f))))
-    (vector-set! table level row))
-  table)
+(def (cost-table (nodes :- :vector) (depth :- :fixnum) (budget :- :fixnum)) => :vector
+  (using ((table (make-vector (+ depth 1)) :- :vector))
+    (def cap (+ budget 1))
+    (def width (vector-length nodes))
+    (vector-set! table 0 (make-vector width #f))
+    (for (level (in-range 1 (+ depth 1)))
+      (using ((previous (vector-ref table (- level 1)) :- :vector)
+              (row (make-vector width #f) :- :vector))
+        (for (index (in-range width))
+          (using (n (vector-ref nodes index) :- node)
+            (def costs (map (cut vector-ref previous <>) n.children))
+            (vector-set! row index
+              (case n.kind
+                ((leaf list maybe or-false) 1)
+                ((tuple pair) (and (every identity costs) (min cap (+ 1 (apply + costs)))))
+                ((union sum) (let (known (filter identity costs)) (and (pair? known) (min cap (+ 1 (apply min known))))))
+                (else #f)))))
+        (vector-set! table level row)))
+    table))
 
 ;; Discover shared/cyclic descriptors by object identity, charging one unit per
 ;; visited edge occurrence plus the root. Callbacks and descriptor slots must stay
 ;; stable during compilation; the resulting sampler checks these captured stamps.
-(def (compile-graph root depth budget descriptor-budget search scalar)
+(def (compile-graph root depth budget descriptor-budget search (scalar : :procedure))
   (check-limits depth budget descriptor-budget search)
   (let ()
   (def indices (make-hash-table-eq))

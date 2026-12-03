@@ -8,32 +8,34 @@
 (defstruct version (plan result view services invokers contracts contract-builder readmit admission-source) final: #t)
 (defstruct failure (stage cause) final: #t)
 
-(def (version-facts current)
-  (closure->list (version-result current)))
+(def (version-facts (current : version))
+  (closure->list current.result))
 
-(def (version-family current)
-  (and (generic-family.family? (version-services current)) (version-services current)))
+(def (version-family (current : version))
+  (and (generic-family.family? current.services) current.services))
 (def (service-ref services key)
   (if (generic-family.family? services) (generic-family.family-ref services key) (hash-ref services key)))
-(def (service-has? services key)
-  (if (generic-family.family? services) (generic-family.family-has? services key) (hash-key? services key)))
-(def (version-service current service) (service-ref (version-services current) service))
+(def (service-has? services key) => :boolean
+  (if (if (generic-family.family? services) (generic-family.family-has? services key) (hash-key? services key))
+    #t #f))
+(def (version-service (current : version) service) (service-ref current.services service))
 (def (version-contract-family current)
   (and current (contract-family.family? (version-contracts current)) (version-contracts current)))
-(def (version-contract current key)
-  (if (contract-family.family? (version-contracts current))
-    (contract-family.family-ref (version-contracts current) key) (hash-get (version-contracts current) key)))
-(def (version-contract-invoker current key)
-  (if (contract-family.family? (version-invokers current))
-    (contract-family.family-invoker (version-invokers current) key) (hash-get (version-invokers current) key)))
-(def (same-service? old candidate key)
-  (and old (service-has? (version-services old) key) (service-has? (version-services candidate) key)
-       (eq? (version-service old key) (version-service candidate key))
-       (eq? (version-contract old key) (version-contract candidate key))))
-(def (with-services current services)
-  (make-version (version-plan current) (version-result current) (version-view current) services
-    (version-invokers current) (version-contracts current) (version-contract-builder current) (version-readmit current) (version-admission-source current)))
-(def (invoke-source current service arguments)
+(def (version-contract (current : version) key)
+  (if (contract-family.family? current.contracts)
+    (contract-family.family-ref current.contracts key) (hash-get current.contracts key)))
+(def (version-contract-invoker (current : version) key)
+  (if (contract-family.family? current.invokers)
+    (contract-family.family-invoker current.invokers key) (hash-get current.invokers key)))
+(def (same-service? old (candidate : version) key) => :boolean
+  (if (and old (service-has? (version-services old) key) (service-has? candidate.services key)
+           (eq? (version-service old key) (version-service candidate key))
+           (eq? (version-contract old key) (version-contract candidate key)))
+    #t #f))
+(def (with-services (current :- version) services) => version
+  (make-version current.plan current.result current.view services
+    current.invokers current.contracts current.contract-builder current.readmit current.admission-source))
+(def (invoke-source (current :- version) service (arguments :- :list))
   (def implementation (version-service current service))
   (cond
     ((version-family current)
@@ -42,36 +44,36 @@
     ((dispatch-extension.certificate? implementation)
      (defvalues (result checked) (apply dispatch-extension.invoke implementation arguments))
      (if (eq? checked implementation) (values result current)
-       (let (services (hash-copy (version-services current)))
+       (let (services (hash-copy current.services))
          (hash-put! services service checked)
          (values result (with-services current services)))))
     (else (values (apply implementation arguments) current))))
 
-(def (contract-execute key args current) (invoke-source current key args))
-(def (invoke-checked current service . arguments)
+(def (contract-execute key (args :- :list) (current :- version)) (invoke-source current key args))
+(def (invoke-checked (current :- version) service . arguments)
   (def checked (version-contract-invoker current service))
   (if checked
     (checked arguments current)
     (invoke-source current service arguments)))
 
-(def (probe current service . arguments)
+(def (probe (current : version) service . arguments)
   (defvalues (result _) (apply invoke-checked current service arguments))
   result)
-(def (admit! admit candidate)
+(def (admit! (admit :- :procedure) (candidate :- version))
   (def accepted (admit candidate))
   (unless (and (boolean? accepted) accepted) (error "publication candidate refused")))
 
-(def (invoke current service . arguments)
+(def (invoke (current : version) service . arguments)
   (defvalues (result candidate) (apply invoke-checked current service arguments))
   ;; Admission observes this exact cache successor. Probes inside admission use
   ;; probe, which checks contracts without recursively admitting another version.
-  (when (version-readmit current)
+  (when current.readmit
     (try
-      (admit! (version-readmit current) candidate)
+      (admit! current.readmit candidate)
       (catch (cause) (raise (make-failure 'admission cause)))))
   (values result candidate))
 
-(def (prepare-bindings declarations valid? label (adapt (lambda (_ value) value)))
+(def (prepare-bindings declarations (valid? :- :procedure) (label :- :symbol) (adapt (lambda (_ value) value)))
   (unless (list? declarations) (error "expected metadata association list" label))
   (def table (make-hash-table-eq))
   (for (entry declarations)
@@ -100,8 +102,8 @@
         (unless (service-has? services key) (error "contract without service" key)))
       (values declarations declarations))
     (prepare-contract-bindings declarations services)))
-(def (no-contracts _) [])
-(def (prepare-services methods view)
+(def (no-contracts _) => :null [])
+(def (prepare-services (methods :- :procedure) view)
   (def bindings (methods view))
   (if (generic-family.family? bindings) bindings
     (prepare-bindings bindings

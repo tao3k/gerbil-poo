@@ -45,32 +45,33 @@
       (publish-preparation! self instance dependencies)
       (and (pair? prepared) (cdr prepared)))))
 
-(defclass (InvalidObject Exception) (slots) transparent: #t)
-(def (invalid-object-summary self)
-  (InvalidObject slots: (append (prototype-map-keys (object-%slots self))
-    (prototype-map-keys (object-%defaults self)) (prototype-map-keys (object-%declarations self)))))
+(defclass (InvalidObject Exception) (slots) transparent: #t final: #t)
+(def (invalid-object-summary (self : object))
+  (InvalidObject slots: (append (prototype-map-keys self.%slots)
+    (prototype-map-keys self.%defaults) (prototype-map-keys self.%declarations))))
 
 ;; A hook can see its candidate order internally before it has been admitted.
 ;; Readiness is conservative during construction and never invokes a hook.
-(def (object-precedence-ready? self)
-  (and (object? self) (object-%precedence-list self)
-       (not (memq self (active-object-constructions)))))
+(def (object-precedence-ready? self) => :boolean
+  (if (and (object? self) (object-%precedence-list self)
+           (not (memq self (active-object-constructions))))
+    #t #f))
 
 ;; Visit an admitted order without exposing the cached list. The selector
 ;; sees one prototype at a time, and its first true result ends the search.
-(def (object-find-in-precedence self select)
+(def (object-find-in-precedence self (select : :procedure))
   (and (object-precedence-ready? self)
        (ormap select (object-%precedence-list self))))
 
 ;; Public inspection owns its spine; mutating it cannot edit cached C3 membership.
 ;; Internal construction borrows the private result without per-call snapshot copies.
-(def (compute-precedence-list! self (heads '()))
+(def (compute-precedence-list! (self : object) (heads : :list := '()))
   (list-copy (compute-object-precedence! self heads)))
 (extern namespace: clan/poo/object/read-route %gc-scratch-routes-current?)
 ;; Delegate ordering to core C4. Hook continuations receive independent snapshots;
 ;; compare against the private canonical order and retain only that canonical order.
 ;; Hook errors and changed/improper orders clear the candidate cache before escape.
-(def (compute-object-precedence! self (heads '()))
+(def (compute-object-precedence! (self : object) (heads : :list := '()))
   ;; Default warm queries need neither traversal state nor a second admission.
   ;; Explicit diagnostic heads retain their original preparation and error order.
   (or (and (null? heads) (object-%precedence-list self))
@@ -113,10 +114,10 @@
 ;; Resolve/register each finite catalog before running ANY definition hook in C3.
 ;; The one-shot private action retains actual type identities, never a validation
 ;; verdict. Empty catalogs allocate neither scratch receivers nor pending actions.
-(def (prepare-declaration-specifications self)
-  (and (positive? (prototype-map-length (object-%declarations self)))
+(def (prepare-declaration-specifications (self : object))
+  (and (positive? (prototype-map-length self.%declarations))
     (let (definitions (with-list-builder (add)
-      (prototype-map-for-each (object-%declarations self)
+      (prototype-map-for-each self.%declarations
         (lambda (name descriptor)
           (def type (.@ descriptor .type))
           (depend-on-object! self type)
@@ -128,13 +129,13 @@
 (extern namespace: clan/poo/object/prototype-map specifications-entries)
 (extern namespace: clan/poo/object/read-route %fixed-symbol-table-order?)
 
-(def (plain-root-slot-entries self)
-  (def precedence (object-%precedence-list self))
-  (and (not (object-%protocol self))
+(def (plain-root-slot-entries (self : object))
+  (def precedence self.%precedence-list)
+  (and (not self.%protocol)
        (pair? precedence) (eq? (car precedence) self) (null? (cdr precedence))
-       (zero? (prototype-map-length (object-%defaults self)))
-       (zero? (prototype-map-length (object-%declarations self)))
-       (let (entries (specifications-entries (object-%slots self)))
+       (zero? (prototype-map-length self.%defaults))
+       (zero? (prototype-map-length self.%declarations))
+       (let (entries (specifications-entries self.%slots))
          (and (vector? entries) (<= (vector-length entries) 4)
               (let loop ((index 0))
                 (if (= index (vector-length entries)) entries
@@ -153,13 +154,13 @@
     (set! (object-%slot-funs self) table)
     result))
 
-(def (compute-slot-funs! self)
+(def (compute-slot-funs! (self : object)) => :void
   (compile-slot-funs-with! self (table entries)
     (for (entry (in-vector entries))
       (hash-put! table (car entry) (apply-slot-spec self (cdr entry) #f))))
   (void))
 
-(def (compile-slot-funs-for-demand! self requested)
+(def (compile-slot-funs-for-demand! (self : object) (requested : :symbol))
   (compile-slot-funs-with! self (table entries)
     (for/fold (constant #f) (entry (in-vector entries))
       (let* ((name (car entry))
@@ -172,9 +173,9 @@
 ;; Capture the whole C3 family first, then define each source in its original order.
 ;; Incremental scratch visibility remains local to each catalog; nothing pending
 ;; escapes or survives a failed build. Direct specifications still override declarations.
-(def (assemble-slot-funs! self h)
+(def (assemble-slot-funs! (self : object) (h :~ hash-table?))
   (def prepared (map-in-order (lambda (super) (cons super (prepare-declaration-specifications super)))
-                             (reverse (object-%precedence-list self))))
+                             (reverse self.%precedence-list)))
   (def sources (map-in-order (lambda (entry)
     (cons (car entry) (and (cdr entry) ((cdr entry))))) prepared))
   ;; The same consumers handle normalized declarations and persistent maps;
@@ -212,6 +213,6 @@
 ;; SUPER-SLOTS contains one ordered list of names per prototype, most specific
 ;; first. Visit the lists least specific first and keep the first occurrence
 ;; of each name. Effective slot values still follow prototype precedence.
-(def (merge-super-slots super-slots)
+(def (merge-super-slots (super-slots : :list))
   (delete-duplicates/hash (apply append (reverse super-slots))
     table: (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)) from-end?: #t))

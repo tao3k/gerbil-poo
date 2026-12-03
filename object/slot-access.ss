@@ -1,11 +1,12 @@
 ;; The demand precheck and instance lookup may have changed methods. Check
 ;; the stored closure through the current native table before skipping the
 ;; child's empty recording frame. The caller still issues its original read.
-(def (current-constant-method? self slot constant)
-  (and constant (null? (active-slot-computations))
-       (let (methods (object-%slot-funs self))
-         (and (%standard-symbol-table-lookup? methods)
-              (eq? constant (symbolic-table-ref (interface-instance-object methods) slot #f))))))
+(def (current-constant-method? (self : object) (slot : :symbol) constant) => :boolean
+  (if (and constant (null? (active-slot-computations))
+           (let (methods self.%slot-funs)
+             (and (%standard-symbol-table-lookup? methods)
+                  (eq? constant (symbolic-table-ref (interface-instance-object methods) slot #f)))))
+    #t #f))
 
 (extern namespace: clan/poo/object/slot-observation current-read-scope owned-list::t)
 (extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref %slot-cache-hit?
@@ -14,7 +15,7 @@
 ;; Admit runtime names before recording reads, bootstrap lookup or preparation.
 ;; Read a cached slot or compute it through the original cycle-aware protocol.
 (defrule (define-slot-ref name project)
-  (def (name self (slot :~ symbol?))
+  (def (name self (slot : :symbol))
     (let* ((scope (current-read-scope))
            (fast-value
              (if (and (not scope)
@@ -100,34 +101,33 @@
 ;; Sites retain offsets, never values. Observed/bootstrap reads use ordinary .ref;
 ;; live layouts certify preparation and are discarded by supported edits.
 ;; Failures bind no guard; absent names never become certified indices.
-(def (.ref/inline self cache)
-  (using (cache : %slot-access-cache)
-    (def slot cache.name)
-    (if (and (current-read-scope) (%slot-read-active?)) (.ref self slot)
-      (let (prepared (object-%layout self))
-        (using (self :- object)
-          (if (and (not prepared) (bootstrap-anchor self slot)) (.ref self slot)
-            (let (l (or prepared (%live-object-layout self previous: cache.layout)))
-              (if (not l) (.ref self slot)
-                (using (l :- %slot-layout)
-                  (let* ((revision (object-revision self))
-                         (hit (%slot-cache-hit? cache self revision l))
-                         (index (or hit (slot-cache-index cache l)))
-                         (stored (if index (##vector-ref l.cells index) absent-value)))
-                    (if (and hit (not (eq? stored absent-value)))
-                      (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
-                        (%owned-list-value stored) stored)
-                      ;; Cold sites and evicted cells share ordinary cycle-aware demand.
-                      ;; Only successful demand publishes the final-shape access guard.
-                      (let* ((s l.shape)
-                             (value (if (eq? stored absent-value) (.ref self slot)
-                                      (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
-                                        (%owned-list-value stored) stored)))
-                             (same-shape? (eq? s l.shape)))
-                        ;; Recheck after callbacks: a shared site may have rebound to another owner.
-                        (unless (%slot-cache-hit? cache self revision l)
-                          (slot-cache-bind! cache self revision l
-                            (if same-shape? index (slot-layout-index l slot)))) value))))))))))))
+(def (.ref/inline self (cache : %slot-access-cache))
+  (def slot cache.name)
+  (if (and (current-read-scope) (%slot-read-active?)) (.ref self slot)
+    (let (prepared (object-%layout self))
+      (using (self :- object)
+        (if (and (not prepared) (bootstrap-anchor self slot)) (.ref self slot)
+          (let (l (or prepared (%live-object-layout self previous: cache.layout)))
+            (if (not l) (.ref self slot)
+              (using (l :- %slot-layout)
+                (let* ((revision (object-revision self))
+                       (hit (%slot-cache-hit? cache self revision l))
+                       (index (or hit (slot-cache-index cache l)))
+                       (stored (if index (##vector-ref l.cells index) absent-value)))
+                  (if (and hit (not (eq? stored absent-value)))
+                    (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                      (%owned-list-value stored) stored)
+                    ;; Cold sites and evicted cells share ordinary cycle-aware demand.
+                    ;; Only successful demand publishes the final-shape access guard.
+                    (let* ((s l.shape)
+                           (value (if (eq? stored absent-value) (.ref self slot)
+                                    (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                                      (%owned-list-value stored) stored)))
+                           (same-shape? (eq? s l.shape)))
+                      ;; Recheck after callbacks: a shared site may have rebound to another owner.
+                      (unless (%slot-cache-hit? cache self revision l)
+                        (slot-cache-bind! cache self revision l
+                          (if same-shape? index (slot-layout-index l slot)))) value)))))))))))
 ;; Read an already stored vector cell through the stock HashTable route.
 ;; A cold cell or an unsupported table returns absent-value. A stored #f
 ;; remains a value. This probe does not instantiate, demand, or issue a read.
@@ -154,25 +154,26 @@
 ;; Use the native capture's first registration of both records. The caller
 ;; must have qualified the observer scope and supply only stock predicates.
 ;; A missing or changed record leaves the ordinary path in charge.
-(def (%registered-field-reader self)
+(def (%registered-field-reader (self : object))
   (let ((registered? (%first-registered-read?))
-        (instance (object-%instance self))
-        (reads (object-%reads self))
-        (methods (object-%slot-funs self)))
-    (and registered? instance reads methods (object-%precedence-list self)
-         (not (object-%bootstrap self)) (not (object-protocol self))
+        (instance self.%instance)
+        (reads self.%reads)
+        (methods self.%slot-funs))
+    (and registered? instance reads methods self.%precedence-list
+         (not self.%bootstrap) (not (object-protocol self))
          (with-catch (lambda (_) #f)
            (lambda ()
              (%require-read-route! 'presence reads instance #f)
              (and (%standard-symbol-table-lookup? methods) #t)))
          (let (revision (object-revision self))
-           (def (registered-current? read key expected)
-             (and read (registered? read) (object-read-issued? read)
-                  (eq? (slot-read-receiver read) self)
-                  (eq? (record-instance-field read) instance)
-                  (= (slot-read-revision read) revision)
-                  (equal? (record-key-field read) key)
-                  (eq? (record-value-field read) expected)))
+           (def (registered-current? read key expected) => :boolean
+             (if (and read (registered? read) (object-read-issued? read)
+                      (eq? (slot-read-receiver read) self)
+                      (eq? (record-instance-field read) instance)
+                      (= (slot-read-revision read) revision)
+                      (equal? (record-key-field read) key)
+                      (eq? (record-value-field read) expected))
+               #t #f))
            (lambda (key)
              (let (presence-key (list 'presence key))
                (if (and (hash-key? methods key)
@@ -184,7 +185,7 @@
                  absent-value)))))))
 
 ;; Get an existing cached slot value from an object
-(def (.ref/cached self (slot :~ symbol?) (default false))
+(def (.ref/cached self (slot : :symbol) (default false))
   (%slot-read-demand! self slot)
   (def anchor (bootstrap-anchor self slot))
   (if anchor (object-read-bootstrap self slot anchor)
@@ -196,7 +197,7 @@
         (%owned-list-value
          (if (%slot-read-active?) (object-deliver-value self slot value) value))))))
 
-(defclass (NoApplicableMethod Exception) (self slot) transparent: #t)
+(defclass (NoApplicableMethod Exception) (self slot) transparent: #t final: #t)
 ;; .get reaches this through .ref when there is no slot definition.
 ;; A refinement's sup reaches it when there is no inherited definition.
 ;; Both call the receiver's no-applicable-method slot with self and slot.
@@ -214,7 +215,7 @@
 ;; Structural queries follow the same receiver-local delegate as value reads.
 ;; A structural cycle must fail before a recursive query can publish a record.
 (def active-fallback-queries (make-parameter '()))
-(def (call-with-fallback-query self action)
+(def (call-with-fallback-query (self : object) (action : :procedure))
   (def active (active-fallback-queries))
   (when (memq self active) (error "cyclic fallback reflection"))
   (parameterize ((active-fallback-queries (cons self active)))

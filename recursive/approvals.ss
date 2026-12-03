@@ -17,7 +17,7 @@
 ;; graph request. final-admission runs after local normalization/admission but before
 ;; old graph retirement. Every entry's approval and the joint rule belong there.
 ;; Freeze both installed/proposed metadata using existing lens revision guards.
-(def (stage-with owner proposed prepare admit)
+(def (stage-with owner proposed (prepare : :procedure) (admit : :procedure))
   (publication.stage-joint-with owner
     (lambda (expected)
       (def installed (publication.snapshot-metadata expected))
@@ -31,19 +31,19 @@
           (lambda () (values (request (publication.snapshot-graph actual)) proposed)))))))
 
 ;; Guard the metadata of one captured snapshot through its complete observer.
-(def (observe-state state observer)
+(def (observe-state state (observer : :procedure))
   (def metadata (publication.snapshot-metadata state))
   (with-lens-checks (guards metadata metadata) (lambda () (observer state))))
 
 ;; Install the admitted whole pair, then run the entry's guarded observer. Late
 ;; effect refusal/exception keeps the new pair, matching ordinary graph publication.
-(def (submit! owner request observer)
+(def (submit! owner (request : :procedure) (observer : :procedure))
   (publication.submit-joint! owner request (lambda (state) (observe-state state observer))))
 
 ;; Observe one consistent installed graph/approval pair. Existing supported-write
 ;; guards keep metadata immutable during refinement and exact evidence publication.
 ;; Failure retains installed state; explicit staging captures any newer revisions.
-(def (observe! owner observer)
+(def (observe! owner (observer : :procedure))
   (publication.observe-joint! owner
     (lambda (state) (observe-state state observer))))
 
@@ -64,7 +64,7 @@
 ;; Observe one existing submission without inventing a success or a new request.
 ;; An observer exception can follow installation: capture the actual current pair
 ;; AFTER guard cleanup, so the receipt never pretends that graph was rolled back.
-(def (submit-attempt owner submission)
+(def (submit-attempt owner (submission : :pair))
   (try
     (call-with-values (lambda () (submit! owner (car submission) (cdr submission)))
       (lambda returned
@@ -121,9 +121,9 @@
         (lambda () (submit-attempt owner (queue.dequeue! pending)))
         (lambda () (set! phase 'open)))))
   ;; Querying the queue also requires the active, non-reentrant coordinator scope.
-  (def (pending?)
+  (def (pending?) => :boolean
     (check-open)
-    (not (queue.queue-empty? pending)))
+    (if (not (queue.queue-empty? pending)) #t #f))
   ;; Complete cleanup before capturing the outcome or invoking recovery policy.
   (def (run)
     (dynamic-wind

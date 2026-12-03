@@ -21,12 +21,11 @@
 (def small-map-limit 8)
 ;; Search by symbol identity and stop at the FIRST contribution, including index 0.
 ;; The private vector and entry pairs are never exposed to snapshot consumers.
-(def (small-index entries name)
-  (using ((entries :- :vector) (name :- :symbol))
-    (let ((len (vector-length entries)))
-      (let loop ((index 0))
-        (and (fx< index len)
-          (if (eq? name (car (vector-ref entries index))) index (loop (fx+ index 1))))))))
+(def (small-index (entries :- :vector) (name :- :symbol))
+  (let ((len (vector-length entries)))
+    (let loop ((index 0))
+      (and (fx< index len)
+        (if (eq? name (car (vector-ref entries index))) index (loop (fx+ index 1)))))))
 ;; Empty snapshots are immutable roots, not cached mutable builders. Sharing them
 ;; avoids allocating two empty trees for each undeclared receiver; persistent put
 ;; still creates a successor. Deleted tree roots retain their own ordinal history.
@@ -58,34 +57,38 @@
 ;; trees; an existing snapshot retains its policy unless conversion is requested.
 ;; Backend changes capture fresh pairs; policy-only tree views share immutable
 ;; storage. Neither conversion changes the original snapshot.
-(def (prototype-map entries policy: (policy #f))
+(def (prototype-map entries policy: (policy #f)) => specifications
   (using (policy :~ (one-of #f tree compact))
     (cond
       ((specifications? entries)
-        (if (or (not policy) (eq? policy (prototype-map-policy entries))) entries
-          ;; Large policy changes retain the same immutable standard trees and
-          ;; sparse ordinal history. Only a small tree/vector conversion copies.
-          (if (and (not (vector? (specifications-entries entries)))
-                   (or (eq? policy 'tree) (> (specifications-count entries) small-map-limit)))
-            (make-specifications (specifications-entries entries) (specifications-names entries)
-              (specifications-count entries) (specifications-next entries) (eq? policy 'compact))
-            (prototype-map (prototype-map-list entries) policy: policy))))
+        (using (entries :- specifications)
+          (if (or (not policy) (eq? policy (prototype-map-policy entries))) entries
+            ;; Large policy changes retain the same immutable standard trees and
+            ;; sparse ordinal history. Only a small tree/vector conversion copies.
+            (if (and (not (vector? entries.entries))
+                     (or (eq? policy 'tree) (> entries.count small-map-limit)))
+              (make-specifications entries.entries entries.names
+                entries.count entries.next (eq? policy 'compact))
+              (prototype-map (prototype-map-list entries) policy: policy)))))
       ;; Both representations admit the same finite list grammar before capture.
       ;; Standard list? rejects improper/cyclic spines without running Iterables.
       ;; Retained roots above need no repeated traversal or new wrapper.
-      (else (using (entries :~ list?)
+      (else (using (entries : :list)
         (cond
-          ((null? entries) (if (eq? policy 'compact) empty-compact empty-tree))
+          ((null? entries)
+           (if (eq? policy 'compact)
+             (using (res empty-compact :- specifications) res)
+             (using (res empty-tree :- specifications) res)))
           ((and (eq? policy 'compact) (length<=n? entries small-map-limit))
             (capture-compact-map entries))
           (else (tree-map entries (eq? policy 'compact)))))))))
 ;; The official RBTree supplies construction and persistent update. Capturing
 ;; each entry also makes promotion independent of private vector entry handles.
-(def (remember-position positions ordinal)
+(def (remember-position positions (ordinal : :fixnum))
   (cond ((not positions) ordinal)
         ((pair? positions) (cons (car positions) (cons ordinal (cdr positions))))
         (else (list positions ordinal))))
-(def (tree-map entries (compact? #f))
+(def (tree-map (entries : :list) (compact? : :boolean := #f)) => specifications
   (let ((ordered (RBTree -)) (names (RBTree %compare-symbol-identity)) (count 0))
     (for (input entries)
       (let (entry (capture-entry input))
@@ -101,22 +104,23 @@
 
 ;; Only the stock layouts can receive the private rows or a prebuilt root.
 ;; Inspect constructor metadata without selecting an author method.
-(def (%stock-struct-construction? klass fields (init #f))
-  (and (class-type-struct? klass) (not (class-type-metaclass? klass))
-       (= (class-type-field-count klass) fields)
-       (eq? (&class-type-constructor klass) (and init ':init!))
-       (or (not init)
-           (and (not (class-type-sealed? klass))
-                (let (methods (&class-type-methods klass))
-                  (and (raw-table? methods) (eq? (&raw-table-hash methods) symbolic-hash)
-                       (eq? (&raw-table-test methods) eq?) (not (&raw-table-lock methods))
-                       (eq? (symbolic-table-ref methods ':init! #f) init)))))))
+(def (%stock-struct-construction? klass (fields : :fixnum) (init #f)) => :boolean
+  (if (and (class-type-struct? klass) (not (class-type-metaclass? klass))
+           (= (class-type-field-count klass) fields)
+           (eq? (&class-type-constructor klass) (and init ':init!))
+           (or (not init)
+               (and (not (class-type-sealed? klass))
+                    (let (methods (&class-type-methods klass))
+                      (and (raw-table? methods) (eq? (&raw-table-hash methods) symbolic-hash)
+                           (eq? (&raw-table-test methods) eq?) (not (&raw-table-lock methods))
+                           (eq? (symbolic-table-ref methods ':init! #f) init))))))
+    #t #f))
 
 (extern namespace: std/struct/rbtree RBTree::t RBTree:::init! make-Tree Tree::t +empty+)
 
 ;; A complete black core holds capacity-1 rows. Place extra red leaves below
 ;; it from left to right. The stock RBTree owns subsequent persistent edits.
-(def (bulk-tree rows ordinal?)
+(def (bulk-tree (rows : :vector) (ordinal? : :boolean))
   (def size (vector-length rows))
   (def capacity
     (let find ((level 1))
@@ -140,7 +144,7 @@
 
 ;; Called only on the fresh pairs generated by object<-fun. The hash table
 ;; and vectors are private scratch. Only the original two trees are retained.
-(def (%bulk-generated-prototype-map rows)
+(def (%bulk-generated-prototype-map (rows : :list))
   (and (not (length<=n? rows small-map-limit))
        (%stock-struct-construction? specifications::t 5)
        (%stock-struct-construction? RBTree::t 2 RBTree:::init!)
@@ -169,15 +173,16 @@
 ;; Small vectors remain bounded by eight; standard folds inspect existing positions.
 (def (distinct-specifications? (source :- specifications)) => :boolean
   (def entries source.entries)
-  (if (vector? entries)
-    (for/fold (unique? #t) (index (in-range (vector-length entries)))
-      (and unique? (= index (small-index entries (car (vector-ref entries index))))))
-    (rbtree-fold (lambda (_name positions unique?) (and unique? (not (pair? positions))))
-      #t source.names)))
+  (if (if (vector? entries)
+        (for/fold (unique? #t) (index (in-range (vector-length entries)))
+          (and unique? (= index (small-index entries (car (vector-ref entries index))))))
+        (rbtree-fold (lambda (_name positions unique?) (and unique? (not (pair? positions))))
+          #t source.names))
+    #t #f))
 ;; Standard backend right folds visit private entries without iterator setup or
 ;; snapshot export. Only private consumers see pairs; public callbacks still get
 ;; names/payloads. Reverse visitation preserves ordinary ordered result spines.
-(def (fold-specifications-right (source :- specifications) consume initial)
+(def (fold-specifications-right (source :- specifications) (consume : :procedure) initial)
   (def storage source.entries)
   (if (vector? storage)
     (vector-fold-right/index (lambda (_index rest entry) (consume entry rest)) initial storage)
@@ -188,7 +193,7 @@
 ;; snapshots and append copies are unnecessary. Standard ordered deduplication
 ;; and final pair capture retain first-name priority and result ownership.
 ;; This projection is for keyed catalogs, not method-chain composition.
-(def (prototype-map-merge-first (sources :~ list?) policy: (policy #f)) => specifications
+(def (prototype-map-merge-first (sources : :list) policy: (policy #f)) => specifications
   (def roots (filter (lambda (source) (positive? (prototype-map-length source))) sources))
   (cond ((null? roots) (prototype-map [] policy: policy))
         ((and (null? (cdr roots)) (distinct-specifications? (car roots)))
@@ -201,7 +206,7 @@
 ;; All-pass returns the exact source: no replacement vector/tree or policy change.
 ;; A partial result keeps the existing policy; original callback exceptions stop
 ;; immediately and publish no result. Prior callback effects are not rolled back.
-(def (prototype-map-filter (source : specifications) (keep? :~ procedure?)) => specifications
+(def (prototype-map-filter (source : specifications) (keep? : :procedure)) => specifications
   (def retained 0)
   ;; Fold private storage directly: the predicate receives only name/payload,
   ;; and partial reconstruction captures pairs before any result can escape.
@@ -218,7 +223,7 @@
     (if (vector? entries) (in-vector entries) (in-rbtree-values entries))))
 ;; Deliver only symbols and shared payloads, never private entry pairs/handles.
 ;; Standard iteration preserves order and stops at the original callback refusal.
-(def (prototype-map-for-each (source : specifications) (consume :~ procedure?))
+(def (prototype-map-for-each (source : specifications) (consume : :procedure))
   (for (entry (in-specifications source)) (consume (car entry) (cdr entry))))
 ;; Names need an owned spine, without exporting/copying every unused entry pair.
 (def (prototype-map-keys (source : specifications)) => :list
@@ -230,23 +235,22 @@
 ;; Resolve the FIRST contribution through the existing ordinal/name index. False
 ;; payloads are returned unchanged; callers choose their own missing-value marker.
 ;; Compact lookup stays bounded by eight, while promoted/tree maps use RBTree ref.
-(def (prototype-map-ref source name (default #f))
+(def (prototype-map-ref (source : specifications) name (default #f))
   (unless (symbol? name) (error "symbolic specification required"))
-  (def entries (specifications-entries source))
+  (def entries source.entries)
   (if (vector? entries)
     (let (index (small-index entries name))
       (if index (cdr (vector-ref entries index)) default))
-    (using (source :- specifications)
-      (let (positions (rbtree-ref source.names name #f))
-        (if positions
-          (cdr (rbtree-ref entries (if (pair? positions) (car positions) positions))) default)))))
+    (let (positions (rbtree-ref source.names name #f))
+      (if positions
+        (cdr (rbtree-ref entries (if (pair? positions) (car positions) positions))) default))))
 ;; Fold ALL contributions for one name in chronological order. The private
 ;; name/ordinal index is authoritative; no side index, payload snapshot or
 ;; receiver binding is constructed. Large maps query only matching ordinals.
 ;; The duplicate spine retains the first ordinal then later ones newest-first.
 ;; Reverse that tail before any consumer call; never collapse it to first/last.
 ;; Payloads stay opaque and are delivered at their original callback positions.
-(def (prototype-map-fold-key (source : specifications) (name :~ symbol?) (consume :~ procedure?) initial)
+(def (prototype-map-fold-key (source : specifications) (name : :symbol) (consume : :procedure) initial)
   (def entries source.entries)
   (if (vector? entries)
     (for/fold (result initial) (entry (in-vector entries))
@@ -262,29 +266,28 @@
               (consume (cdr (rbtree-ref entries at)) result))))))))
 ;; Copy a bounded compact vector or standard balanced-tree paths. Promotion keeps
 ;; every contribution in order; all later same-name methods retain their identity.
-(def (prototype-map-put source name value)
+(def (prototype-map-put (source : specifications) name value) => specifications
   (unless (symbol? name) (error "symbolic specification required"))
-  (def entries (specifications-entries source))
-  (using (source :- specifications)
-    (if (vector? entries)
-      (let (index (small-index entries name))
-        (if index
-          (let (next (vector-copy entries))
-            (vector-set! next index (cons name value))
-            (make-specifications next #f source.count source.count #t))
-          (let (next (vector-append entries (vector (cons name value))))
-            (if (<= (vector-length next) small-map-limit)
-              (make-specifications next #f (vector-length next) (vector-length next) #t)
-              (tree-map (vector->list next) #t)))))
-      (let* ((positions (rbtree-ref source.names name #f))
-             (index (and positions (if (pair? positions) (car positions) positions)))
-             (next source.next))
-        (make-specifications
-          (rbtree-put entries (or index next) (cons name value))
-          (if index source.names
-            (rbtree-put source.names name next))
-          (+ source.count (if index 0 1))
-          (+ next (if index 0 1)) source.compact?)))))
+  (def entries source.entries)
+  (if (vector? entries)
+    (let (index (small-index entries name))
+      (if index
+        (let (next (vector-copy entries))
+          (vector-set! next index (cons name value))
+          (make-specifications next #f source.count source.count #t))
+        (let (next (vector-append entries (vector (cons name value))))
+          (if (<= (vector-length next) small-map-limit)
+            (make-specifications next #f (vector-length next) (vector-length next) #t)
+            (tree-map (vector->list next) #t)))))
+    (let* ((positions (rbtree-ref source.names name #f))
+           (index (and positions (if (pair? positions) (car positions) positions)))
+           (next source.next))
+      (make-specifications
+        (rbtree-put entries (or index next) (cons name value))
+        (if index source.names
+          (rbtree-put source.names name next))
+        (+ source.count (if index 0 1))
+        (+ next (if index 0 1)) source.compact?))))
 ;; Remove every direct contribution for a name; inherited contributions are untouched.
 ;; Compact filtering reuses std/vector. Tree deletion delegates only the indexed
 ;; ordinals to persistent RBTree removal; surviving ordinals are never renumbered.
@@ -292,7 +295,7 @@
 ;; Explicit compact policy still demotes at eight live contributions; missing
 ;; names preserve the exact snapshot. Non-symbol keys refuse before traversal.
 ;; Payloads are not deeply copied.
-(def (prototype-map-remove (source : specifications) (name :~ symbol?)) => specifications
+(def (prototype-map-remove (source : specifications) (name : :symbol)) => specifications
   (def entries source.entries)
   (if (vector? entries)
     (if (small-index entries name)

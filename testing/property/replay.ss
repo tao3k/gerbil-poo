@@ -18,11 +18,11 @@
 (def codec? replay-codec?)
 ;; Application identities should include format, specification and generator revisions.
 (def (make-codec identity (encode : :procedure) (decode : :procedure)
-                 current?: (current (lambda () #t)) nodes: (nodes 4096) depth: (depth 64))
+                 current?: (current (lambda () #t)) nodes: (nodes 4096) depth: (depth 64)) => replay-codec
   (make-replay-codec identity encode decode current nodes depth))
 ;; Bound and copy proper/improper data trees; cycles consume fuel and are refused.
 ;; Reader allocation itself stays under the existing process heap/time guard.
-(def (copy-data datum nodes depth)
+(def (copy-data datum (nodes :- :integer) (depth :- :integer))
   (def remaining nodes)
   ;; Nodes and compact payload units spend the same invocation-owned allowance.
   (def (charge! amount)
@@ -56,7 +56,7 @@
   (copy datum depth))
 ;; Both codec and application provenance bracket each stage. Guards are the
 ;; existing pure Boolean observers; exceptions retain their original identity.
-(def (with-codec codec action (current (lambda () #t)))
+(def (with-codec (codec :- replay-codec) (action :- :procedure) (current (lambda () #t)))
   ;; The shared observer contract distinguishes malformed replies from retirement.
   ;; Preserve codec-first refusal before observing the application context.
   (def (check)

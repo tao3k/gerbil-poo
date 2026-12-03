@@ -13,7 +13,7 @@
 ;; Memo is fresh PER context invocation and shared across all requested roots.
 ;; Callbacks/continuations must be pure, locally terminating and use immutable keys.
 ;; Machine depth limits recursive evaluation, not arbitrary host callback execution.
-(def (recursive-declaration-action expander fragments roots budget)
+(def (recursive-declaration-action expander fragments roots budget) => :procedure
   (unless (and (object? expander) (list? fragments) (list? roots)
                (andmap symbol? roots) (exact-integer? budget) (>= budget 0)
                (andmap (lambda (entry) (and (pair? entry) (symbol? (car entry))
@@ -44,7 +44,7 @@
         (def memo (cached.empty program))
         ;; Diagnostics and source refusals stay distinct as exception irritants.
         ;; Nothing exports this tentative memo, even if later finalization fails.
-        (def (resolve name)
+        (def (resolve (name : :symbol))
           (defvalues (receipt next) (cached.run program name budget memo))
           (when (cached.diagnostic? receipt) (error "recursive declaration diagnostic" receipt))
           (def answer (cached.receipt-result receipt))

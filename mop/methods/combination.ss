@@ -38,13 +38,14 @@
 ;; custom prototypes and later mutations use the same current validation protocol.
 (def (contribution qualifier body)
   (require-value body procedure? (lambda () (error "method body must be a procedure")))
-  (def value (.cc Contribution. qualifier: qualifier body: body))
-  (when (and (= (object-revision Contribution.) contribution-constructor-revision)
-             (= (object-revision Contribution) contribution-type-revision)
-             (memq qualifier '(primary before after around item)))
-    (hash-put! contribution-evidence-table value
-      (make-contribution-evidence (object-revision value) qualifier)))
-  value)
+  (using ((body :- :procedure))
+    (def value (.cc Contribution. qualifier: qualifier body: body))
+    (when (and (= (object-revision Contribution.) contribution-constructor-revision)
+               (= (object-revision Contribution) contribution-type-revision)
+               (memq qualifier '(primary before after around item)))
+      (hash-put! contribution-evidence-table value
+        (make-contribution-evidence (object-revision value) qualifier)))
+    value))
 ;; Primary method: next retains this invocation's original complete argument row.
 (def (primary body) (contribution 'primary body))
 ;; Before side method: no next; execution follows most-specific-first order.
@@ -56,31 +57,33 @@
 ;; Simple method item: no next, one item result for the selected reduction policy.
 (def (item body) (contribution 'item body))
 ;; Standard registration admits only the four Appendix B standard qualifiers.
-(def (standard-contribution? value)
+(def (standard-contribution? value) => :boolean
   (def evidence (registered-contribution value))
   (if evidence
-    (and (memq (contribution-evidence-qualifier evidence) '(primary before after around)) #t)
-    (and (element? Contribution value) (memq (.@ value qualifier) '(primary before after around)) #t)))
+    (using ((evidence :- contribution-evidence))
+      (if (memq (contribution-evidence-qualifier evidence) '(primary before after around)) #t #f))
+    (if (and (element? Contribution value) (memq (.@ value qualifier) '(primary before after around))) #t #f)))
 ;; Simple registration admits items and around wrappers; side/primary groups differ.
-(def (simple-contribution? value)
+(def (simple-contribution? value) => :boolean
   (def evidence (registered-contribution value))
   (if evidence
-    (and (memq (contribution-evidence-qualifier evidence) '(item around)) #t)
-    (and (element? Contribution value) (memq (.@ value qualifier) '(item around)) #t)))
+    (using ((evidence :- contribution-evidence))
+      (if (memq (contribution-evidence-qualifier evidence) '(item around)) #t #f))
+    (if (and (element? Contribution value) (memq (.@ value qualifier) '(item around))) #t #f)))
 ;; Extract one qualifier group in already-resolved C4/index order. Guards have
 ;; already filtered candidates; grouping never invokes a method or changes order.
-(def (group contributions qualifier)
+(def (group (contributions : :list) (qualifier : :symbol))
   (foldr (lambda (method rest)
     (if (eq? (.@ method qualifier) qualifier) (cons (.@ method body) rest) rest)) [] contributions))
 ;; Compose next-method thunks through a right fold. Every next uses the SAME args;
 ;; exceptions stop the suffix and no ambient receiver is substituted.
-(def (call-chain methods exhausted args)
+(def (call-chain (methods : :list) (exhausted : :procedure) (args : :list))
   ((foldr (lambda (method next) (lambda () (apply method next args)))
           (lambda () (exhausted args)) methods)))
 ;; Standard effective method: around -> before -> primary -> reversed after.
 ;; Missing primary invokes on-missing; any raised failure stops subsequent effects.
 ;; This is value/effect sequencing, not rollback of arbitrary external side effects.
-(def (effective contributions args on-missing)
+(def (effective (contributions : :list) (args : :list) (on-missing : :procedure))
   (call-chain (group contributions 'around)
     (lambda (current)
       (for-each (cut apply <> current) (group contributions 'before))
@@ -95,7 +98,7 @@
 ;; Fold methods most-specific-first with exact short-circuiting of the suffix.
 ;; Around methods enclose the complete reduction. Captured callbacks are Gerbil
 ;; procedures; stop must return Boolean. Errors propagate without invoking later items.
-(def (simple-effective policy contributions args)
+(def (simple-effective (policy : object) (contributions : :list) (args : :list))
   (def stop (.@ policy stop))
   (def first (.@ policy first))
   (def step (.@ policy step))
@@ -146,9 +149,10 @@
 ;; Extensible forwarding descriptor using the same qualifier grouping protocol.
 (define-type (ForwardContribution. @ [] qualifier body) .type: ForwardContribution)
 ;; Validate and construct a forwarding body; no body executes at registration.
-(def (forward-contribution qualifier body)
+(def (forward-contribution (qualifier : :symbol) body)
   (require-value body procedure? (lambda () (error "forward method must be a procedure")))
-  (.cc ForwardContribution. qualifier: qualifier body: body))
+  (using ((body :- :procedure))
+    (.cc ForwardContribution. qualifier: qualifier body: body)))
 ;; Forward primary receives (next dispatch payload); next preserves dispatch.
 (def (forward-primary body) (forward-contribution 'primary body))
 ;; Forward before observes the inner combination's current dispatch/payload pair.
@@ -158,13 +162,14 @@
 ;; Forward around may replace payload for the complete inner combination.
 (def (forward-around body) (forward-contribution 'around body))
 ;; Admit only correctly typed standard forwarding qualifiers without invoking them.
-(def (forward-contribution? value)
-  (and (element? ForwardContribution value)
-       (memq (.@ value qualifier) '(primary before after around)) #t))
+(def (forward-contribution? value) => :boolean
+  (if (and (element? ForwardContribution value)
+           (memq (.@ value qualifier) '(primary before after around)))
+    #t #f))
 ;; Fold forwarding continuations over one fixed dispatch value. Every replacement
 ;; is validated before the next body, retaining #f and some #f as distinct cases.
 ;; A replacement cannot trigger another candidate lookup or change dispatch axes.
-(def (call-forward-chain methods exhausted dispatch payload validate-payload)
+(def (call-forward-chain (methods : :list) (exhausted : :procedure) dispatch payload (validate-payload : :procedure))
   ((foldr (lambda (method next)
      (lambda (current)
        (method (lambda (replacement)
@@ -173,7 +178,7 @@
      (lambda (current) (exhausted (list dispatch current))) methods) payload))
 ;; Standard forwarding order. Around changes reach before/primary/after; primary
 ;; changes affect only the remaining primary suffix. Raised failures stop effects.
-(def (forward-effective contributions args on-missing validate-payload)
+(def (forward-effective (contributions : :list) (args : :list) (on-missing : :procedure) (validate-payload : :procedure))
   (def dispatch (car args))
   (call-forward-chain (group contributions 'around)
     (lambda (current)
@@ -186,7 +191,7 @@
     dispatch (cadr args) validate-payload))
 ;; BETA control: reverse resolved C4 methods, then reuse original-args next thunks.
 ;; A superclass omitting inner stops descendants; missing descendants use terminal.
-(def (inner-chain methods args terminal) (call-chain (reverse methods) terminal args))
+(def (inner-chain (methods : :list) (args : :list) (terminal : :procedure)) (call-chain (reverse methods) terminal args))
 ;; Simula body Type keeps prefix/suffix callbacks as extensible POO data.
 (define-type (SimulaBody @ Type.)
   .element?: (lambda (value) (and (object? value) (.has? value .type)
@@ -198,24 +203,25 @@
 (def (simula-body prefix suffix)
   (require-value prefix procedure? (lambda () (error "Simula parts must be procedures")))
   (require-value suffix procedure? (lambda () (error "Simula parts must be procedures")))
-  (.cc SimulaBody. prefix-part: prefix suffix-part: suffix))
+  (using ((prefix :- :procedure) (suffix :- :procedure))
+    (.cc SimulaBody. prefix-part: prefix suffix-part: suffix)))
 ;; Carrier admission for Simula generics; validation does not execute either part.
-(def (simula-body? body) (element? SimulaBody body))
+(def (simula-body? body) => :boolean (if (element? SimulaBody body) #t #f))
 ;; Automatic inner: general-first prefixes, specific-first suffixes. Any exception
 ;; stops the suffix; this is sequencing, not unwind-protect or effect rollback.
-(def (simula-effective methods args)
+(def (simula-effective (methods : :list) (args : :list)) => :void
   (for-each (lambda (body) (apply (.@ body prefix-part) args)) (reverse methods))
   (for-each (lambda (body) (apply (.@ body suffix-part) args)) methods)
   (void))
 
 ;; Compile the next-method skeleton once. Invocation supplies fresh arguments;
 ;; each next thunk still permits zero, one or repeated calls with that SAME row.
-(def (prepare-chain methods exhausted)
+(def (prepare-chain (methods : :list) (exhausted : :procedure))
   (foldr (lambda (method next)
     (lambda (args) (apply method (lambda () (next args)) args))) exhausted methods))
 ;; Prepare the standard qualifier groups and continuation skeleton without running
 ;; bodies. Current invocation arguments reach every before/primary/after/around.
-(def (prepare-standard contributions on-missing)
+(def (prepare-standard (contributions : :list) (on-missing : :procedure))
   (def before (group contributions 'before))
   (def primary (prepare-chain (group contributions 'primary) on-missing))
   (def after (reverse (group contributions 'after)))
@@ -230,7 +236,7 @@
 ;; Methods keep their argument row and selected order; no body or empty result
 ;; runs here. Callers own item-only admission. General qualifiers use prepare-simple.
 ;; This shares the exact first/stop/step/finish loop, including Boolean stop checks.
-(def (prepare-simple-items policy items)
+(def (prepare-simple-items (policy : object) (items : :list)) => :procedure
   (def stop (.@ policy stop))
   (def first (.@ policy first))
   (def step (.@ policy step))
@@ -244,12 +250,12 @@
             (if done acc (loop (step (apply (car rest) args) acc) (cdr rest))))))))))
 ;; Resolve extensible qualifiers once, then use the SAME homogeneous item loop.
 ;; Around wrappers retain next/argument semantics and may skip the whole reduction.
-(def (prepare-simple policy contributions)
+(def (prepare-simple (policy : object) (contributions : :list))
   (def items (prepare-simple-items policy (group contributions 'item)))
   (prepare-chain (group contributions 'around) items))
 ;; Compile forwarding continuations while keeping dispatch and current payload
 ;; as invocation parameters. Every explicit replacement retains Type validation.
-(def (prepare-forward-chain methods exhausted validate-payload)
+(def (prepare-forward-chain (methods : :list) (exhausted : :procedure) (validate-payload : :procedure))
   (foldr (lambda (method next)
     (lambda (args)
       (def dispatch (car args))
@@ -260,7 +266,7 @@
         dispatch payload))) exhausted methods))
 ;; Prepare forwarding groups once; after observes the around-enriched entry row,
 ;; while primary replacements affect only their remaining primary continuation.
-(def (prepare-forwarding contributions on-missing validate-payload)
+(def (prepare-forwarding (contributions : :list) (on-missing : :procedure) (validate-payload : :procedure))
   (def before (group contributions 'before))
   (def primary (prepare-forward-chain (group contributions 'primary) on-missing validate-payload))
   (def after (reverse (group contributions 'after)))
@@ -273,10 +279,10 @@
           (apply values results)))) validate-payload))
 ;; Reverse C4 only during preparation; superclass-controlled inner still receives
 ;; fresh arguments and may omit or repeat the descendant continuation.
-(def (prepare-inner methods terminal) (prepare-chain (reverse methods) terminal))
+(def (prepare-inner (methods : :list) (terminal : :procedure)) (prepare-chain (reverse methods) terminal))
 ;; Extract Simula prefix/suffix callbacks once rather than doing POO slot
 ;; lookups and reversal on every invocation. Prefix failure still stops suffixes.
-(def (prepare-simula methods)
+(def (prepare-simula (methods : :list)) => :procedure
   (def prefixes (map (cut .@ <> prefix-part) (reverse methods)))
   (def suffixes (map (cut .@ <> suffix-part) methods))
   (lambda (args)
@@ -288,7 +294,7 @@
 ;; run only at preparation: general-first prefixes precede specific-first suffixes.
 ;; Each step captures its callback once and tail-calls the next step after success;
 ;; current args and exceptions flow unchanged, with no per-call traversal closure.
-(def (compile-simula methods)
+(def (compile-simula (methods : :list))
   (def suffix (foldr (lambda (body next)
     (def callback (.@ body suffix-part))
     (lambda (args) (apply callback args) (next args))) (lambda (_) (void)) methods))
@@ -301,7 +307,7 @@
 ;; extra argument row or traversal closure is allocated at invocation. The caller
 ;; still validates units through its ordinary generic signature on EVERY call.
 ;; Binding executes no callback and caches no result; failure order is unchanged.
-(def (bind-simula methods view)
+(def (bind-simula (methods : :list) view) => :procedure
   (def compiled (compile-simula-context methods))
   (cut compiled view <>))
 
@@ -309,7 +315,7 @@
 ;; stays explicit in the existing invoker state; every step directly calls its
 ;; two-argument callback with fresh units and that validated current context.
 ;; No Type/body/guard is evaluated during compilation and no result is memoized.
-(def (compile-simula-context methods)
+(def (compile-simula-context (methods : :list))
   (def suffix (foldr (lambda (body next)
     (def callback (.@ body suffix-part))
     (lambda (view args) (callback (car args) view) (next view args))) (lambda (_ __) (void)) methods))

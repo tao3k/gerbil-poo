@@ -47,48 +47,47 @@
 
 ;; Public topology reflection owns its spine; parent objects retain their identity.
 ;; Internal construction/lookup borrows %supers, avoiding public snapshot copies.
-(def (object-supers self) (list-copy (object-%supers self)))
+(def (object-supers (self : object)) (list-copy self.%supers))
 ;; Reflection preserves contribution order without exposing the persistent storage.
-(def (object-slots self) (prototype-map-list (object-%slots self)))
+(def (object-slots (self : object)) => :list (prototype-map-list self.%slots))
 ;; Reflection returns an owned list while the persistent map remains shareable.
-(def (object-defaults self) (prototype-map-list (object-%defaults self)))
+(def (object-defaults (self : object)) => :list (prototype-map-list self.%defaults))
 ;; Own the reflected catalog pairs while sharing descriptor objects as registered
 ;; sources. Catalog membership changes require a freshly constructed receiver.
-(def (object-declarations self) (prototype-map-list (object-%declarations self)))
+(def (object-declarations (self : object)) => :list (prototype-map-list self.%declarations))
 ;; Expose only explicit instance assignments as constant specifications. Recursive
 ;; validation can retain them on a fresh receiver without copying computed caches;
 ;; ordinary prototype inheritance still does not inherit these assignments.
-(def (object-override-specifications self)
-  (let (overrides (object-%overrides self))
+(def (object-override-specifications (self : object))
+  (let (overrides self.%overrides)
     (if overrides
       (map (lambda (entry) (cons (car entry) ($constant-slot-spec (cdr entry))))
            (hash->list/sort overrides symbol<?)) '())))
 
 ;; Inspect one direct contribution without constructing the receiver or copying its catalog.
-(def (object-direct-slot-specification self name (default #f))
-  (prototype-map-ref (object-%slots self) name default))
+(def (object-direct-slot-specification (self : object) name (default #f))
+  (prototype-map-ref self.%slots name default))
 
-(def (object-direct-slot-declared? self name)
-  (not (eq? (prototype-map-ref (object-%declarations self) name absent-value) absent-value)))
+(def (object-direct-slot-declared? (self : object) name) => :boolean
+  (if (not (eq? (prototype-map-ref self.%declarations name absent-value) absent-value)) #t #f))
 
-(def (object-slot-assigned? self (name :~ symbol?))
-  (let (overrides (object-%overrides self))
-    (and overrides (hash-key? overrides name))))
+(def (object-slot-assigned? (self : object) (name : :symbol)) => :boolean
+  (let (overrides self.%overrides)
+    (if (and overrides (hash-key? overrides name)) #t #f)))
 
-(def (object-direct-protocol? self)
-  (and (object-%protocol self) #t))
+(def (object-direct-protocol? (self : object)) => :boolean
+  (if self.%protocol #t #f))
 
 ;; Track dependencies on prototypes, protocol objects and declaration descriptors.
-(def (depend-on-object! self source)
+(def (depend-on-object! (self : object) source)
   (unless (object? source) (error "object dependency required"))
-  (let ((dst-state (object-%state self)))
+  (let ((dst-state self.%state))
     (using ((source :- object) (dst-state :- %object-state))
       (depend-on-state! source.%state self dst-state))))
 ;; The caller must have captured a materialized assignment independent of
 ;; this slot. Ordinary reads and unclassified edits keep whole-owner edges.
-(def (%depend-on-object-except-slot! self source slot)
-  (using ((self :- object) (source :- object))
-    (depend-on-state! source.%state self self.%state slot)))
+(def (%depend-on-object-except-slot! (self :- object) (source :- object) slot)
+  (depend-on-state! source.%state self self.%state slot))
 ;; Read-only revision identity for source-bound external caches.
 (def (object-revision self)
   (using (state (object-%state self) :- %object-state)
@@ -97,13 +96,14 @@
 ;; by (map object-revision sources) when a Lens or fragment was prepared.
 ;; Both lists must end together and every live revision must match its snapshot.
 ;; Compare revision fields without demanding slots or running callbacks.
-(def (%object-revisions-current? sources revisions)
-  (let loop ((sources sources) (revisions revisions))
-    (cond
-      ((null? sources) (null? revisions))
-      ((null? revisions) #f)
-      (else (and (equal? (car revisions) (object-revision (car sources)))
-                 (loop (cdr sources) (cdr revisions)))))))
+(def (%object-revisions-current? (sources : :list) (revisions : :list)) => :boolean
+  (if (let loop ((sources sources) (revisions revisions))
+        (cond
+          ((null? sources) (null? revisions))
+          ((null? revisions) #f)
+          (else (and (equal? (car revisions) (object-revision (car sources)))
+                     (loop (cdr sources) (cdr revisions))))))
+    #t #f))
 ;; Active construction is separate from slot computation: no partial method table
 ;; or instance is published when an inherited hook tries to read its own receiver.
 (def active-object-constructions (make-parameter []))
@@ -111,56 +111,56 @@
 ;; Nested replays retain outer ownership; no process-global read-only switch.
 (def active-read-replays (make-parameter '()))
 ;; Clear all derived state together. Explicit instance assignments remain separate.
-(def (clear-object-cache! self)
-  (set! (object-%declaration-index self) #f)
-  (using (self :- object)
-    (set! self.%reads #f)
-    (set! self.%instance #f)
-    (set! self.%layout #f)
-    (set! self.%precedence-list #f)
-    (set! self.%slot-funs #f)
-    (set! self.%all-slots #f)))
+(def (clear-object-cache! (self : object)) => :void
+  (set! self.%declaration-index #f)
+  (set! self.%reads #f)
+  (set! self.%instance #f)
+  (set! self.%layout #f)
+  (set! self.%precedence-list #f)
+  (set! self.%slot-funs #f)
+  (set! self.%all-slots #f)
+  (void))
 ;; Refuse mutation during evaluation anywhere in the affected dependency closure.
-(def (check-object-edit self state)
+(def (check-object-edit (self : object) state)
   (when (or (memq self (active-object-constructions))
             (any (lambda (entry) (eq? self (car entry))) (active-slot-computations)))
     (error "object mutation during computation"))
   (when (any (lambda (receivers) (hash-key? receivers self)) (active-read-replays))
     (error "object mutation during read replay")))
 ;; Explicit invalidation preserves specifications and reaches shared descendants once.
-(def (uninstantiate-object! self)
-  (invalidate-state! self (object-%state self) check-object-edit clear-object-cache!))
+(def (uninstantiate-object! (self : object))
+  (invalidate-state! self self.%state check-object-edit clear-object-cache!))
 ;; Sealed sources reject all supported writes; invalidation alone remains allowed.
-(def (before-object-edit! self (edited-slot #f))
-  (using (state (object-%state self) :- %object-state)
+(def (before-object-edit! (self : object) (edited-slot #f))
+  (using (state self.%state :- %object-state)
     (when state.sealed? (error "sealed prototype"))
     (invalidate-state! self state check-object-edit clear-object-cache! edited-slot)))
 ;; Seal the current receiver's specifications and explicit instance assignments.
 ;; Ancestors can still change through the invalidation protocol unless sealed too.
-(def (seal-object! self)
-  (using (state (object-%state self) :- %object-state)
+(def (seal-object! (self : object)) => object
+  (using (state self.%state :- %object-state)
     (check-object-edit self state)
     (set! state.sealed? #t)
     self))
 ;; Replace direct specifications, invalidating every retained dependent cache.
-(def (object-slots-set! self slots)
+(def (object-slots-set! (self : object) slots)
   (def next (prototype-map slots))
   (before-object-edit! self)
-  (set! (object-%slots self) next))
+  (set! self.%slots next))
 ;; Replace direct defaults through the same invalidation discipline.
-(def (object-defaults-set! self defaults)
+(def (object-defaults-set! (self : object) defaults)
   (def next (prototype-map defaults))
   (before-object-edit! self)
-  (set! (object-%defaults self) next))
+  (set! self.%defaults next))
 ;; Install a new protocol; old dependency edges conservatively remain valid.
-(def (object-protocol-set! self protocol)
+(def (object-protocol-set! (self : object) protocol)
   (unless (or (not protocol) (object? protocol)) (error "protocol object required"))
   (before-object-edit! self)
   (when protocol (depend-on-object! self protocol))
-  (set! (object-%protocol self) protocol))
+  (set! self.%protocol protocol))
 ;; Replace parent topology only after C3 admission and cycle checks. Low-level
 ;; generated struct setters are internal escape hatches, not this public protocol.
-(def (replace-object-supers! self supers)
+(def (replace-object-supers! (self : object) supers)
   (def parents (flatten supers))
   (for-each (lambda (parent)
     (unless (object? parent) (error "prototype parent required"))
@@ -168,14 +168,14 @@
   (compute-object-precedence! (make-object supers: parents))
   (before-object-edit! self)
   (for-each (cut depend-on-object! self <>) parents)
-  (set! (object-%supers self) parents))
+  (set! self.%supers parents))
 ;; Standard generalized set! reaches the same checked topology/invalidation boundary.
 (defalias object-supers-set! replace-object-supers!)
 ;; Resolve the most-specific explicit protocol after checked C3 linearization.
 ;; Core ormap returns the exact first protocol and never visits the suffix.
 ;; Select ONE protocol object: a missing hook there does not search other branches.
-(def (object-protocol self)
-  (ormap object-%protocol (object-%precedence-list self)))
+(def (object-protocol (self : object))
+  (ormap object-%protocol self.%precedence-list))
 ;; The explicit metalevel base exposes only its pinned hook values. Ordinary
 ;; objects and arbitrary cycles retain the normal construction/slot guards.
 (def (bootstrap-anchor self name)
@@ -185,7 +185,7 @@
               (assq name self.%bootstrap)))))
 ;; Invoke one optional inherited hook. The continuation is the existing engine,
 ;; not a second evaluator; hook errors propagate and never install partial caches.
-(def (invoke-object-hook self name next . args)
+(def (invoke-object-hook (self : object) (name : :symbol) (next : :procedure) . args)
   (def protocol (object-protocol self))
   (cond
     ((bootstrap-anchor self name) => (lambda (entry) (apply (cdr entry) self next args)))

@@ -4,7 +4,7 @@
 
 ;; Standard make owns normal completion. On refusal, join its existing jobs and
 ;; retain the original exception, including a distinct cleanup refusal.
-(def (call-with-build-jobs thunk)
+(def (call-with-build-jobs (thunk : :procedure))
   (try (thunk)
     (catch (cause)
       (with-catch (lambda (cleanup)

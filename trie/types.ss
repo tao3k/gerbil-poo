@@ -19,13 +19,13 @@
              onlya: (lambda (_1 _2) (return #f))
              onlyb: true))))))
 
-(def (SimpleTrie Key Value)
+(def (SimpleTrie (Key : object) (Value : object))
   {(:: @ [Trie. IdWrap]) (Key) (Value)
    sexp: `(SimpleTrie ,(.@ Key sexp) ,(.@ Value sexp))})
 
 ;; Specialize the same UInt-compatible element/key contract throughout the Set
 ;; family; the backing declaration and standard style factories retain identity.
-(def (SimpleTrieSet Elt)
+(def (SimpleTrieSet (Elt : object))
   {(:: @ [TrieSet.]) (Elt)
    sexp: `(SimpleTrieSet ,(.@ Elt sexp))
    Value: Unit})

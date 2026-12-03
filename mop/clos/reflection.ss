@@ -36,7 +36,6 @@
 ;; Shared fields belong to both direct declarations and effective class slots.
 (def SlotDefinition (Union ClosEffectiveSlotDefinition ClosDirectSlotDefinition))
 
-;; : (-> SchemeValue ClosClass)
 (def (require-class value)
   (checked ClosClass value 'invalid-class))
 
@@ -61,31 +60,24 @@
       (%clos-set-class-name! new-name class-value))
     lambda-list: (clos-lambda-list 2 0 #f #f '() #f))))
 
-;; : (-> ClosClass Symbol)
 (def (clos-class-name class-value)
   (clos-call clos-class-name-generic class-value))
 
-;; : (-> Symbol ClosClass Symbol)
 (def (clos-set-class-name! new-name class-value)
   (clos-call clos-set-class-name-generic new-name class-value))
 
-;; : (-> ClosClass Natural)
 (def (clos-class-generation class-value)
   (.ref (require-class class-value) 'generation))
 
-;; : (-> ClosClass [ClosClass])
 (def (clos-class-direct-superclasses class-value)
   (list-copy (.ref (require-class class-value) 'direct-superclasses)))
 
-;; : (-> ClosClass [ClosClass])
 (def (clos-class-direct-subclasses class-value)
   (list-copy (.ref (require-class class-value) 'direct-subclasses)))
 
-;; : (-> ClosClass [ClosDirectSlotDefinition])
 (def (clos-class-direct-slots class-value)
   (.ref (require-class class-value) 'direct-slots))
 
-;; : (-> ClosClass [Pair])
 (def (clos-class-default-initargs class-value)
   (.ref (require-class class-value) 'default-initargs))
 
@@ -95,97 +87,81 @@
 (def (clos-class-metaclass class-value)
   (.ref (require-class class-value) 'metaclass))
 
-;; : (-> ClosInstance [Symbol])
 (def (clos-instance-slot-names instance-value)
   (map (lambda (slot) (.ref slot 'identity))
        (clos-class-effective-slots
        (clos-class-of instance-value))))
 
-;; : (-> SlotDefinition Symbol)
 (def (clos-slot-name slot-value)
   (.ref (checked SlotDefinition slot-value
                  'invalid-slot-definition)
         'identity))
 
-;; : (-> SlotDefinition SlotAllocation)
 (def (clos-slot-allocation slot-value)
   (.ref (checked SlotDefinition slot-value
                  'invalid-slot-definition)
         'allocation))
 
-;; : (-> SlotDefinition [InitargName])
 (def (clos-slot-initargs slot-value)
   (list-copy
    (.ref (checked SlotDefinition slot-value
                   'invalid-slot-definition)
          'initargs)))
 
-;; : (-> SlotDefinition [FunctionName])
 (def (clos-slot-readers slot-value)
   (clos-copy-function-names
    (.ref (checked SlotDefinition slot-value
                   'invalid-slot-definition)
          'readers)))
 
-;; : (-> SlotDefinition [FunctionName])
 (def (clos-slot-writers slot-value)
   (clos-copy-function-names
    (.ref (checked SlotDefinition slot-value
                   'invalid-slot-definition)
          'writers)))
 
-;; : (-> ClosEffectiveSlotDefinition [ClosClass])
 (def (clos-slot-defining-classes slot-value)
   (list-copy
    (.ref (checked ClosEffectiveSlotDefinition slot-value
                   'invalid-effective-slot-definition)
          'defining-classes)))
 
-;; : (-> ClosEffectiveSlotDefinition ClosClass)
 (def (clos-slot-storage-class slot-value)
   (.ref (checked ClosEffectiveSlotDefinition slot-value
                  'invalid-effective-slot-definition)
         'storage-class))
 
-;; : (-> ClosSpecializer Symbol)
 (def (clos-specializer-kind specializer-value)
   (.ref (checked ClosSpecializer specializer-value
                  'invalid-specializer)
         'kind))
 
-;; : (-> ClosSpecializer SchemeValue)
 (def (clos-specializer-object specializer-value)
   (.ref (checked ClosSpecializer specializer-value
                  'invalid-specializer)
         'target))
 
-;; : (-> ClosMethod FunctionName)
 (def (clos-method-name method-value)
   (clos-copy-function-name
    (.ref (checked ClosMethod method-value 'invalid-method) 'identity)))
 
-;; : (-> ClosMethod [MethodQualifier])
 (def (clos-method-qualifiers method-value)
   (list-copy (method-qualifier-list
               (.ref (checked ClosMethod method-value 'invalid-method) 'qualifier))))
 
-;; : (-> ClosMethod [ClosSpecializer])
 (def (clos-method-specializers method-value)
   (list-copy
    (.ref (checked ClosMethod method-value 'invalid-method)
          'specializers)))
 
-;; : (-> ClosMethod (Maybe ClosLambdaList))
 (def (clos-method-lambda-list method-value)
   (.ref (checked ClosMethod method-value 'invalid-method)
         'lambda-list))
 
-;; : (-> ClosMethod (Maybe ClosGenericFunction))
 (def (clos-method-generic-function method-value)
   (.ref (checked ClosMethod method-value 'invalid-method)
         'generic-function))
 
-;; : (-> ClosMethod (values [InitargName] Boolean))
 (def (clos-function-keywords method-value)
   (let (lambda-list-value
         (clos-method-lambda-list method-value))
@@ -194,7 +170,6 @@
               (.ref lambda-list-value 'allow-other-keys?))
       (values '() #f))))
 
-;; : (-> GenericSource List [ClosSpecializer] Boolean (Maybe ClosMethod))
 (def (clos-find-method generic-source qualifiers specializers
                            error?: (error-value #t))
   (def generic (require-clos-generic generic-source))
@@ -205,38 +180,33 @@
     (clos-fail 'method-required-argument-mismatch generic: (.ref generic 'identity)))
   (unless (andmap (cut element? ClosSpecializer <>) specializers)
     (clos-fail 'invalid-specializer generic: (.ref generic 'identity)))
-  (def method
-    (find (lambda (candidate)
-            (and (equal? (method-qualifier-list (.ref candidate 'qualifier)) qualifiers)
-                 (same-specializers? (.ref candidate 'specializers) specializers)))
-          (.ref generic 'methods)))
-  (when (and (not method) error-value)
-    (clos-fail 'method-not-found generic: (.ref generic 'identity) qualifier: qualifiers))
-  method)
+  (using ((generic :- object) (qualifiers :- :list) (specializers :- :list))
+    (def method
+      (find (lambda (candidate)
+              (and (equal? (method-qualifier-list (.ref candidate 'qualifier)) qualifiers)
+                   (same-specializers? (.ref candidate 'specializers) specializers)))
+            (.ref generic 'methods)))
+    (when (and (not method) error-value)
+      (clos-fail 'method-not-found generic: (.ref generic 'identity) qualifier: qualifiers))
+    method))
 
-;; : (-> GenericSource FunctionName)
 (def (clos-generic-name generic-source)
   (clos-copy-function-name
    (.ref (require-clos-generic generic-source) 'identity)))
 
-;; : (-> GenericSource [ClosMethod])
 (def (clos-generic-methods generic-source)
   (list-copy (.ref (require-clos-generic generic-source) 'methods)))
 
-;; : (-> GenericSource ClosLambdaList)
 (def (clos-generic-lambda-list generic-source)
   (.ref (require-clos-generic generic-source) 'lambda-list))
 
-;; : (-> GenericSource [Natural])
 (def (clos-generic-argument-precedence-order generic-source)
   (list-copy
    (.ref (require-clos-generic generic-source) 'argument-precedence-order)))
 
-;; : (-> GenericSource ClosMethodCombination)
 (def (clos-generic-method-combination generic-source)
   (.ref (require-clos-generic generic-source) 'method-combination))
 
-;; : (-> GenericSource Natural)
 (def (clos-generic-generation generic-source)
   (.ref (require-clos-generic generic-source) 'generation))
 

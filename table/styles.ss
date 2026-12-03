@@ -288,7 +288,7 @@
 ;; Derive all five styles from one persistent table. Operations stage callbacks
 ;; outside the lock, then compare the captured head before one whole installation.
 ;; Pure backend callbacks and immutable leaves are explicit ownership premises.
-(def (derive-table-styles source set captured)
+(def (derive-table-styles source set (captured :- :list))
   ;; Ordering is an explicit origin even when the raw backend has not repeated
   ;; Comparer in .sources. Deduplicate the union once, not on each observation.
   (def sources (delete-duplicates/hash (append
@@ -299,7 +299,7 @@
   (def versions (map object-revision sources))
   (def owner (list source))
   ;; Retain every backend/converter origin across admission and user callbacks.
-  (def (guard action)
+  (def (guard (action :- :procedure))
     (with-table-sources sources action sources versions "stale table styles"))
   ;; A customized set recognizer may refine its backing carrier. Keep both
   ;; obligations without normalizing keys or trusting a broader custom predicate.
@@ -307,32 +307,33 @@
   (def (admitted value)
     (if set (require-set set value) (require-table source value)))
   ;; Allocate one private capability; no capability constructor is public.
-  (def (reference style value)
+  (def (reference (style :- :symbol) value) => %table-reference
     (make-%table-reference owner style (make-%table-head value) (make-mutex 'table-reference)))
   ;; Foreign styles/factories refuse before any user callback or ownership change.
-  (def (check style input)
+  (def (check (style :- :symbol) input)
     (unless (and (%table-reference? input) (eq? (%table-reference-owner input) owner)
                  (eq? (%table-reference-style input) style))
       (error "incompatible table reference")))
   ;; Capture one live generation under the official runtime lock mechanism.
-  (def (capture style input)
+  (def (capture (style :- :symbol) input)
     (check style input)
-    (with-lock (%table-reference-lock input) (lambda ()
-      (or (%table-reference-head input) (error "consumed table reference")))))
+    (using (input :- %table-reference)
+      (with-lock input.lock (lambda ()
+        (or input.head (error "consumed table reference"))))))
   ;; Commit only the exact captured generation. Reentrant/competing installations
   ;; may win, but an older callback can never overwrite their result or resurrect it.
-  (def (install input expected next)
-    (with-lock (%table-reference-lock input) (lambda ()
-      (unless (eq? (%table-reference-head input) expected)
+  (def (install (input :- %table-reference) (expected :- %table-head) next)
+    (with-lock input.lock (lambda ()
+      (unless (eq? input.head expected)
         (error "stale table reference"))
       (set! (%table-reference-head input) next))))
   ;; One higher-order constructor supplies the same complete API for every style.
-  (def (derive style (receiver? #f))
+  (def (derive (style :- :symbol) (receiver? :- :boolean := #f))
     ;; Authenticate receiver provenance by its private protocol, not public fields.
     (def (unwrap input)
       (if receiver?
         (if (and (%table-object? input) (eq? (%table-object-protocol input) protocol))
-          (%table-object-state input) (error "incompatible table receiver"))
+          (using (input :- %table-object) input.state) (error "incompatible table receiver"))
         input))
     ;; Presentation is staged before any ownership commit; no detached cache exists.
     (def (present state)
@@ -347,11 +348,11 @@
       (guard (lambda ()
         (let (state (unwrap input))
           (if (eq? style 'pure) (admitted state)
-            (%table-head-value (capture style state)))))))
+            (using (head (capture style state) :- %table-head) head.value))))))
     ;; Capture once before invoking a backend observer. Reentrant publication may
     ;; change the owner, but this operation retains one persistent snapshot.
     ;; Unsupported capabilities refuse rather than inventing an ordering policy.
-    (def (observe input method args (deferred? #f) (descriptor source))
+    (def (observe input (method :- :symbol) (args :- :list) (deferred? :- :boolean := #f) (descriptor source))
       (guard (lambda ()
         (def snapshot (read input))
         (unless (.slot? descriptor method) (error "unsupported table observation" method))
@@ -359,15 +360,14 @@
         (if deferred? (iterator-map identity result guard) result))))
     ;; Cross-type output cannot replace a source owner. Capture one source root,
     ;; delegate under its guard and let the caller choose a target presentation.
-    (def (map-into method target transform input)
+    (def (map-into (method :- :symbol) target transform input)
       (guard (lambda () ((.ref source method) target transform (read input)))))
     ;; Fold signatures place the snapshot last, as required by methods.table.
-    (def (fold input method f seed (descriptor source))
-      (using (f :~ procedure?)
-        (guard (lambda () ((.ref descriptor method) f seed (read input))))))
+    (def (fold input (method :- :symbol) (f : :procedure) seed (descriptor source))
+      (guard (lambda () ((.ref descriptor method) f seed (read input)))))
     ;; Callback-first observations retain custom delegates, element arity and
     ;; the existing owner/delegate admission order for predicate queries.
-    (def (query input method callback)
+    (def (query input (method :- :symbol) callback)
       (guard (lambda () ((.ref (or set source) method) callback (read input)))))
     ;; Capture two roots before user comparison. Reentrant publication remains
     ;; visible on owners without changing either immutable observed snapshot.
@@ -385,11 +385,11 @@
     ;; presentations are ready before the single head comparison/installation.
     ;; Mutable style retains input as the first result; extra owners are fresh.
     ;; Linear style retires input once and returns only fresh live successors.
-    (def (stage input transform)
+    (def (stage input (transform :- :procedure))
       (guard (lambda ()
         (def state (unwrap input))
         (def expected (and (not (eq? style 'pure)) (capture style state)))
-        (def before (if expected (%table-head-value expected) (admitted state)))
+        (def before (if expected (using (expected :- %table-head) expected.value) (admitted state)))
         (def roots (map admitted (capture-table-roots (transform before))))
         ;; Empty division publishes the original empty root for mutable owners;
         ;; linear owners retire once even though no successor capability exists.
@@ -404,44 +404,41 @@
         (publish state expected first results))))
     ;; Single-result writes retain their direct path: partition's root/result lists
     ;; are not allocated for ordinary point updates, deltas or FUN mapping.
-    (def (step input transform)
-      (using (transform :~ procedure?)
-        (guard (lambda ()
-          (def state (unwrap input))
-          (def expected (and (not (eq? style 'pure)) (capture style state)))
-          (def before (if expected (%table-head-value expected) (admitted state)))
-          (def after (admitted (transform before)))
-          (def result (case style
-            ((pure) (present after)) ((mutable) input)
-            ((linear) (present (reference style after)))))
-          (publish state expected after result)))))
+    (def (step input (transform : :procedure))
+      (guard (lambda ()
+        (def state (unwrap input))
+        (def expected (and (not (eq? style 'pure)) (capture style state)))
+        (def before (if expected (using (expected :- %table-head) expected.value) (admitted state)))
+        (def after (admitted (transform before)))
+        (def result (case style
+          ((pure) (present after)) ((mutable) input)
+          ((linear) (present (reference style after)))))
+        (publish state expected after result))))
     ;; Reuse the checked root transformation within the captured owner generation.
     ;; Callback/refinement refusal leaves it live; a reentrant winner stays visible.
-    (def (update-opt key transform input)
-      (using (transform :~ procedure?)
-        (step input (cut update-table-focus source key transform <>))))
+    (def (update-opt key (transform : :procedure) input)
+      (step input (cut update-table-focus source key transform <>)))
     ;; Reuse the optional focus and its captured-generation modify operation.
     ;; Lens composition presents Unit presence as Bool for Set membership while
     ;; retaining the Table focus protocol and the same ownership/commit engine.
-    (def (focus key optional?)
+    (def (focus key (optional? :- :boolean))
       (def entry (make-table-key-focus source key (if set #t optional?)
         (lambda (input) ((.ref source (if (or set optional?) '.ref/opt '.ref)) (read input) key))
         (lambda (input transform) (update-opt key transform input)) guard))
       (if (and set (not optional?))
         (.call Lens .compose entry
           (lens-of-get-set some? (lambda (present? _old)
-            (using (present? :~ boolean?) (and present? (some (void)))))))
+            (using (present? : :boolean) (and present? (some (void)))))))
         entry))
     ;; Set descriptors change predicate arity only. Backend traversal and both
     ;; return values are retained; stage authenticates input before any callback.
-    (def (select method predicate input)
-      (using (predicate :~ procedure?)
-        (def descriptor (or set source))
-        (if (eq? method '.filter)
-          (step input (lambda (before) (.call descriptor .filter predicate before)))
-          (apply values (stage input (lambda (before)
-            (defvalues (yes no) (.call descriptor .partition predicate before))
-            (list yes no)))))))
+    (def (select (method :- :symbol) (predicate : :procedure) input)
+      (def descriptor (or set source))
+      (if (eq? method '.filter)
+        (step input (lambda (before) (.call descriptor .filter predicate before)))
+        (apply values (stage input (lambda (before)
+          (defvalues (yes no) (.call descriptor .partition predicate before))
+          (list yes no))))))
     ;; Retain the pivot observation privately while the common stage prepares both
     ;; successor capabilities. A refused right side never consumes the predecessor.
     (def (split key input)
@@ -453,7 +450,7 @@
       (values (car roots) middle (cadr roots)))
     ;; Preserve the selected public result protocol before staging capabilities.
     ;; Wrong backend value arity must refuse before the ownership commit.
-    (def (divide input list?)
+    (def (divide input (list? :- :boolean))
       (def descriptor (or set source))
       (def roots (stage input (lambda (before)
         (if list? (.call descriptor .divide/list before)
@@ -462,7 +459,7 @@
       (if list? roots (table-division-values roots)))
     ;; Keep the non-owning observation private until step has prepared the successor
     ;; capability and committed once. Reentrant winners cannot leak a losing choice.
-    (def (decons input required?)
+    (def (decons input (required? :- :boolean))
       (def observed #f)
       (def next (step input (lambda (before)
         (defvalues (found rest)
@@ -472,30 +469,29 @@
       (values observed next))
     ;; Capture the left generation before observing the right snapshot. Aliases
     ;; use that exact left snapshot; distinct right owners are observed, not spent.
-    (def (merge-with input right combine)
+    (def (merge-with input right (combine :- :procedure))
       (step input (lambda (before)
         (combine before (if (eq? input right) before (read right))))))
     ;; Stage all right snapshots before any batch installation. The persistent
     ;; source owns intermediate root admission; only the left owner commits once.
-    (def (join-many input others)
-      (using (others :~ list?)
-        ;; Capture owner identities before left admission can reuse caller cells.
-        (set! others (map identity others))
-        (step input (lambda (before)
-          (.call source .join/list (cons before (map (lambda (other)
-            (if (eq? input other) before (read other))) others)))))))
+    (def (join-many input (others : :list))
+      ;; Capture owner identities before left admission can reuse caller cells.
+      (def captured-others (map identity others))
+      (step input (lambda (before)
+        (.call source .join/list (cons before (map (lambda (other)
+          (if (eq? input other) before (read other))) captured-others))))))
     ;; Observe a compatible right state before beginning the left update callback.
     ;; Captured immutable roots remain stable; only the left capability commits.
-    (def (combine method left right)
+    (def (combine (method :- :symbol) left right)
       (guard (lambda ()
         (def other (read right))
         (step left (lambda (before) ((.ref set method) before other))))))
     ;; Decoders create a fresh presentation only after complete codec admission.
     ;; No existing owner is replaced or retired by a factory constructor.
-    (def (decode method input)
+    (def (decode (method :- :symbol) input)
       (guard (lambda () (create ((.ref (or set source) method) input)))))
     ;; Relations share complete guards and never install or retire either owner.
-    (def (relate method left right)
+    (def (relate (method :- :symbol) left right)
       (guard (lambda () ((.ref (or set source) method) (read left) (read right)))))
     ;; Conversion transfers owned references, including same-style conversion.
     ;; Use .unap for a nonconsuming snapshot; pure sources need no retirement.
@@ -507,7 +503,7 @@
       (guard (lambda ()
         (def state (unwrap input))
         (def expected (and (not (eq? style 'pure)) (capture style state)))
-        (def value (if expected (%table-head-value expected) (admitted state)))
+        (def value (if expected (using (expected :- %table-head) expected.value) (admitted state)))
         ;; FUN construction includes receiver allocation and admission before retirement.
         (def result (.call target-protocol .ap value))
         (when expected (install state expected #f))
@@ -566,7 +562,7 @@
       .acons/opt: (lambda (key response input)
         (update-opt key (table-association-update source response) input))
       .update: (lambda (key transform input (default false))
-        (using (transform :~ procedure?)
+        (using (transform : :procedure)
           (update-opt key (lambda (old) (some (transform (option-get/default old default)))) input)))
       .delta/opt: (lambda (key transform input)
         (guard (lambda () (.call source .delta/opt key transform (read input)))))
@@ -584,8 +580,8 @@
       .foldl: (lambda (f seed input) (fold input '.foldl f seed))
       .foldr: (lambda (f seed input) (fold input '.foldr f seed))
       ;; New visit entries check callbacks even for empty backing snapshots.
-      .for-each: (lambda (f input) (using (f :~ procedure?) (query input '.for-each f)))
-      .for-each/reverse: (lambda (f input) (using (f :~ procedure?) (query input '.for-each/reverse f)))
+      .for-each: (lambda (f input) (using (f : :procedure) (query input '.for-each f)))
+      .for-each/reverse: (lambda (f input) (using (f : :procedure) (query input '.for-each/reverse f)))
       .find-first/opt: (lambda (p input) (query input '.find-first/opt p))
       .find-first: (lambda (p input) (query input '.find-first p))
       .find-last/opt: (lambda (p input) (query input '.find-last/opt p))

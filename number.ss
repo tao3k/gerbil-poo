@@ -109,23 +109,23 @@
    sexp: `(IntegerRange ,@(if .most-negative `(min: ,.most-negative) '())
                         ,@(if .most-positive `(max: ,.most-positive) '()))})
 
-(def (unary-pre-op-check op check info x)
+(def (unary-pre-op-check (op : :procedure) (check : :procedure) (info : :pair) x)
   (if (check x) (op x)
       (error "attempted operation but the arguments are out of range"
         (car info) (cdr info) x)))
 
-(def (binary-pre-op-check op check info x y)
+(def (binary-pre-op-check (op : :procedure) (check : :procedure) (info : :pair) x y)
   (if (check x y) (op x y)
       (error "attempted operation but the arguments are out of range"
         (car info) (cdr info) x y)))
 
-(def (unary-post-op-check op check info x)
+(def (unary-post-op-check (op : :procedure) (check : :procedure) (info : :pair) x)
   (def y (op x))
   (if (check y) y
       (error "attempted operation but the arguments are out of range"
         (car info) (cdr info) x)))
 
-(def (binary-post-op-check op check info x y)
+(def (binary-post-op-check (op : :procedure) (check : :procedure) (info : :pair) x y)
   (def z (op x y))
   (if (check z) z
       (error "attempted operation but the arguments are out of range"
@@ -133,12 +133,12 @@
 
 (include "number/modular.ss")
 
-(def (bytes<-double d)
+(def (bytes<-double (d : :flonum))
   (def bytes (make-u8vector 8))
   (u8vector-double-set! bytes 0 d big)
   bytes)
 
-(def (double<-bytes bytes)
+(def (double<-bytes (bytes : :u8vector))
   (u8vector-double-ref bytes 0 big))
 
 (define-type (Float @ [methods.marshal<-fixed-length-bytes Real] .validate)

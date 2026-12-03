@@ -6,16 +6,20 @@
 
 ;; Reject the same receiver/snapshot during its own recognizer. Set admission
 ;; supplies its existing backing/refinement sequence; distinct receivers remain legal.
-(def (admit-table-observation descriptor input (admit require-table))
+(def (admit-table-observation descriptor input (admit :- :procedure := require-table))
   (def active (active-table-observations))
-  (when (ormap (lambda (entry) (and (eq? (car entry) descriptor) (eq? (cdr entry) input))) active)
-    (error "recursive table observation admission"))
-  (parameterize ((active-table-observations (cons (cons descriptor input) active)))
-    (admit descriptor input)))
+  (using (active :- :list)
+    (when (ormap (lambda (entry)
+                   (using (entry :- :pair)
+                     (and (eq? (car entry) descriptor) (eq? (cdr entry) input))))
+                 active)
+      (error "recursive table observation admission"))
+    (parameterize ((active-table-observations (cons (cons descriptor input) active)))
+      (admit descriptor input))))
 
 ;; Protect current descriptors for the whole eager observation. Recognize the
 ;; complete snapshot before any backend work; retain opaque Function leaves.
-(def (observe-table descriptor input action)
+(def (observe-table descriptor input (action :- :procedure))
   (with-table-sources (table-sources descriptor) (lambda ()
     (admit-table-observation descriptor input)
     (action))))
@@ -27,7 +31,7 @@
   (def sources (table-sources descriptor))
   (def versions (map object-revision sources))
   ;; Source/Key/Value/origin changes refuse before the next backend pull.
-  (def (guard action)
+  (def (guard (action :- :procedure))
     (with-table-sources sources action sources versions "stale table iterator"))
   (guard (lambda ()
     (admit-table-observation descriptor input)
