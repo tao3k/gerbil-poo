@@ -18,7 +18,7 @@
         (only-in ../support/base %compare-symbol-identity %graph-table-seed)
         (only-in ./state %object-state object-state::t object-state? object-state-revision)
         ./slot-observation
-        (only-in :std/hash/misc hash-ensure-ref) :std/iter (only-in :std/list/list delete-duplicates/hash find foldr length<=n?))
+        :std/iter (only-in :std/list/list delete-duplicates/hash find foldr length<=n?))
 
 ;; Carry Gambit's macro definitions in this module's static source as well as
 ;; its standard make invocation. Linked programs compile the dependency closure
@@ -92,14 +92,18 @@
 ;; An admitted private membership table can become the index of a new shape.
 ;; A hit leaves it unpublished. This routine never edits the keys' spine.
 (def (intern-ordered-shape (keys : :list) (members #f) (seed #f)) => shape
-  (using (res (hash-ensure-ref shapes keys
-                (lambda ()
-                  (let (indices (or members (if seed (make-hash-table-symbolic seed: seed)
-                                               (make-hash-table-symbolic))))
-                    (for ((name keys) (index (in-range (length keys)))) (hash-put! indices name index))
-                    (make-shape indices keys (raw-symbol-index indices)))))
-              :- shape)
-    res))
+  ;; Guard against Gambit weak-values table-ref returning internal ___DELETED
+  ;; (#<unknown>) if GC reclaims an unreferenced shape during equal? key lookup
+  ;; (https://github.com/tao3k/gerbil/issues/27).
+  (let (cached (hash-ref shapes keys #f))
+    (if (shape? cached)
+      cached
+      (let ((indices (or members (if seed (make-hash-table-symbolic seed: seed)
+                                    (make-hash-table-symbolic)))))
+        (for ((name keys) (index (in-range (length keys)))) (hash-put! indices name index))
+        (let (fresh (make-shape indices keys (raw-symbol-index indices)))
+          (hash-put! shapes keys fresh)
+          fresh)))))
 ;; Full and revised directories share the same symbolic order.
 (def (shape-name<? (left : :symbol) (right : :symbol)) => :boolean
   (if (negative? (%compare-symbol-identity left right)) #t #f))
