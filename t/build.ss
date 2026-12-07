@@ -62,6 +62,7 @@
     (gxc: "recursive-approvals-test" (extra-inputs: ("recursive-approvals/cases.ss" "recursive-approvals/recursive-competition.ss" "recursive-approvals/recursive-coordination.ss" "recursive-approvals/recursive-migration.ss" "recursive-approvals/recursive-publication.ss" "recursive-approvals/recursive-recovery.ss" "recursive-approvals/recursive-restaging.ss" "recursive-approvals/recursive-revision.ss")))
     (gxc: "recursive-validation-test" (extra-inputs: ("recursive-validation/recursive-staging.ss" "recursive-validation/recursive-submissions.ss" "recursive-validation/recursive-topology.ss" "recursive-validation/cases.ss")))
     (gxc: "service-bundle-test" (extra-inputs: ("service-bundle/cases.ss" "service-bundle/service-metadata.ss" "service-bundle/service-revisions.ss" "service-bundle/shared-approvals.ss")))
+    "type-json-codec-export-test"
     "variant-validation-test")
     ("coordination"
     (gxc: "joint-coordination-test" (extra-inputs: ("joint-coordination/coordinator-recovery.ss" "joint-coordination/coordinator-rejoining.ss" "joint-coordination/joint-concurrency.ss" "joint-coordination/cases.ss"))))

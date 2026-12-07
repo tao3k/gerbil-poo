@@ -4,7 +4,8 @@
 (export (except-out #t %owned-list-slot-spec %ref-owned-list)
         Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
         Function. Function CaseFunction Fun
-        Type Type. define-type element? validate TypeError TypeError? raise-type-error)
+        Type Type. define-type element? validate TypeError TypeError? raise-type-error
+        :sexp sexp<- json<- <-json)
 
 (import
   (only-in :std/assert assert!)
