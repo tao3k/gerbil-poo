@@ -7,26 +7,27 @@
         (prefix-in :clan/poo/testing/property/generator core.))
 
 ;; A call-row's types depend on supplied counts, never on optional default values.
-(def (positional-types signature count)
+(def (positional-types signature (count :- :fixnum))
   (def fixed (append (.get signature inputs) (.get signature optional)))
   (map (lambda (index) (if (< index (length fixed)) (list-ref fixed index) (.get signature rest))) (iota count)))
 ;; Decode one structurally selected call and check its supplied values only.
-(def (arguments-valid? function arguments)
-  (and (list? arguments)
-    (let* ((signatures (.get function signatures)) (selected (select-signature signatures arguments)))
-      (and selected
-        (let (row (decode-arguments arguments (keyword-mode? signatures)))
-          ;; Gerbil owns the short-circuit traversal. A false field is the result,
-          ;; not a discarded intermediate expression; no later Type is observed.
-          (and (andmap (lambda (type value) (core.with-sources [] (element? type value)))
-                       (positional-types selected (length (car row))) (car row))
-               (every (lambda (entry)
-                 (core.with-sources []
-                   (element? (cdr (assq (car entry) (.get selected keywords))) (cdr entry)))) (cdr row))
-               #t))))))
+(def (arguments-valid? function arguments) => :boolean
+  (if (and (list? arguments)
+        (let* ((signatures (.get function signatures)) (selected (select-signature signatures arguments)))
+          (and selected
+            (let (row (decode-arguments arguments (keyword-mode? signatures)))
+              ;; Gerbil owns the short-circuit traversal. A false field is the result,
+              ;; not a discarded intermediate expression; no later Type is observed.
+              (and (andmap (lambda (type value) (core.with-sources [] (element? type value)))
+                           (positional-types selected (length (car row))) (car row))
+                   (every (lambda (entry)
+                     (core.with-sources []
+                       (element? (cdr (assq (car entry) (.get selected keywords))) (cdr entry)))) (cdr row))
+                   #t)))))
+    #t #f))
 ;; One interpretation applies across clauses, exactly as in the checked wrapper.
-(def (keyword-mode? signatures (read .ref))
-  (ormap (lambda (signature) (pair? (read signature 'keywords))) signatures))
+(def (keyword-mode? (signatures :- :list) (read .ref)) => :boolean
+  (if (ormap (lambda (signature) (pair? (read signature 'keywords))) signatures) #t #f))
 
 ;; Capture every declared input Type, but derive only actually supplied children.
 ;; Overlapping clauses first select a shape with placeholders; promises cannot

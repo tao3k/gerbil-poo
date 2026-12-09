@@ -35,58 +35,60 @@
     (set! (trial-policy-discard-budget self) discard-budget)))
 ;; The public constructor names policy dimensions rather than positional callbacks.
 (def (make-policy name: (name #f) precondition: (precondition (lambda (_) #t))
-                  labels: (labels (lambda (_) [])) required: (required []) discard-budget: (budget 0))
+                  labels: (labels (lambda (_) [])) required: (required []) discard-budget: (budget 0)) => trial-policy
   (make-trial-policy name precondition labels required budget))
 ;; Identity recognition stays with the standard record implementation.
 (def policy? trial-policy?)
 ;; Property names are diagnostic identity, never source-currentness authority.
-(def (report-name report) (trial-policy-name (report-policy report)))
+(def (report-name (r : report)) (trial-policy-name r.policy))
 ;; A discarded trial is explicit, Boolean and separate from descriptor refusal.
-(def (eligible? policy value)
+(def (eligible? (policy :- trial-policy) value) => :boolean
   (boolean-result ((trial-policy-precondition policy) value) "precondition must return a boolean"))
 ;; Count one classification at most once per root; diagnostics and checks use
 ;; separate count tables, so an inspection can never satisfy property coverage.
-(def (classify-labels! classify value counts)
+(def (classify-labels! (classify :- :procedure) value (counts :~ hash-table?))
   (def labels (classify value))
   (unless (and (list? labels) (every symbol? labels)) (error "labels must be a list of symbols"))
   (for (label (delete-duplicates/hash labels))
     (hash-put! counts label (1+ (hash-ref counts label 0)))))
 ;; Shrink candidates never contribute effective-trial coverage.
-(def (classify-trial! policy value counts)
-  (classify-labels! (trial-policy-labels policy) value counts))
+(def (classify-trial! (policy :- trial-policy) value (counts :~ hash-table?))
+  (classify-labels! policy.labels value counts))
 ;; Threshold failure is an inconclusive coverage report, never a false property.
-(def (covered? policy counts)
-  (every (lambda (entry) (>= (hash-ref counts (car entry) 0) (cdr entry)))
-    (trial-policy-required policy)))
+(def (covered? (policy :- trial-policy) (counts :~ hash-table?)) => :boolean
+  (if (every (lambda (entry) (>= (hash-ref counts (car entry) 0) (cdr entry)))
+        policy.required)
+    #t #f))
 ;; Specifications have ordinary Gerbil record identity.
 (def specification? domain?)
 ;; Identity marks the built-in observer, whose result needs no field callback.
-(def (immutable-current) #t)
+(def (immutable-current) => :boolean #t)
 ;; Callback construction uses Gerbil's existing procedure contracts.
 (def (make-specification (accept : :procedure) (measure : :procedure)
-                        current?: (current immutable-current))
+                        current?: (current immutable-current)) => domain
   (using (current : :procedure) (make-domain accept measure current)))
 ;; Validate measures independently of callback annotations or host numeric coercion.
-(def (weight specification value)
+(def (weight (specification :- domain) value)
   (def result ((domain-measure specification) value))
   (unless (and (exact-integer? result) (>= result 0)) (error "invalid shrink measure" result)) result)
 ;; Captured observers include every sampled root and every forced shrink branch,
 ;; including rejected proposals. Unvisited branches retain the selector's own
 ;; explicit source contract; the kernel cannot inspect arbitrary host closures.
-(def (current? specification generator sources)
-  (and (live? (domain-current specification)) (generator-current? generator)
-       (every live? sources)))
+(def (current? (specification :- domain) generator (sources :- :list)) => :boolean
+  (if (and (live? specification.current) (generator-current? generator)
+           (every live? sources))
+    #t #f))
 ;; Domain rejection is separate from an exception and from a false property.
-(def (accepts? specification value)
+(def (accepts? (specification :- domain) value) => :boolean
   (boolean-result ((domain-accept specification) value) "domain predicate must return a boolean"))
 ;; Replay can preflight a domain before invoking an application decoder.
 ;; Boolean admission stays with the existing source observer protocol.
-(def (specification-current? specification)
+(def (specification-current? specification) => :boolean
   (unless (specification? specification) (error "property specification required"))
   (live? (domain-current specification)))
 ;; Every domain action has the same source boundary. The hygienic form keeps
 ;; callback evaluation once, checks EOF too, and leaves exceptions to the owner.
-(def (call-with-current current stop action)
+(def (call-with-current (current :- :procedure) (stop :- :procedure) (action :- :procedure))
   (with-sources []
     (unless (current) (stop 'stale #f))
     ;; Ancestors are checked outside this action's own checker. Nested actions
@@ -124,7 +126,7 @@
 
 ;; Products share the existing domain/measure/currentness gates; domains are fixed
 ;; for one check while dependent generator branches retain their own provenance.
-(def (make-product-specification specifications current?: (owner immutable-current))
+(def (make-product-specification specifications current?: (owner immutable-current)) => domain
   (unless (and (procedure? owner) (list? specifications) (every specification? specifications))
     (error "product specifications required"))
   (def domains (list-copy specifications))
@@ -154,18 +156,20 @@
         (with-current current stop (weight domain value))) domains row)))
     current?: current))
 ;; Delayed assertions cannot reuse a formerly passing report after its sources change.
-(def (report-current? report)
-  (unless (report? report) (error "property report required"))
-  (and (live? (report-size-current report))
-    (current? (report-specification report) (report-generator report) (report-sources report))))
+(def (report-current? r) => :boolean
+  (unless (report? r) (error "property report required"))
+  (using (r :- report)
+    (if (and (live? r.size-current)
+             (current? r.specification r.generator r.sources))
+      #t #f)))
 ;; Labels belong to one generated row; preserve a malformed/absent row as data.
-(def (argument-bindings names value)
+(def (argument-bindings (names :- :list) value)
   (def row (if (vector? value) (vector->list value) value))
   (if (and (pair? names) (list? row) (= (length names) (length row))) (map cons names row) value))
 ;; Capture finite unique symbolic bindings before report/source callbacks. The
 ;; prepared standard formatter can be reused by typed metadata and :std/test;
 ;; it owns names only, never report truth, generated payloads or source authority.
-(def (prepare-report-diagnostics (names []))
+(def (prepare-report-diagnostics (names [])) => :procedure
   (unless (and (list? names) (every symbol? names)
     (= (length names) (length (delete-duplicates/hash names)))) (error "invalid property diagnostics"))
   (def owned (list-copy names))
@@ -194,24 +198,26 @@
 (defstruct progress (best attempts steps) final: #t)
 ;; Admission, descent and falsity are short-circuiting judgments. Each callback
 ;; runs inside the same revision boundary; a refused candidate is still charged.
-(def (smaller-failure? specification property best value current stop)
-  (and (with-current current stop (accepts? specification value))
-       (< (with-current current stop (weight specification value))
-          (with-current current stop (weight specification (sample-value best))))
-       (not (with-current current stop
-         (boolean-result (property value) "property must return a boolean")))))
+(def (smaller-failure? (specification :- domain) (property :- :procedure) best value (current :- :procedure) (stop :- :procedure)) => :boolean
+  (if (and (with-current current stop (accepts? specification value))
+           (< (with-current current stop (weight specification value))
+              (with-current current stop (weight specification (sample-value best))))
+           (not (with-current current stop
+             (boolean-result (property value) "property must return a boolean"))))
+    #t #f))
 ;; Pulling owns proposal accounting: charge a returned value before the trailing
 ;; source check. EOF and an iterator exception have produced no proposal to charge.
-(def (next-proposal children state current stop)
+(def (next-proposal children (state :- progress) (current :- :procedure) (stop :- :procedure))
   (using (children :- Iterator)
     (with-current current stop
       (let (child (children.next!))
         (unless (eq? child #!eof)
-          (progress-attempts-set! state (1+ (progress-attempts state)))) child))))
+          (set! state.attempts (1+ state.attempts))) child))))
 ;; Search the current lazy neighborhood without forcing an unused tail. Confirm
 ;; only an admitted false candidate; the execution owner handles every exit.
-(def (scan specification property state fuel finish current observe)
-  (def best (progress-best state))
+(def (scan (specification :- domain) (property :- :procedure) (state :- progress) (fuel :- :integer)
+           (finish :- :procedure) (current :- :procedure) (observe :- :procedure))
+  (def best state.best)
   (let/cc smaller
     ;; Iterable.iter is a user callback too. Keep the factory return gate before
     ;; its separate checked conversion, so neither stage can enter stale effects.
@@ -225,23 +231,24 @@
         (with-current current finish (observe child))
         (when (and (sample? child)
                    (smaller-failure? specification property best (sample-value child) current finish))
-          (progress-best-set! state child)
-          (progress-steps-set! state (1+ (progress-steps state)))
+          (set! state.best child)
+          (set! state.steps (1+ state.steps))
           (smaller #t))))
     (finish 'failed #f)))
 ;; Restart from a confirmed smaller false node; the same owned progress is visible
 ;; to exception reporting. Zero fuel invokes neither children nor their iterator.
-(def (shrink-failure specification property state budget finish current observe)
+(def (shrink-failure (specification :- domain) (property :- :procedure) (state :- progress) (budget :- :integer)
+                     (finish :- :procedure) (current :- :procedure) (observe :- :procedure))
   (let loop ()
     (unless (current) (finish 'stale #f))
-    (def fuel (- budget (progress-attempts state)))
+    (def fuel (- budget state.attempts))
     (when (zero? fuel) (finish 'failed #f))
     (scan specification property state fuel finish current observe)
     (loop)))
 ;; Source-observer failure during error classification must not replace the
 ;; original callback exception. Such a report is an error, never valid evidence.
 ;; Typed initialization reuses this same status decision while retaining its cause.
-(def (failure-status cause current classify)
+(def (failure-status cause (current : :procedure) (classify : :procedure))
   (if (stale-generation? cause) 'stale
     (with-catch (lambda (_) 'error)
       (lambda ()
@@ -254,7 +261,7 @@
             (if (generation-exhausted? cause) 'exhausted (classify cause))))))))
 ;; Both execution owners retain the precise visited leaves, including rejected
 ;; proposals. Identity deduplication preserves the existing source-check order.
-(def (observe-sources tree seen sources)
+(def (observe-sources tree (seen :~ hash-table?) (sources :- :list))
   (foldl (lambda (source sources)
     (if (hash-key? seen source) sources
       (begin (hash-put! seen source #t) (cons source sources)))) sources (proposal-sources tree)))
@@ -263,8 +270,8 @@
 ;; No sample child factory is retained in their public event sequence.
 (defstruct inspection (generator specification seed size count depth budget status draws attempts events counts truncated? cause sources) final: #t)
 ;; Delayed consumers can refuse diagnostics whose visited sources have changed.
-(def (inspection-current? inspection)
-  (current? (inspection-specification inspection) (inspection-generator inspection) (inspection-sources inspection)))
+(def (inspection-current? (insp : inspection)) => :boolean
+  (current? insp.specification insp.generator insp.sources))
 ;; Static diagnostic admission is shared with typed preparation. It observes
 ;; no generator, descriptor or source, and preserves the existing request error.
 (def (check-inspection-request seed count size depth budget labels classify)
@@ -353,7 +360,9 @@
 
 ;; One execution owns its observers. A replay guard is transient: old stamps
 ;; stay checked throughout rerun but are not accumulated into a closure chain.
-(def (execute generator property specification seed cases size size-limit budget classify guard size-current policy)
+(def (execute generator (property :- :procedure) (specification :- domain) (seed :- :integer) (cases :- :integer)
+              size (size-limit :- :integer) (budget :- :integer) (classify :- :procedure) (guard :- :procedure)
+              (size-current :- :procedure) (policy :- trial-policy))
   (def trial 0) (def original #f) (def state (make-progress #f 0 0)) (def sources [])
   (def trial-size #f)
   (def accepted 0) (def discarded 0) (def counts (make-hash-table-eq))
@@ -427,7 +436,7 @@
                      size-limit: (size-limit (and (not (procedure? size)) size))
                      size-current?: (size-current (lambda () #t))
                      classify-error: (classify (lambda (_) 'error))
-                     policy: (policy (make-policy)) name: (name #f))
+                     policy: (policy (make-policy)) name: (name #f)) => :procedure
   (unless (and (policy? policy) (procedure? classify)
     (procedure? size-current) (or (procedure? size) (and (exact-integer? size) (>= size 0)))
     (every (lambda (n) (and (exact-integer? n) (>= n 0))) (list seed budget size-limit))

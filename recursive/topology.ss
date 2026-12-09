@@ -9,7 +9,7 @@
 ;; validators, getters or the dummy computation evaluator. Ordinary revision does
 ;; not pay this analysis cost. Historical partition receipts are immutable data;
 ;; obtaining a new receipt requires a current graph before AND after analysis.
-(def (partition current)
+(def (partition (current :~ validation.closed?))
   (def names (append (validation.closed-names current) []))
   (def source (graph.declaration names
     (map (lambda (name) (cons name (.cc computation.Computation.

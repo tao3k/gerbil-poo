@@ -13,8 +13,6 @@
 
 ;;; Slot options accumulate repeatable initarg/reader/writer clauses while
 ;;; singular options retain the syntax object that established ownership.
-;; : (-> Syntax (values Symbol (Maybe Syntax) [Syntax] [Syntax] (Maybe Syntax)
-;;        (Maybe Syntax)))
 (def (parse-clos-slot-options source)
   (let option-loop
       ((rest (cdr (clos-syntax-list source "slot declaration must be a list")))
@@ -118,8 +116,7 @@
 
 ;;; One slot declaration becomes immutable phase data before any runtime
 ;;; constructor expression is emitted.
-;; : (-> Syntax ClosSlotDeclarationIR)
-(def (parse-clos-slot source)
+(def (parse-clos-slot source) => clos-slot-declaration-ir
   (let* ((items (clos-syntax-list source "slot declaration must be a list"))
          (name (and (pair? items) (car items))))
     (unless name
@@ -135,8 +132,7 @@
 
 ;;; Default-initarg entries are a pure ordered projection; handler clauses are
 ;;; single-owner class options.
-;; : (-> Syntax (Pair Syntax Syntax))
-(def (parse-default-initarg entry)
+(def (parse-default-initarg entry) => :pair
   (let (items
         (clos-syntax-list
          entry "default-initargs entries must be (name expression)"))
@@ -145,10 +141,7 @@
                          "default initarg expects name and expression" entry))
     (cons (car items) (cadr items))))
 
-;; : (-> [Syntax]
-;;        (values [Pair] (Maybe Syntax) (Maybe Syntax) (Maybe Syntax)
-;;                (Maybe Syntax)))
-(def (parse-clos-class-options options)
+(def (parse-clos-class-options (options : :list))
   (let option-loop
       ((rest options) (default-initargs '())
        (slot-missing #f) (slot-unbound #f)
@@ -200,8 +193,7 @@
 
 ;;; Class IR construction validates inheritance and slot-name uniqueness before
 ;;; evaluating any declaration expression.
-;; : (-> Syntax Syntax Syntax [Syntax] Syntax ClosClassDeclarationIR)
-(def (parse-clos-class-declaration-ir name supers slots options source)
+(def (parse-clos-class-declaration-ir name supers slots (options : :list) source) => clos-class-declaration-ir
   (clos-identifier name "class name must be an identifier")
   (let* ((super-values
           (clos-syntax-list supers "direct superclasses must be a list"))

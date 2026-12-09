@@ -83,4 +83,4 @@
                   (s " #;(TV ") (w type) (s " ") (w value) (s ")")))))))))
 
 (def (TS type json-string) (TS type (<-string type string)))
-(def (TJ type json-string) (TV type (<-json-string type json-string)))
+(def (TJ (type : object) (json-string : :string)) => TV (TV type (<-json-string type json-string)))

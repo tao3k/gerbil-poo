@@ -20,9 +20,7 @@
         .with-slots .with-accessors)
 
 (begin-syntax
-  ;; : (-> Syntax Syntax)
-  ;; : (-> ClosSlotDeclarationIR Syntax)
-  (def (lower-clos-slot slot)
+  (def (lower-clos-slot (slot : clos-slot-declaration-ir))
     (let ((name (clos-slot-declaration-ir-name slot))
           (allocation (clos-slot-declaration-ir-allocation slot))
           (initargs (clos-slot-declaration-ir-initargs slot))
@@ -53,8 +51,7 @@
              readers: (list 'reader ...) writers: (list 'writer ...)
              type-option ... documentation: documentation)))))
 
-  ;; : (-> ClosSlotDeclarationIR [Syntax])
-  (def (lower-standard-accessor-definitions slot)
+  (def (lower-standard-accessor-definitions (slot : clos-slot-declaration-ir))
     (let (writers (clos-slot-declaration-ir-writers slot))
       (filter-map
        (lambda (reader)
@@ -94,8 +91,7 @@
                                 '(setf reader-name) 2))))))))))
        (clos-slot-declaration-ir-readers slot))))
 
-  ;; : (-> Syntax ClosSlotDeclarationIR Syntax)
-  (def (lower-clos-slot-accessors class-name slot)
+  (def (lower-clos-slot-accessors class-name (slot : clos-slot-declaration-ir))
     (let* ((slot-name (clos-slot-declaration-ir-name slot))
            (readers (clos-slot-declaration-ir-readers slot))
            (writers (clos-slot-declaration-ir-writers slot))
@@ -126,8 +122,7 @@
       (with-syntax (((effect ...) (append reader-effects writer-effects)))
         #'(begin effect ...))))
 
-  ;; : (-> ClosClassDeclarationIR Syntax Syntax)
-  (def (lower-clos-class ir source)
+  (def (lower-clos-class (ir : clos-class-declaration-ir) source)
     (let ((name (clos-class-declaration-ir-name ir))
           (supers (clos-class-declaration-ir-supers ir))
           (slots (clos-class-declaration-ir-slots ir))
@@ -169,8 +164,7 @@
 
   ;;; The short-form declaration emits one POO descriptor binding; invocation
   ;;; remains in the shared dispatch factor and never in macro-generated DSL data.
-  ;; : (-> ClosMethodCombinationDeclarationIR Syntax Syntax)
-  (def (lower-clos-method-combination ir source)
+  (def (lower-clos-method-combination (ir : clos-method-combination-declaration-ir) source)
     (let ((name (clos-method-combination-declaration-ir-name ir))
           (operator (clos-method-combination-declaration-ir-operator ir))
           (order (clos-method-combination-declaration-ir-order ir))
@@ -190,7 +184,6 @@
 
   ;;; Pattern data is quoted, while a predicate identifier remains a lexical
   ;;; procedure reference and =*= remains the declarative wildcard symbol.
-  ;; : (-> Syntax Syntax)
   (def (lower-method-group-matcher matcher)
     (cond
      ((and (identifier? matcher) (eq? (syntax->datum matcher) '*)) #'(quote *))
@@ -198,8 +191,7 @@
      (else
       (with-syntax ((pattern (syntax->datum matcher))) #'(quote pattern)))))
 
-  ;; : (-> ClosMethodGroupDeclarationIR Syntax)
-  (def (lower-method-group group)
+  (def (lower-method-group (group : clos-method-group-declaration-ir))
     (let ((name (clos-method-group-declaration-ir-name group))
           (matchers (clos-method-group-declaration-ir-matchers group))
           (order (clos-method-group-declaration-ir-order group))
@@ -214,8 +206,7 @@
            'name (list matcher ...) order: order required?: required?
            description: description))))
 
-  ;; : (-> ClosLambdaDeclarationIR Syntax [Syntax])
-  (def (lower-combination-configuration-bindings lambda-ir arguments)
+  (def (lower-combination-configuration-bindings (lambda-ir : clos-lambda-declaration-ir) arguments)
     (let* ((required (clos-lambda-declaration-ir-required lambda-ir))
            (optional (clos-lambda-declaration-ir-optional lambda-ir))
            (rest-variable (clos-lambda-declaration-ir-rest lambda-ir))
@@ -258,8 +249,7 @@
       (append required-bindings optional-bindings rest-bindings
               key-bindings aux-bindings)))
 
-  ;; : (-> ClosOptionalDeclarationIR Natural Syntax Syntax [Syntax])
-  (def (lower-combination-argument-optional-bindings optional index generic args)
+  (def (lower-combination-argument-optional-bindings (optional : clos-optional-declaration-ir) (index : :fixnum) generic args)
     (let ((variable (clos-optional-declaration-ir-variable optional))
           (initform (clos-optional-declaration-ir-initform optional))
           (supplied (clos-optional-declaration-ir-supplied optional)))
@@ -278,8 +268,7 @@
                value-binding))
             (list value-binding))))))
 
-  ;; : (-> ClosKeyDeclarationIR Syntax Syntax [Syntax])
-  (def (lower-combination-argument-key-bindings key generic args)
+  (def (lower-combination-argument-key-bindings (key : clos-key-declaration-ir) generic args)
     (let ((name (clos-key-declaration-ir-name key))
           (variable (clos-key-declaration-ir-variable key))
           (initform (clos-key-declaration-ir-initform key))
@@ -300,7 +289,6 @@
                         generic args 'name)))))
             (list value-binding))))))
 
-  ;; : (-> (Maybe ClosLambdaDeclarationIR) (Maybe Syntax) Syntax Syntax [Syntax])
   (def (lower-combination-argument-bindings ir whole generic args)
     (if (not ir)
       '()
@@ -356,8 +344,7 @@
   ;;; A long-form body executes as hygienic functional Scheme with admitted
   ;;; configuration and invocation lambda lists, group variables, and lexical
   ;;; CALL-METHOD/MAKE-METHOD operators over one checked effective method.
-  ;; : (-> ClosLongMethodCombinationDeclarationIR Syntax Syntax)
-  (def (lower-clos-long-method-combination ir source)
+  (def (lower-clos-long-method-combination (ir : clos-long-method-combination-declaration-ir) source)
     (let* ((name (clos-long-method-combination-declaration-ir-name ir))
            (lambda-ir
             (clos-long-method-combination-declaration-ir-lambda-list ir))

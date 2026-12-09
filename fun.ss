@@ -94,13 +94,13 @@
   .unwrap: (cut .call Wrapper^ .unap^ T <>)) ;; : T <- @
 
 ;; Reader/FUN introduction keeps one seed shared by all composed observations.
-(def (pure-observation value) (lambda (_) value))
+(def (pure-observation value) => :procedure (lambda (_) value))
 ;; Reader bind runs the next observation with the same seed; host errors stop it.
-(def (bind-observation action next)
+(def (bind-observation (action : :procedure) (next : :procedure)) => :procedure
   (lambda (seed) ((next (action seed)) seed)))
 ;; Reader map is ordinary composition: capture once and allocate NO per-call
 ;; pure Reader. It still invokes action exactly once before transform; errors stop.
-(def (map-observation transform action) (compose transform action))
+(def (map-observation (transform : :procedure) (action : :procedure)) (compose transform action))
 ;; FUN protocol for observations; no invented I/O interpreter or global state.
 (define-type (Observation. @ ParametricFunctor.)
   .ap: pure-observation .bind: bind-observation .map: map-observation)

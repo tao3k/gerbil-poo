@@ -43,32 +43,29 @@
 
 ;;; Runtime memq preserves identity comparison; length difference yields its
 ;;; position in the finite C4 precedence list without a project-local walker.
-;; : (forall (a) (-> a [a] (Maybe Natural)))
-(def (identity-index target items)
+(def (identity-index target (items : :list)) => (Maybe :fixnum)
   (let (tail (memq target items))
     (and tail (fx- (length items) (length tail)))))
 
 ;; Read the canonical C4 order only for the duration of this scalar query.
-(def (prototype-precedence-position target argument)
+(def (prototype-precedence-position target (argument : object)) => (Maybe :fixnum)
   (identity-index target
     (or (object-%precedence-list argument)
         (compute-object-precedence! argument))))
 
-;; : (-> SchemeValue Boolean)
-(def (clos-instance-state-bearing? value)
-  (and (object? value)
-       (.slot? value '%clos-state)
-       (element? ClosInstanceState (.ref value '%clos-state))))
+(def (clos-instance-state-bearing? value) => :boolean
+  (if (and (object? value)
+           (.slot? value '%clos-state)
+           (element? ClosInstanceState (.ref value '%clos-state)))
+    #t #f))
 
 ;;; Logical class precedence follows the identity-preserved class generation;
 ;;; POO prototypes remain the sole source of its C4 order.
-;; : (-> SchemeValue (Maybe ClosClass))
 (def (argument-clos-class argument) => (Maybe object)
   (let (cls (and (clos-instance-state-bearing? argument)
                  (.ref (.ref argument '%clos-state) 'class)))
     (and cls (using (cls :- object) cls))))
 
-;; : (-> SchemeValue SchemeValue (Maybe Natural))
 (def (class-target-distance target argument) => (Maybe :fixnum)
   (and (object? argument)
        (let* ((argument-class (argument-clos-class argument))
@@ -78,7 +75,6 @@
                      argument-class target))))
          (and index (using (index :- :fixnum) (fx+ index 1))))))
 
-;; : (-> SchemeValue Natural)
 (def (universal-specializer-distance argument) => :fixnum
   (fx+ 2 (if (object? argument)
            (let (argument-class (argument-clos-class argument))
@@ -90,8 +86,7 @@
 
 ;;; Eql ranks before every class; a class rank is its runtime C4 distance; the
 ;;; universal specializer follows every applicable class.
-;; : (-> ClosSpecializer SchemeValue (Maybe Natural))
-(def (specializer-distance specializer argument) => (Maybe :fixnum)
+(def (specializer-distance (specializer : object) argument) => (Maybe :fixnum)
   (case (.ref specializer 'kind)
     ((eql) (and (eqv? argument (.ref specializer 'target)) 0))
     ((class)
@@ -100,12 +95,11 @@
      (and (object? argument)
           (let (index
                 (prototype-precedence-position (.ref specializer 'target) argument))
-            (and index (fx+ index 1)))))
+            (and index (using (index :- :fixnum) (fx+ index 1))))))
     ((any) (universal-specializer-distance argument))
     (else #f)))
 
-;; : (-> ClosMethod [SchemeValue] (Maybe (Vector Natural)))
-(def (method-distances method arguments) => (Maybe :vector)
+(def (method-distances (method : object) (arguments : :list)) => (Maybe :vector)
   (let (distances
         (map specializer-distance
              (%ref-owned-list method 'specializers)
@@ -115,9 +109,7 @@
 
 ;;; Gerbil std owns the stable O(n log n) merge sort. Equal method distances
 ;;; retain source-generation order without the former insertion-sort O(n²).
-;; : (forall (a) (-> [(Pair a (Vector Natural))] [Natural]
-;;        [(Pair a (Vector Natural))]))
-(def (sort-ranked ranked precedence-order)
+(def (sort-ranked (ranked : :list) (precedence-order : :list))
   (list-sort
    (lambda (left right)
      (clos-distances-before? (cdr left) (cdr right) precedence-order))
@@ -127,7 +119,7 @@
 ;; source order for every read, even for candidates that fail an eql test.
 ;; Check adjacent live ranks and source ordinals before consuming that order.
 ;; Different receiver C4 linearizations can disagree with the proposed order.
-(def (project-published-order plan methods ranked precedence)
+(def (project-published-order plan (methods : :list) (ranked : :list) (precedence : :list))
   (and plan (dispatch-publication-order plan)
        (equal? (dispatch-publication-precedence plan) precedence)
        (let (source (dispatch-publication-methods plan))
@@ -135,25 +127,26 @@
              (and (length=? source methods) (andmap eq? source methods))))
        (let* ((index (dispatch-publication-positions plan))
               (rows (make-vector (method-positions-size index) #f)))
-         (for-each (lambda (entry)
-                     (vector-set! rows (%method-position index (car entry)) entry))
-                   ranked)
-         (let loop ((order (dispatch-publication-order plan))
-                    (previous #f) (previous-position #f) (result '()))
-           (if (null? order)
-             (reverse! result)
-             (let* ((position (%method-position index (car order)))
-                    (entry (vector-ref rows position)))
-               (cond
-                ((not entry) (loop (cdr order) previous previous-position result))
-                ((or (not previous)
-                     (if (< previous-position position)
-                       (not (clos-distances-before? (cdr entry) (cdr previous) precedence))
-                       (clos-distances-before? (cdr previous) (cdr entry) precedence)))
-                 (loop (cdr order) entry position (cons entry result)))
-                (else #f))))))))
+         (using ((rows :- :vector))
+           (for-each (lambda (entry)
+                       (vector-set! rows (%method-position index (car entry)) entry))
+                     ranked)
+           (let loop ((order (dispatch-publication-order plan))
+                      (previous #f) (previous-position #f) (result '()))
+             (if (null? order)
+               (reverse! result)
+               (let* ((position (%method-position index (car order)))
+                      (entry (vector-ref rows position)))
+                 (cond
+                  ((not entry) (loop (cdr order) previous previous-position result))
+                  ((or (not previous)
+                       (if (< previous-position position)
+                         (not (clos-distances-before? (cdr entry) (cdr previous) precedence))
+                         (clos-distances-before? (cdr previous) (cdr entry) precedence)))
+                   (loop (cdr order) entry position (cons entry result)))
+                  (else #f)))))))))
 
-(def (applicable-ranked-methods generic arguments)
+(def (applicable-ranked-methods (generic : object) (arguments : :list))
   (def methods (%ref-owned-list generic 'methods))
   (def ranked
     (filter-map (lambda (method)
@@ -167,8 +160,7 @@
 
 ;;; Arity admission precedes applicability and every method body, including an
 ;;; around method that would otherwise short circuit.
-;; : (-> ClosGenericFunction [SchemeValue] Unit)
-(def (arguments-valid! generic arguments)
+(def (arguments-valid! (generic : object) (arguments : :list))
   (let* ((count (length arguments))
          (required (.ref generic 'required))
          (lambda-list (.ref generic 'lambda-list))
@@ -180,9 +172,7 @@
       (clos-fail 'argument-count-mismatch
                  generic: (.ref generic 'identity)))))
 
-;; : (-> ClosGenericFunction [(Pair ClosMethod (Vector Natural))]
-;;        [SchemeValue] Unit)
-(def (keyword-arguments-valid! generic ranked arguments)
+(def (keyword-arguments-valid! (generic : object) (ranked : :list) (arguments : :list))
   (let* ((lambda-list (.ref generic 'lambda-list))
          (method-lists
           (filter-map (lambda (entry) (.ref (car entry) 'lambda-list))
@@ -216,7 +206,7 @@
             (clos-fail 'invalid-keyword-argument
                        generic: (.ref generic 'identity))))))))
 
-(def (ranked-method-lookup generic ranked)
+(def (ranked-method-lookup (generic : object) (ranked : :list))
   (def (find-ranked method)
     (find (lambda (entry) (eq? (car entry) method)) ranked))
   (def count (length ranked))
@@ -233,28 +223,27 @@
     ;; the method hash. Keep ranks private to this call and in specificity order.
     (if (> size (* 2 count)) (hash-lookup)
       (let (rows (make-vector size #f))
-        (if (andmap
-              (lambda (entry)
-                (let (position (%method-position positions (car entry)))
-                  (and position
-                       (begin
-                         (unless (vector-ref rows position)
-                           (vector-set! rows position entry))
-                         #t))))
-              ranked)
-          (lambda (method)
-            (let* ((position (%method-position positions method))
-                   (entry (and position (vector-ref rows position))))
-              (and entry
-                   (if (eq? (car entry) method) entry (find-ranked method)))))
-          (hash-lookup)))))))
+        (using ((rows :- :vector))
+          (if (andmap
+                (lambda (entry)
+                  (let (position (%method-position positions (car entry)))
+                    (and position
+                         (begin
+                           (unless (vector-ref rows position)
+                             (vector-set! rows position entry))
+                           #t))))
+                ranked)
+            (lambda (method)
+              (let* ((position (%method-position positions method))
+                     (entry (and position (vector-ref rows position))))
+                (and entry
+                     (if (eq? (car entry) method) entry (find-ranked method)))))
+            (hash-lookup))))))))
 
 ;;; Protocol customization may filter or reorder the default applicable set,
 ;;; but cannot repeat a method or inject one that the current arguments did
 ;;; not select from this generic's method table.
-;; : (-> ClosGenericFunction [SchemeValue]
-;;        [(Pair ClosMethod [Natural])])
-(def (protocol-ranked-methods generic arguments)
+(def (protocol-ranked-methods (generic : object) (arguments : :list))
   (let* ((ranked (applicable-ranked-methods generic arguments))
          (protocol (.ref generic 'protocol))
          (hook (.ref protocol 'compute-applicable-methods)))
@@ -276,15 +265,13 @@
 
 ;; Each group reads the qualifier anew. An observer may edit the method
 ;; between groups. The four standard role names are normalized symbols.
-(def (singleton-standard-group method role)
+(def (singleton-standard-group (method : object) (role : :symbol))
   (if (eq? (clos-normalize-qualifier (.ref method 'qualifier)) role)
     (list method) '()))
 
 ;;; Prepare one private admission continuation for standard/short/long carriers.
 ;;; A short combination uses the primary field for methods bearing its name.
-;; : (-> ClosGenericFunction [SchemeValue]
-;;        [(Pair ClosMethod [Natural])] (-> ClosEffectiveMethod))
-(def (prepare-default-effective-method generic arguments ranked)
+(def (prepare-default-effective-method (generic : object) (arguments : :list) (ranked : :list))
   (let (combination (.ref generic 'method-combination))
     (case (.ref combination 'kind)
       ((standard)
@@ -329,8 +316,7 @@
 ;;; One effective method captures both arguments and the immutable generic
 ;;; generation used to rank all qualifier groups.  The protocol hook receives
 ;;; the checked default effective method rather than a raw evaluator continuation.
-;; : (-> ClosGenericFunction [SchemeValue] (Maybe ClosEffectiveMethod))
-(def (select-effective-method generic arguments (evidence #f))
+(def (select-effective-method (generic : object) (arguments : :list) (evidence #f))
   (arguments-valid! generic arguments)
   (let (ranked (protocol-ranked-methods generic arguments))
     (if (null? ranked)
@@ -377,16 +363,17 @@
 ;; ranking. Live external list spines or a custom validator keep the
 ;; ordinary path. The selected body and the two native preparations cannot
 ;; run author code until this interval ends.
-(def (current-direct-group? roots)
-  (with-catch (lambda (_) #f)
-    (lambda ()
-      (%call-with-fresh-slot-read-group roots
-        %stock-dispatch-read?
-        ;; Captured roots are unique. Reserve space for them and leave room
-        ;; for receiver-route entries and dependencies discovered by the sweep.
-        (* 2 (length roots))))))
+(def (current-direct-group? (roots : :list)) => :boolean
+  (if (with-catch (lambda (_) #f)
+        (lambda ()
+          (%call-with-fresh-slot-read-group roots
+            %stock-dispatch-read?
+            ;; Captured roots are unique. Reserve space for them and leave room
+            ;; for receiver-route entries and dependencies discovered by the sweep.
+            (* 2 (length roots)))))
+    #t #f))
 
-(def (prepare-direct-primary generic arguments ranked evidence)
+(def (prepare-direct-primary (generic : object) (arguments : :list) (ranked : :list) evidence)
   (def published? (dispatch-admission? evidence))
   (and (or published? (%owned-private-registration?)) (null? (cdr ranked))
        (object-construction-current?) (%carrier-declarations-current?)
@@ -412,13 +399,12 @@
                        (apply entry arguments))))))))
 
 ;; Reflection represents an empty applicable set as an empty effective method.
-(def (compute-effective-method generic arguments)
+(def (compute-effective-method (generic : object) (arguments : :list))
   (or (select-effective-method generic arguments)
       (make-effective-method generic arguments '() '() '() '())))
 
 ;;; Public reflection returns the shared specificity order before qualifier
 ;;; grouping; qualifiers do not create a second precedence system.
-;; : (-> ClosGenericFunction SchemeValue... [ClosMethod])
 (def (clos-compute-applicable-methods generic-source . arguments)
   (let (generic-value (require-clos-generic generic-source))
     (arguments-valid! generic-value arguments)
@@ -427,7 +413,7 @@
 ;; Allocation and change-class validate before publishing an instance with
 ;; the target class. A fresh instance cannot satisfy an eql specializer.
 ;; A changing instance keeps both its eql identity and its POO prototype.
-(def (%prospective-instance-methods generic arguments position class-value)
+(def (%prospective-instance-methods (generic : object) (arguments : :list) (position : :fixnum) (class-value : object))
   (let ((prototype (.ref class-value 'instance-prototype))
         (instance (list-ref arguments position)))
     (def (distance index specializer argument)
@@ -455,20 +441,17 @@
                  (%ref-owned-list method 'specializers) arguments)))
      (%ref-owned-list generic 'methods))))
 
-;; : (-> ClosGenericFunction SchemeValue... ClosEffectiveMethod)
 (def (clos-compute-effective-method generic-source . arguments)
   (let (generic-value (require-clos-generic generic-source))
     (compute-effective-method generic-value arguments)))
 
 ;;; An empty applicable set invokes the terminal generic with the original call.
-;; : (-> ClosGenericFunction [SchemeValue] SchemeValue)
-(def (clos-no-applicable-method generic arguments)
+(def (clos-no-applicable-method generic (arguments : :list))
   (owned-read-open!)
   (apply clos-call clos-no-applicable-method-generic
          (cons generic arguments)))
 
-;; : (-> ClosGenericFunction ClosMethod [SchemeValue] SchemeValue)
-(def (clos-no-next-method generic method arguments)
+(def (clos-no-next-method generic method (arguments : :list))
   (owned-read-open!)
   (apply clos-call clos-no-next-method-generic
          (cons generic (cons method arguments))))
@@ -507,45 +490,44 @@
 
 ;; Methods with agreeing specializers can trade places within their run.
 ;; Every method identity and every other ordering decision must agree.
-(def (same-applicable-methods? left right)
-  (let compare ((left left) (right right))
-    (cond
-     ((null? left) (null? right))
-     ((null? right) #f)
-     ((eq? (caar left) (caar right)) (compare (cdr left) (cdr right)))
-     (else
-      (def signature (%ref-owned-list (caar left) 'specializers))
-      (def (agrees? entry)
-        (same-specializers? signature (%ref-owned-list (car entry) 'specializers)))
-      (and (agrees? (car right))
-           (let (counts (make-hash-table-eq))
-             (def left-tail
-               (let collect ((remaining left))
-                 (if (and (pair? remaining) (agrees? (car remaining)))
-                   (begin
-                     (hash-update! counts (caar remaining) 1+ 0)
-                     (collect (cdr remaining)))
-                   remaining)))
-             (let consume ((remaining right))
-               (if (and (pair? remaining) (agrees? (car remaining)))
-                 (let* ((method (caar remaining)) (count (hash-get counts method)))
-                   (and count
-                        (begin
-                          (if (= count 1) (hash-remove! counts method)
-                              (hash-put! counts method (1- count)))
-                          (consume (cdr remaining)))))
-                 (and (zero? (hash-length counts)) (compare left-tail remaining))))))))))
+(def (same-applicable-methods? (left : :list) (right : :list)) => :boolean
+  (if (let compare ((left left) (right right))
+        (cond
+         ((null? left) (null? right))
+         ((null? right) #f)
+         ((eq? (caar left) (caar right)) (compare (cdr left) (cdr right)))
+         (else
+          (def signature (%ref-owned-list (caar left) 'specializers))
+          (def (agrees? entry)
+            (same-specializers? signature (%ref-owned-list (car entry) 'specializers)))
+          (and (agrees? (car right))
+               (let (counts (make-hash-table-eq))
+                 (def left-tail
+                   (let collect ((remaining left))
+                     (if (and (pair? remaining) (agrees? (car remaining)))
+                       (begin
+                         (hash-update! counts (caar remaining) 1+ 0)
+                         (collect (cdr remaining)))
+                       remaining)))
+                 (let consume ((remaining right))
+                   (if (and (pair? remaining) (agrees? (car remaining)))
+                     (let* ((method (caar remaining)) (count (hash-get counts method)))
+                       (and count
+                            (begin
+                              (if (= count 1) (hash-remove! counts method)
+                                  (hash-put! counts method (1- count)))
+                              (consume (cdr remaining)))))
+                     (and (zero? (hash-length counts)) (compare left-tail remaining)))))))))
+    #t #f))
 
 ;;; Frame admission prevents arbitrary lookalike POO objects from exercising a
 ;;; captured next-method continuation.
-;; : (forall (a) (-> a ClosInvocationFrame))
 (def (require-frame frame)
   (checked ClosInvocationFrame frame 'invalid-invocation-frame))
 
 ;;; Invocation failures retain method and qualifier identity while omitting raw
 ;;; arguments from the raised POO value.
-;; : (-> ClosInvocationFrame Symbol Bottom)
-(def (frame-fail frame code)
+(def (frame-fail (frame : object) (code : :symbol))
   (clos-fail
    code
    generic: (.ref (.ref (.ref frame 'effective-method) 'generic) 'identity)
@@ -554,15 +536,15 @@
 
 ;;; Auxiliary frames never report a next method even if another auxiliary
 ;;; method follows in specificity order.
-;; : (-> ClosInvocationFrame Boolean)
-(def (clos-next-method? frame)
+(def (clos-next-method? frame) => :boolean
   (require-frame frame)
-  (and (if (memq (.ref frame 'qualifier) '(around primary long)) #t #f)
-       (if (.ref frame 'next) #t #f)))
+  (using ((frame :- object))
+    (if (and (memq (.ref frame 'qualifier) '(around primary long))
+             (.ref frame 'next))
+      #t #f)))
 
 ;;; Replacement arguments must preserve the complete ordered applicable method
 ;;; set before the captured continuation can be invoked.
-;; : (-> ClosInvocationFrame SchemeValue... SchemeValue)
 (def (clos-call-next-method frame . replacement)
   (if (null? replacement)
     (call-next-method frame replacement)
@@ -571,31 +553,31 @@
       (%without-slot-read-registration-interval
         (lambda () (call-next-method frame replacement))))))
 
-(def (call-next-method frame replacement)
+(def (call-next-method frame (replacement : :list))
   (require-frame frame)
-  (unless (memq (.ref frame 'qualifier) '(around primary long))
-    (frame-fail frame 'next-forbidden-in-auxiliary))
-  (let* ((effective-method (.ref frame 'effective-method))
-         (generic (.ref effective-method 'generic))
-         (arguments (if (null? replacement)
-                      (.ref frame 'arguments)
-                      replacement)))
-    (arguments-valid! generic arguments)
-    (unless (null? replacement)
-      (let* ((revision (object-revision generic))
-             (original (protocol-ranked-methods generic (.ref effective-method 'arguments)))
-             (ranked (protocol-ranked-methods generic arguments)))
-        (when (pair? ranked) (keyword-arguments-valid! generic ranked arguments))
-        (unless (and (same-applicable-methods? original ranked)
-                     (= revision (object-revision generic)))
-          (frame-fail frame 'changed-applicable-methods))))
-    (if (.ref frame 'next)
-      ((.ref frame 'next) arguments)
-      (clos-no-next-method generic (.ref frame 'method) arguments))))
+  (using ((frame :- object))
+    (unless (memq (.ref frame 'qualifier) '(around primary long))
+      (frame-fail frame 'next-forbidden-in-auxiliary))
+    (let* ((effective-method (.ref frame 'effective-method))
+           (generic (.ref effective-method 'generic))
+           (arguments (if (null? replacement)
+                        (.ref frame 'arguments)
+                        replacement)))
+      (arguments-valid! generic arguments)
+      (unless (null? replacement)
+        (let* ((revision (object-revision generic))
+               (original (protocol-ranked-methods generic (.ref effective-method 'arguments)))
+               (ranked (protocol-ranked-methods generic arguments)))
+          (when (pair? ranked) (keyword-arguments-valid! generic ranked arguments))
+          (unless (and (same-applicable-methods? original ranked)
+                       (= revision (object-revision generic)))
+            (frame-fail frame 'changed-applicable-methods))))
+      (if (.ref frame 'next)
+        ((.ref frame 'next) arguments)
+        (clos-no-next-method generic (.ref frame 'method) arguments)))))
 
 ;;; Long-form bodies receive named immutable method lists through the effective method,
 ;;; never through a mutable global method-group registry.
-;; : (-> ClosEffectiveMethod Symbol [ClosMethod])
 (def (clos-effective-method-group effective-method name)
   (unless (element? ClosEffectiveMethod effective-method)
     (clos-fail 'invalid-effective-method))
@@ -603,22 +585,20 @@
     (if entry (cdr entry)
         (clos-fail 'unknown-effective-method-group))))
 
-;; : (-> Thunk ClosMethod)
 (def (clos-make-method thunk)
   (make-synthetic-effective-method thunk))
 
-;; : (-> ClosEffectiveMethod ClosMethod Boolean)
-(def (effective-method-member? effective-method method)
-  (or (.ref method 'synthetic-effective-method?)
-      (find (lambda (entry) (memq method (cdr entry)))
-            (.ref effective-method 'groups))
-      (find (lambda (qualifier)
-              (memq method (.ref effective-method qualifier)))
-            '(around before primary after))))
+(def (effective-method-member? (effective-method : object) (method : object)) => :boolean
+  (if (or (.ref method 'synthetic-effective-method?)
+          (find (lambda (entry) (memq method (cdr entry)))
+                (.ref effective-method 'groups))
+          (find (lambda (qualifier)
+                  (memq method (.ref effective-method qualifier)))
+                '(around before primary after)))
+    #t #f))
 
 ;;; =call-method= semantics invoke one explicit method and provide only the
 ;;; declared next-method list as its continuation chain.
-;; : (-> ClosEffectiveMethod ClosMethod [ClosMethod] SchemeValue)
 (def (clos-call-method effective-method method next-methods)
   (unless (element? ClosEffectiveMethod effective-method)
     (clos-fail 'invalid-call-method operation: 'invalid-effective-method))
@@ -645,9 +625,7 @@
 
 ;;; Invocation allocates one POO lexical frame and calls the already admitted
 ;;; method procedure; it does not repeat method selection.
-;; : (-> ClosMethod ClosEffectiveMethod [SchemeValue] (Maybe Procedure)
-;;        MethodQualifier SchemeValue)
-(def (invoke method effective-method arguments next qualifier)
+(def (invoke (method : object) (effective-method : object) (arguments : :list) next qualifier)
   (def body (.ref method 'body))
   (owned-read-method! body method)
   (apply body
@@ -656,25 +634,21 @@
 
 ;;; Auxiliary return values are discarded without collapsing or inspecting the
 ;;; number of Scheme values produced.
-;; : (forall (a) (-> (-> a) Unit))
-(def (ignore-values thunk)
+(def (ignore-values (thunk : :procedure))
   (call-with-values thunk (lambda _ (void))))
 
 ;;; Short combinations consume one primary value per method, matching Common
 ;;; Lisp value-context behavior; zero values adapt to Scheme =#f=.
-;; : (-> Thunk SchemeValue)
-(def (primary-value thunk)
+(def (primary-value (thunk : :procedure))
   (call-with-values thunk
     (lambda results (if (pair? results) (car results) #f))))
 
-;; : (-> ClosMethod ClosEffectiveMethod [SchemeValue] SchemeValue)
-(def (invoke-short method effective-method arguments)
+(def (invoke-short (method : object) (effective-method : object) (arguments : :list))
   (primary-value
    (lambda ()
      (invoke method effective-method arguments #f (.ref method 'qualifier)))))
 
-;; : (-> ClosEffectiveMethod SchemeValue)
-(def (execute-short-effective-method effective-method)
+(def (execute-short-effective-method (effective-method : object))
   (let* ((generic (.ref effective-method 'generic))
          (arguments (.ref effective-method 'arguments))
          (combination (.ref generic 'method-combination))
@@ -702,7 +676,7 @@
 
 ;; A reflected carrier owns its public method spines. Check the live
 ;; after group at the original read boundary before using published order.
-(def (standard-after-execution generic after)
+(def (standard-after-execution (generic : object) (after : :list))
   (if (null? after) '()
     (let* ((plan (%published-dispatch generic))
            (published (and plan (dispatch-publication-after plan))))
@@ -712,7 +686,7 @@
 
 ;; Before runs most-specific first. After runs least-specific first.
 ;; Preserve all values from the primary method across the auxiliary calls.
-(def (execute-standard-effective-method effective-method owner)
+(def (execute-standard-effective-method (effective-method : object) (owner : object))
   (let ((arguments (.ref effective-method 'arguments))
         (around (.ref effective-method 'around))
         (before (.ref effective-method 'before))
@@ -756,25 +730,24 @@
 
 ;;; The public call captures exactly one effective method from the supplied
 ;;; immutable generic generation.
-;; : (-> ClosEffectiveMethod Boolean)
-(def (effective-method-empty? effective-method)
-  (and (not (.ref effective-method 'executor))
-       (null? (.ref effective-method 'around))
-       (null? (.ref effective-method 'before))
-       (null? (.ref effective-method 'primary))
-       (null? (.ref effective-method 'after))))
+(def (effective-method-empty? (effective-method : object)) => :boolean
+  (if (and (not (.ref effective-method 'executor))
+           (null? (.ref effective-method 'around))
+           (null? (.ref effective-method 'before))
+           (null? (.ref effective-method 'primary))
+           (null? (.ref effective-method 'after)))
+    #t #f))
 
-;; : (-> ClosGenericFunction SchemeValue... SchemeValue)
 (def (clos-call generic-source . arguments)
   (%with-slot-read-registration-interval
     (lambda () (call-generic generic-source arguments #f))))
 
-(def (%call-default-lifecycle generic entry . arguments)
+(def (%call-default-lifecycle (generic : object) (entry : :procedure) . arguments)
   (%with-slot-read-registration-interval
     (lambda ()
       (call-generic generic arguments (%published-dispatch-admission generic entry)))))
 
-(def (call-generic generic-source arguments admission)
+(def (call-generic generic-source (arguments : :list) admission)
   (defvalues (generic-value evidence)
     (cond
      (admission (values generic-source admission))
@@ -801,12 +774,10 @@
               ((short) (execute-short-effective-method effective-method))
               (else (execute-standard-effective-method effective-method generic-value)))))))))
 
-;; : (-> FunctionName SchemeValue ... SchemeValue)
 (def (clos-funcall function-name . arguments)
   (apply clos-call
          (clos-find-generic-function function-name) arguments))
 
-;; : (-> Symbol SchemeValue SchemeValue ... SchemeValue)
 (def (clos-setf accessor-name new-value . arguments)
   (apply clos-funcall
          (cons (list 'setf accessor-name) (cons new-value arguments))))

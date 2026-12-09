@@ -20,20 +20,21 @@
 
 ;; The model's normalization and membership are explicit domain responsibilities.
 (def (make-model (initial : :procedure) (enabled : :procedure) (advance : :procedure)
-                 (observe : :procedure) (accept : :procedure) (normalize : :procedure))
+                 (observe : :procedure) (accept : :procedure) (normalize : :procedure)) => reference
   (make-reference initial enabled advance observe accept normalize))
 ;; The fixture constructor owns no setup/cleanup policy; its caller supplies scope.
-(def (make-system initial (step : :procedure) (observe : :procedure))
+(def (make-system initial (step : :procedure) (observe : :procedure)) => fixture
   (make-fixture initial step observe))
 ;; Model predicates cannot confuse arbitrary truthy values with authorization.
-(def (judgment value message)
-  (unless (boolean? value) (error message value)) value)
+(def (judgment value (message :- :string)) => :boolean
+  (unless (boolean? value) (error message value))
+  (if value #t #f))
 ;; One shared fold advances retained commands. Selection returns two values,
 ;; separating keep/omit from a command payload which may itself be false. Each
 ;; caller action shares the active source/check scope; refusal skips the next one.
 ;; Admitters check shape first; this one copy freezes the command spine BEFORE
 ;; initialization or selection can edit caller-owned pairs. Payloads stay shared.
-(def (fold-trace model commands select)
+(def (fold-trace (model :- reference) (commands :- :list) (select :- :procedure))
   (def owned (list-copy commands))
   (foldl (lambda (raw progress)
     (let-values (((keep? command) (select (car progress) raw)))
@@ -43,7 +44,7 @@
     (cons (with-sources [] ((reference-initial model))) []) owned))
 ;; Retain the exact normalized commands admitted by every model prefix. A false
 ;; result rejects the whole trace; an empty prepared list is a successful trace.
-(def (prepare-trace model commands)
+(def (prepare-trace (model :- reference) commands)
   (let/cc invalid
     (unless (list? commands) (invalid #f))
     (reverse (cdr (fold-trace model commands (lambda (state raw)
@@ -52,7 +53,8 @@
       (unless (judgment (with-sources [] ((reference-enabled model) state command)) "trace precondition must return a boolean") (invalid #f))
       (values #t command)))))))
 ;; Boolean admission is only a projection of the same preparation protocol.
-(def (valid-trace? model commands) (and (prepare-trace model commands) #t))
+(def (valid-trace? (model : reference) commands) => :boolean
+  (if (prepare-trace model commands) #t #f))
 ;; Finite spine admission precedes initialization. Dependency retirement uses
 ;; the same fold and never treats an improper tail as a completed prefix.
 (def (repair-trace (model :~ model?) (commands :~ proper-list?))
@@ -70,7 +72,7 @@
   (map (cut repair-trace model <>) (data-list-shrinks commands shrink 0)))
 ;; Exact natural limits exclude the iterator's valid reverse/fractional ranges.
 ;; This predicate is a contract on configuration, not on generated commands.
-(def (trace-limit? value) (and (exact-integer? value) (>= value 0)))
+(def (trace-limit? value) => :boolean (if (and (exact-integer? value) (>= value 0)) #t #f))
 ;; Gerbil contracts admit the entire configuration before model initialization.
 ;; Two-value drawing and the existing state fold retain their order and causes;
 ;; zero cap still initializes once but invokes no draw/command callback.
@@ -91,7 +93,7 @@
 ;; One command exposes a lazy coordinate sequence after admitting and owning its
 ;; finite result spine. The outer generator rebuilds descendants from each repaired
 ;; trace, so parameter samples have no independent recursive children here.
-(def (trace-command command shrink)
+(def (trace-command command (shrink :- :procedure))
   (core.make-sample command (lambda ()
     (let (owned (finite-shrink-children shrink command))
       (in-coroutine (lambda (yield)
@@ -99,7 +101,7 @@
           (yield (core.make-sample candidate (lambda () []))))))))))
 ;; Share sequence structural/coordinate order, without repairing an unused root
 ;; or constructing every repaired candidate before the first budgeted pull.
-(def (trace-neighborhood model commands shrink)
+(def (trace-neighborhood (model :- reference) (commands :- :list) (shrink :- :procedure))
   (def root (core.sample-sequence (map (cut trace-command <> shrink) commands)))
   (in-coroutine (lambda (yield)
     (for (candidate ((core.sample-children root)))

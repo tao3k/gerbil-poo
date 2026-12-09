@@ -6,7 +6,7 @@
 
 (def (option-ref x)
   (match x ((some value) value) (else (error "no value" x))))
-(def (option-get/default x (default false))
+(def (option-get/default x (default : :procedure := false))
   (match x ((some value) value) (else (default))))
-(def (map/option f x)
+(def (map/option (f : :procedure) x)
   (match x ((some value) (some (f value))) (else x)))

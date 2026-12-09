@@ -19,27 +19,27 @@
 (defstruct %directory (recipes reverse entries reused) final: #t)
 ;; Lists are observations, never mutable authority over private graph state.
 (def closed? %closed?)
-(def (closed-names graph) (append (%closed-names graph) []))
-(def (closed-evaluated graph) (append (%closed-evaluated graph) []))
-(def (closed-reused graph) (append (%closed-reused graph) []))
+(def (closed-names (graph : %closed)) (append (%closed-names graph) []))
+(def (closed-evaluated (graph : %closed)) (append (%closed-evaluated graph) []))
+(def (closed-reused (graph : %closed)) (append (%closed-reused graph) []))
 ;; Immutable recipe identity is the change token. Watches cover external POO
 ;; inputs; dependencies must include links, computed reads and local obligations.
 (defstruct node-spec (name dependencies watches build) final: #t)
 
 ;; Declare a finite node recipe; no source, descriptor or normalizer is built here.
-(def (validation-node name dependencies watches build)
+(def (validation-node name dependencies watches build) => node-spec
   (unless (and (symbol? name) (list? dependencies) (andmap symbol? dependencies)
                (list? watches) (andmap object? watches) (procedure? build))
     (error "invalid recursive validation node"))
   (make-node-spec name (delete-duplicates/hash dependencies) (append watches []) build))
 
 ;; Snapshot supported POO mutation, including revision propagation from ancestors.
-(def (snapshot objects)
+(def (snapshot (objects : :list))
   (map (lambda (value) (cons value (object-revision value))) objects))
 
 ;; Reuse never ignores a changed source merely because a recipe kept its identity.
-(def (stamps-current? stamps)
-  (andmap (lambda (entry) (= (object-revision (car entry)) (cdr entry))) stamps))
+(def (stamps-current? stamps) => :boolean
+  (if (andmap (lambda (entry) (= (object-revision (car entry)) (cdr entry))) stamps) #t #f))
 
 ;; Preserve both the phase and original cause; no failure is a successful #f node.
 (defstruct validation-failure (kind cause) final: #t)
@@ -60,18 +60,18 @@
 
 ;; Freshness inspects registered object revisions, including propagated ancestor
 ;; edits. Raw setters/external callback dependencies require separate discipline.
-(def (check-stamps stamps)
+(def (check-stamps (stamps : :list))
   (unless (stamps-current? stamps)
     (raise (make-validation-failure 'stale #f))))
 
 ;; Look up a named node only after the whole graph passed admission and is current.
-(def (closed-ref graph name)
+(def (closed-ref (graph : %closed) name)
   ((%closed-fresh graph))
   (hash-ref (%closed-nodes graph) name))
 
 ;; Reference Types preserve canonical graph identity on later validation. They
 ;; rerun final graph admission, rather than constructing a different cyclic root.
-(def (closed-type graph name)
+(def (closed-type (graph : %closed) name)
   ((%closed-fresh graph))
   (hash-ref (%closed-types graph) name))
 
@@ -80,13 +80,13 @@
 ;; triples. Reference fields accept the exact named source or canonical receiver;
 ;; they cut structural recursion, while every named target is independently
 ;; normalized and finally admitted. No general coinductive Type rule is asserted.
-(def (close-validation build (limit 256))
+(def (close-validation (build : :procedure) (limit 256))
   (close-catalog build limit #f #f #f #f #f #f))
 
 ;; Shared closure engine: revision callers may retain only dependency-closed clean
 ;; nodes. Ordinary callers keep the original whole-graph Reference discipline.
-(def (close-catalog build limit previous dependencies dirty specifications watches catalog
-                    (admit-result (lambda (_) #t)))
+(def (close-catalog (build : :procedure) limit previous dependencies dirty specifications watches catalog
+                    (admit-result : :procedure := (lambda (_) #t)))
   (unless (and (exact-integer? limit) (> limit 0)) (error "positive graph limit required"))
   (def owner (if previous (%closed-owner previous) (gensym 'validation)))
   (def sources (make-hash-table-eq))
@@ -117,7 +117,7 @@
   ;; An unaffected reference reads only its declared reachable subgraph. Whole
   ;; graph access still checks every node; an installed revision retires its old
   ;; snapshot while invalidated old Reference capabilities explicitly refuse.
-  (def (reference-fresh name)
+  (def (reference-fresh (name : :symbol))
     (def current (active-validation-types))
     (when (and current (or (not (hash-key? current name))
                           (not (eq? (hash-ref current name) (hash-ref types name)))))
@@ -129,7 +129,7 @@
       (check-stamps stamps)))
   ;; Scoped final checks permit a clean reference to survive unrelated revisions.
   ;; Every new graph nevertheless passes the complete admission gate below.
-  (def (admit-reference name)
+  (def (admit-reference (name : :symbol))
     (reference-fresh name)
     (for-each (lambda (key)
       (def entry (hash-ref entry-index key))
@@ -259,7 +259,7 @@
 
 ;; Reader/FUN-compatible closure action. Build sources for this input, and only
 ;; return the complete graph; the existing publication action owns state/evidence.
-(def (validation-action build (limit 256))
+(def (validation-action (build : :procedure) (limit 256)) => :procedure
   (lambda (input) (close-validation (lambda (reference) (build reference input)) limit)))
 
 
@@ -268,7 +268,7 @@
 ;; it, including complete cycles. Unaffected canonical receivers and cached fields
 ;; survive. Final admission is never reused, and failure does not retire the old
 ;; snapshot. This is an in-process sequential publication protocol, not a lock.
-(def (revise-validation previous specifications (limit 256) admit: (admit-result (lambda (_) #t)))
+(def (revise-validation previous specifications (limit 256) admit: (admit-result : :procedure := (lambda (_) #t)))
   (unless (and (list? specifications) (pair? specifications)
                (andmap node-spec? specifications) (<= (length specifications) limit))
     (raise (make-validation-failure 'catalog #f)))
@@ -345,7 +345,7 @@
   result)
 
 ;; FUN Reader action: thread the current graph through one complete revision.
-(def (revision-action specifications (limit 256))
+(def (revision-action specifications (limit 256)) => :procedure
   (lambda (current) (revise-validation current specifications limit)))
 
 ;; Reconfigure final catalog membership and recipes in one checked batch. Additions
@@ -354,7 +354,7 @@
 ;; can bypass reference retirement. All edit checks precede every builder, and
 ;; revise-validation checks final dependency support before rebuilding anything.
 (def (reconfigure-validation previous added removed replacements (limit 256)
-                            admit: (admit-result (lambda (_) #t)))
+                            admit: (admit-result : :procedure := (lambda (_) #t)))
   (unless (and (%closed? previous) (%closed-dependencies previous)
                (not (vector-ref (%closed-retired previous) 0)))
     (raise (make-validation-failure 'stale #f)))
@@ -368,7 +368,8 @@
   (def updates (map node-spec-name replacements))
   ;; Validate exact writes before constructing a candidate. Indices select the
   ;; same unique recipe tokens; they do not authorize outputs or skip admission.
-  (def (distinct? keys) (= (length keys) (length (delete-duplicates/hash keys))))
+  (def (distinct? keys) => :boolean
+    (if (= (length keys) (length (delete-duplicates/hash keys))) #t #f))
   (unless (and (distinct? (append additions updates)) (distinct? removed))
     (raise (make-validation-failure 'edit #f)))
   (def removed-index (make-hash-table-symbolic size: (length removed)))
@@ -387,7 +388,7 @@
 
 ;; FUN Reader action from the actual current snapshot to the complete final graph.
 ;; Publication/evidence effects remain the existing caller-owned next action.
-(def (reconfiguration-action added removed replacements (limit 256) admit: (admit-result (lambda (_) #t)))
+(def (reconfiguration-action added removed replacements (limit 256) admit: (admit-result : :procedure := (lambda (_) #t))) => :procedure
   (lambda (current) (reconfigure-validation current added removed replacements limit admit: admit-result)))
 
 ;; Capture a current declared graph and proposed recipe watches without building
@@ -395,7 +396,7 @@
 ;; versions. Even an unrelated successful revision invalidates this request;
 ;; selective Reference survival does not grant whole-snapshot publication rights.
 ;; Complete watches and immutable recipe metadata remain caller obligations.
-(def (validation-checkpoint previous specifications)
+(def (validation-checkpoint previous specifications) => :procedure
   (unless (and (%closed? previous) (%closed-dependencies previous)
                (list? specifications) (andmap node-spec? specifications))
     (raise (make-validation-failure 'protocol #f)))
@@ -409,7 +410,7 @@
 ;; Reflect only the explicitly declared footprint of a current revision catalog.
 ;; Copy the list spine: editing the returned metadata cannot rewrite this graph's
 ;; invalidation directory. Ordinary fresh-owner closure has no declared footprint.
-(def (closed-reads graph name)
+(def (closed-reads (graph : %closed) name)
   ((%closed-fresh graph))
   (unless (%closed-dependencies graph) (raise (make-validation-failure 'protocol name)))
   (append (hash-ref (%closed-dependencies graph) name) []))

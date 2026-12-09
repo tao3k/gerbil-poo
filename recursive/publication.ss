@@ -21,19 +21,19 @@
 
 ;; Create one shared handle for all entry points of this revision family. Callers
 ;; must serialize access and keep graph metadata immutable outside supported edits.
-(def (publication graph metadata: (metadata #f))
+(def (publication graph metadata: (metadata #f)) => %publication
   (check-current graph)
   (make-%publication (make-%snapshot graph metadata) #f))
 
 ;; Capture the complete immutable publication unit for consistent projections.
-(def (snapshot owner) (%publication-snapshot owner))
+(def (snapshot (owner : %publication)) (%publication-snapshot owner))
 
 ;; Read the one current head; this grants no reservation for later preparation.
-(def (current owner) (snapshot-graph (snapshot owner)))
+(def (current (owner : %publication)) (snapshot-graph (snapshot owner)))
 
 ;; Bound each operation to locally returning callbacks. Reject reentrant writes
 ;; before invoking user code and clear the guard on both normal and exceptional exit.
-(def (with-publication owner action)
+(def (with-publication (owner : %publication) (action : :procedure))
   (when (%publication-busy owner) (error "recursive publication is already active"))
   (dynamic-wind
     (lambda () (%publication-busy-set! owner #t))
@@ -42,20 +42,20 @@
 
 ;; Run an existing restaging Reader against the current shared head. Preparation
 ;; returns its guarded request, preserving all original snapshot/watch checks.
-(def (stage-with owner prepare)
+(def (stage-with (owner : %publication) (prepare : :procedure))
   (stage-joint-with owner (lambda (state) (prepare (snapshot-graph state)))))
 
 ;; Prepare from one exact graph/metadata snapshot while guarding reentrant writes.
-(def (stage-joint-with owner prepare)
+(def (stage-joint-with (owner : %publication) (prepare : :procedure))
   (with-publication owner (lambda (state) (check-current (snapshot-graph state)) (prepare state))))
 
 ;; Reuse the installed graph for a fresh refinement/evidence action after an effect
 ;; refusal. Multiple return values and exceptions retain their original meaning.
-(def (observe! owner observer)
+(def (observe! (owner : %publication) (observer : :procedure))
   (observe-joint! owner (lambda (state) (observer (snapshot-graph state)))))
 
 ;; Retry refinement/evidence against one current graph/metadata pair, without closure.
-(def (observe-joint! owner observer)
+(def (observe-joint! (owner : %publication) (observer : :procedure))
   (with-publication owner (lambda (state) (check-current (snapshot-graph state)) (observer state))))
 
 ;; Requests must be guarded staging actions over the existing selective closure.
@@ -64,7 +64,7 @@
 ;; cannot leave other entry points pointing at a retired graph. A graph failure
 ;; leaves the old head installed and never invokes the observer. No automatic retry,
 ;; callback-effect rollback or atomic graph-plus-effect transaction is provided.
-(def (submit! owner request observer)
+(def (submit! (owner : %publication) (request : :procedure) (observer : :procedure))
   (submit-joint! owner
     (lambda (state) (values (request (snapshot-graph state)) (snapshot-metadata state)))
     (lambda (state) (observer (snapshot-graph state)))))
@@ -73,7 +73,7 @@
 ;; current by ONE snapshot write before any external observer, including a refusing
 ;; observer. Preparation/admission failures happen before that write. Callbacks must
 ;; use the existing guarded graph closure protocol and caller-serialized access.
-(def (submit-joint! owner request observer)
+(def (submit-joint! (owner : %publication) (request : :procedure) (observer : :procedure))
   (with-publication owner
     (lambda (state)
       (defvalues (graph metadata) (request state))

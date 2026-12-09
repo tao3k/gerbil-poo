@@ -2,7 +2,7 @@
 ;; by dichotomizing the exponent e.
 ;; Note: not safe vs side-channel leak for cryptographic use unless mul is, and n is specified,
 ;; and the suggested modification is made (and even then, be sure to use a constant-time if)
-(def (mul-expt<-mul mul a x e (n (integer-length e)))
+(def (mul-expt<-mul (mul : :procedure) a x (e : :integer) (n (integer-length e)))
   (cond
    ((positive? n)
     (let loop ((i 0) (a a) (x x))
@@ -19,7 +19,7 @@
 
 ;; Compute a*x^e where multiplication is given by mul, inversion by inv, and e is a relative integer,
 ;; by dichotomizing the exponent e.
-(def (mul-expt<-mul-inv mul inv a x e)
+(def (mul-expt<-mul-inv (mul : :procedure) (inv : :procedure) a x (e : :integer))
   (if (negative? e)
     (mul-expt<-mul mul a (inv x) (- e))
     (mul-expt<-mul mul a x e)))

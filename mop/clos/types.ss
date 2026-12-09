@@ -69,37 +69,40 @@
 (def (clos-prototype type-value kind-value)
   (.o .type: type-value kind: kind-value schema: 'v1))
 
-(def (natural? value)
-  (and (exact-integer? value) (>= value 0)))
+(def (natural? value) => :boolean
+  (if (and (exact-integer? value) (>= value 0)) #t #f))
 
-(def (symbol-or-false? value)
-  (or (not value) (symbol? value)))
+(def (symbol-or-false? value) => :boolean
+  (if (or (not value) (symbol? value)) #t #f))
 
-(def (any-value? _value) #t)
+(def (any-value? _value) => :boolean #t)
 
-(def (procedure-or-false? value)
-  (or (not value) (procedure? value)))
+(def (procedure-or-false? value) => :boolean
+  (if (or (not value) (procedure? value)) #t #f))
 
-(def (string-or-false? value)
-  (or (not value) (string? value)))
+(def (string-or-false? value) => :boolean
+  (if (or (not value) (string? value)) #t #f))
 
-(def (symbol-list? value)
-  (and (list? value) (andmap symbol? value)))
+(def (symbol-list? value) => :boolean
+  (if (and (list? value) (andmap symbol? value)) #t #f))
 
-(def (specializer-kind? value)
+(def (specializer-kind? value) => :boolean
   (if (memq value '(any class prototype eql)) #t #f))
 
-(def (method-combination? value)
-  (and (object? value)
-       (prototype-instance? (.ref ClosMethodCombination 'proto) value)))
+(def (method-combination? value) => :boolean
+  (if (and (object? value)
+           (prototype-instance? (.ref ClosMethodCombination 'proto) value))
+    #t #f))
 
-(def (generic-protocol? value)
-  (and (object? value)
-       (prototype-instance? (.ref ClosGenericProtocol 'proto) value)))
+(def (generic-protocol? value) => :boolean
+  (if (and (object? value)
+           (prototype-instance? (.ref ClosGenericProtocol 'proto) value))
+    #t #f))
 
-(def (specializers? value)
-  (and (list? value)
-       (andmap (cut element? ClosSpecializer <>) value)))
+(def (specializers? value) => :boolean
+  (if (and (list? value)
+           (andmap (cut element? ClosSpecializer <>) value))
+    #t #f))
 
 (def (clos-lambda-list-element? candidate)
   (and (prototype-instance? (.ref ClosLambdaList 'proto) candidate)

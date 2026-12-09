@@ -17,7 +17,7 @@
 (def closed-steps closed-fragments-steps)
 ;; Check optional finite lens domains on every visited raw state. This is additional
 ;; operational admission; general laws require the separate universal Lean premises.
-(def (check-state checks state)
+(def (check-state (checks : :list) state)
   (unless (null? checks)
     (%with-application-table-seeds
       (lambda () (for-each (lambda (check) (run-lens-check check [state])) checks)))))
@@ -30,17 +30,18 @@
   (try
     (unless (and (exact-integer? budget) (>= budget 0) (list? checks) (andmap lens-check? checks))
       (error "nonnegative closure budget and finite lens checks required"))
-    (with-fragment-sources prepared (lambda () (with-lens-checks checks (lambda ()
-      (let loop ((current seed))
-        (if (= steps budget) (values #f (make-closure-failure 'budget steps #f))
-          (begin
-            (check-state checks current)
-            (let (next (step-fragments prepared current base))
-              (set! steps (+ steps 1))
-              (check-state checks next)
-              (if (equal? next current)
-                (values (make-closed-fragments prepared base current (observe-fragments prepared current current 0) steps) #f)
-                (loop next))))))))))
+    (using ((budget :- :integer) (checks :- :list))
+      (with-fragment-sources prepared (lambda () (with-lens-checks checks (lambda ()
+        (let loop ((current seed))
+          (if (= steps budget) (values #f (make-closure-failure 'budget steps #f))
+            (begin
+              (check-state checks current)
+              (let (next (step-fragments prepared current base))
+                (set! steps (+ steps 1))
+                (check-state checks next)
+                (if (equal? next current)
+                  (values (make-closed-fragments prepared base current (observe-fragments prepared current current 0) steps) #f)
+                  (loop next)))))))))))
     (catch (cause)
       (values #f (make-closure-failure (if (lens-law-failure? cause) 'lens 'source) steps cause)))))
 ;; Stage a whole candidate before replacing the published receipt. Any source,
@@ -51,7 +52,7 @@
   (values (if failure old candidate) failure))
 ;; Gerbil Reader/FUN introduction: successful closure is one value for .map/.bind;
 ;; a typed refusal raises before selecting the remaining observation chain.
-(def (closure-action prepared base budget checks: (checks []))
+(def (closure-action prepared base budget checks: (checks [])) => :procedure
   (lambda (seed)
     (defvalues (closed failure) (close-fragments prepared base seed budget checks: checks))
     (if failure (raise failure) closed)))

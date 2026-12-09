@@ -21,13 +21,11 @@
 (def +clos-unspecified-generic-option+
   (cons 'clos 'unspecified-generic-option))
 
-;; : (forall (a) (-> a a a))
 (def (option-or-current option current)
   (if (eq? option +clos-unspecified-generic-option+) current option))
 
-;; : (-> ClosGenericFunction GenericFunctionOptions ClosGenericFunction)
 (def (generic-configuration-template
-      current-value required-value rest-value optional-value key-value key-values
+      (current-value : object) required-value rest-value optional-value key-value key-values
       allow-other-keys-value precedence-value combination-value protocol-value)
   (let (lambda-list-value (.ref current-value 'lambda-list))
     (clos-generic-function
@@ -50,7 +48,7 @@
      protocol: (option-or-current protocol-value
                                   (.ref current-value 'protocol)))))
 
-(def (prepare-generic-edits current-value template-value)
+(def (prepare-generic-edits (current-value : object) (template-value : object))
   (def methods (.ref current-value 'methods))
   (%with-slot-edit-protection methods
     (lambda ()
@@ -133,7 +131,6 @@
   (%publish-slot-edits! edits)
   current-value)
 
-;; : (-> Symbol GenericFunctionOptions ClosGenericFunction)
 (def (initial-generic identity-value required-value rest-value optional-value
                       key-value key-values allow-other-keys-value
                       precedence-value combination-value protocol-value)

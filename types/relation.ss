@@ -23,7 +23,7 @@
 ;; Mu X n F denotes n applications of F to Never. The self request decreases n;
 ;; every copied term spends shared work, so branching expansion cannot evade quota.
 ;; No host recursive descriptor knot or active-pair coinductive success is used.
-(def (unfold-type term work)
+(def (unfold-type (term : :pair) (work : :procedure))
   (let* ((name (cadr term)) (depth (caddr term)) (body (cadddr term))
          (program (.cc recursive.Generator. input: Any output: Any
            generate: (lambda (level)
@@ -40,7 +40,7 @@
 
 ;; Expand only explicit guarded Mu and splice explicit Object row substitutions.
 ;; Disjointness/kind failures invalidate an assignment; exhaustion always escapes.
-(def (normalize-type term work)
+(def (normalize-type term (work : :procedure))
   (work)
   (cond ((not (pair? term)) term)
         ((eq? (car term) 'Mu) (normalize-type (unfold-type term work) work))
@@ -58,7 +58,7 @@
 
 ;; Admit a finite symbolic method path under the request's existing quota.
 ;; The caller decides ownership; this shared check executes no source getter.
-(def (check-function-path path work)
+(def (check-function-path path (work : :procedure))
   (bounded-type-data path work)
   (unless (and (list? path) (andmap symbol? path))
     (refuse-type 'malformed "Signature path must contain field names" path))
@@ -67,7 +67,7 @@
 ;; Select a declared Function through explicit Object fields. An unresolved row
 ;; tail or Type variable cannot invent a named signature before substitution.
 ;; Callers validate syntax with their own variable set before this shared walk.
-(def (function-expression expression path work (missing 'unsupported))
+(def (function-expression expression path (work : :procedure) (missing : :symbol := 'unsupported))
   (check-function-path path work)
   (let walk ((term expression) (path path))
     (work)
@@ -85,11 +85,11 @@
 ;; path's kind/layout. Literal names are not variables: capture-free substitution
 ;; detects only actual Type positions. Fixed absent paths still refuse up front.
 ;; Candidate projection later uses function-expression with bounds refusal.
-(def (function-template expression path variables work)
+(def (function-template expression path (variables : :list) (work : :procedure))
   (check-function-path path work)
   ;; A private false marker detects free Type parameters without unfolding Mu.
-  (def (dependent? term)
-    (not (equal? term (substitute-type term (map (lambda (name) (cons name #f)) variables) work))))
+  (def (dependent? term) => :boolean
+    (if (not (equal? term (substitute-type term (map (lambda (name) (cons name #f)) variables) work))) #t #f))
   (let walk ((term expression) (remaining path))
     (work)
     (cond
@@ -110,25 +110,25 @@
 ;; covariant List/Tuple observations; covered Function inputs contravariant,
 ;; outputs covariant, with exact multiple-value counts. False means no rule here,
 ;; not a counterexample to arbitrary predicate inclusion or mutable-slot writes.
-(def (subtype-expression? source target (budget 8192))
+(def (subtype-expression? source target (budget 8192)) => :boolean
   (def work (type-work budget))
-  (call-with-type-inputs [source target] work (cut subtype/checked? <> <> work)))
+  (if (call-with-type-inputs [source target] work (cut subtype/checked? <> <> work)) #t #f))
 
 ;; Own EVERY public operand before live catalog admission can call observers.
 ;; Gerbil's ordered map and apply compose the existing bounded copier with the
 ;; original checker/compiler. Leaf identities, original errors and one quota stay
 ;; intact; internal inference already owns its syntax and avoids another copy.
-(def (call-with-type-inputs inputs work consume)
+(def (call-with-type-inputs (inputs : :list) (work : :procedure) (consume : :procedure))
   (def captured (map-in-order (cut capture-type-data <> work) inputs))
   (call-with-current-catalogs work (lambda () (apply consume captured)) #t))
 
 ;; Recursive comparisons share their caller's quota, including inference search.
 ;; This is exported only through the main judgment above; no active-pair success
 ;; shortcut admits recursive types, CaseFunction shadowing or opaque predicates.
-(def (subtype/checked? source target work)
+(def (subtype/checked? source target (work : :procedure)) => :boolean
   ;; Substitution can introduce new Mu nesting: recheck the complete ground terms.
   (type-expression source [] work) (type-expression target [] work)
-  (compare-types (normalize-type source work) (normalize-type target work) work))
+  (if (compare-types (normalize-type source work) (normalize-type target work) work) #t #f))
 
 ;; Numeric families reuse literal bounds, independent of mutable Type methods.
 ;; A false result means nonnumeric; a pair of false bounds means all integers.
@@ -139,44 +139,47 @@
         ((UIntN IntN) (fixed-integer-bounds term))
         ((Z/) (cons 0 (1- (cadr term)))) (else #f)))))))
 ;; Empty ranges are numeric bottom, not work failure or a universal fallback.
-(def (empty-range? bounds)
-  (and (car bounds) (cdr bounds) (> (car bounds) (cdr bounds))))
+(def (empty-range? bounds) => :boolean
+  (if (and (car bounds) (cdr bounds) (> (car bounds) (cdr bounds))) #t #f))
 ;; Intrinsic number?/real?/rational?/flonum? inclusion shares the existing integer view.
 ;; No ancestry is inspected, no values are coerced, and neither rational nor
 ;; floating values become exact integers. Interval inclusion checks endpoints.
-(def (numeric-subtype? source target)
+(def (numeric-subtype? source target) => :boolean
   (def left (numeric-bounds source)) (def right (numeric-bounds target))
-  (cond ((eq? target 'Number) (and (or left (memq source '(Number Real Rational Float))) #t))
-        ((eq? target 'Real) (and (or left (memq source '(Real Rational Float))) #t))
-        ((eq? target 'Rational) (and (or left (eq? source 'Rational)) #t))
-        (else
-          (and left right
-            (or (empty-range? left)
-                (and (or (not (car right)) (and (car left) (<= (car right) (car left))))
-                     (or (not (cdr right)) (and (cdr left) (<= (cdr left) (cdr right))))))))))
+  (if (cond ((eq? target 'Number) (or left (memq source '(Number Real Rational Float))))
+            ((eq? target 'Real) (or left (memq source '(Real Rational Float))))
+            ((eq? target 'Rational) (or left (eq? source 'Rational)))
+            (else
+              (and left right
+                (or (empty-range? left)
+                    (and (or (not (car right)) (and (car left) (<= (car right) (car left))))
+                         (or (not (cdr right)) (and (cdr left) (<= (cdr left) (cdr right)))))))))
+    #t #f))
 ;; A finite literal target covers a range only when every integer is present.
 ;; Reject unbounded/oversized intervals before reusing Enum's first-index table;
 ;; duplicate and noninteger literals cannot fill holes. Charge preparation and
 ;; every visited integer to the existing shared quota, never to endpoint size.
-(def (range-literals-subtype? source values work)
+(def (range-literals-subtype? source (items : :list) (work : :procedure)) => :boolean
   (def bounds (numeric-bounds source))
-  (and bounds
-    (or (empty-range? bounds)
-      (and (car bounds) (cdr bounds)
-        (<= (1+ (- (cdr bounds) (car bounds))) (length values))
-        (begin
-          (for-each (lambda (_) (work)) values)
-          (let (index (first-index-hash<-vector (list->vector values)))
-            (let loop ((value (car bounds)))
-              (work)
-              (or (> value (cdr bounds))
-                  (and (hash-key? index value) (loop (1+ value)))))))))))
+  (if (and bounds
+        (or (empty-range? bounds)
+          (and (car bounds) (cdr bounds)
+            (<= (1+ (- (cdr bounds) (car bounds))) (length items))
+            (begin
+              (for-each (lambda (_) (work)) items)
+              (let (index (first-index-hash<-vector (list->vector items)))
+                (let loop ((value (car bounds)))
+                  (work)
+                  (or (> value (cdr bounds))
+                      (and (hash-key? index value) (loop (1+ value))))))))))
+    #t #f))
 ;; Intrinsic flat validators preserve values. Source admission stays separate
 ;; from token transport; public Union-to-Union descriptor identity is invariant.
-(def (flat-type? term)
-  (if (pair? term)
-    (case (car term) ((Exactly Enum IntegerRange Z/ UIntN IntN BytesN) #t) ((Union) (andmap flat-type? (cdr term))) (else #f))
-    (and (scalar-recognizer term) #t)))
+(def (flat-type? term) => :boolean
+  (if (if (pair? term)
+        (case (car term) ((Exactly Enum IntegerRange Z/ UIntN IntN BytesN) #t) ((Union) (andmap flat-type? (cdr term))) (else #f))
+        (scalar-recognizer term))
+    #t #f))
 ;; Numeric families share their symbolic interval view; Bool has exactly two
 ;; intrinsic values. String/Symbol/Keyword require a same-family flat branch;
 ;; finite literals cannot cover their infinite domains. Other finite literal
@@ -184,15 +187,17 @@
 ;; No descriptor kind is collapsed.
 ;; Keyword/escape transport, ordered Union identity and wrapper admission retain
 ;; their existing judgments; coverage does not execute user recognizers.
-(def (flat-union-source? source work)
-  (or (and (memq source '(Number Real Rational Float Bool String Symbol Keyword Null Unit Bytes Bytes32 Bytes64)) #t) (and (numeric-bounds source) #t)
-      (and (pair? source) (eq? (car source) 'BytesN))
-      (and (pair? source) (memq (car source) '(Exactly Enum))
-           (keyword-stable-type? source work))))
+(def (flat-union-source? source (work : :procedure)) => :boolean
+  (if (or (memq source '(Number Real Rational Float Bool String Symbol Keyword Null Unit Bytes Bytes32 Bytes64))
+          (numeric-bounds source)
+          (and (pair? source) (eq? (car source) 'BytesN))
+          (and (pair? source) (memq (car source) '(Exactly Enum))
+               (keyword-stable-type? source work)))
+    #t #f))
 ;; Project numeric coverage without altering the ordered descriptor tree.
 ;; Preserve unbounded endpoints; literal integers become singleton pieces.
 ;; Other admitted flat scalars contain no integers. No user recognizer executes.
-(def (union-range-pieces term work)
+(def (union-range-pieces term (work : :procedure))
   (work)
   (cond ((numeric-bounds term) => (lambda (bounds)
           (list bounds)))
@@ -206,7 +211,7 @@
 ;; Subtract one closed integer interval, retaining at most two ordered residuals.
 ;; False lower/upper endpoints mean negative/positive infinity. Only finite
 ;; endpoints are shifted; empty/disjoint covers change nothing.
-(def (subtract-range source covered)
+(def (subtract-range (source : :pair) (covered : :pair))
   (def lower (car source)) (def upper (cdr source))
   (def left (car covered)) (def right (cdr covered))
   (if (or (empty-range? covered) (and upper left (< upper left))
@@ -219,78 +224,83 @@
 ;; Work depends on descriptor pieces, never the number of integers in a range.
 ;; Preparation and every residual visit share the original quota; exhaustion
 ;; escapes as a refusal and cannot be mistaken for a gap or complete coverage.
-(def (range-union-subtype? source branches work)
+(def (range-union-subtype? source (branches : :list) (work : :procedure)) => :boolean
   (def bounds (numeric-bounds source))
-  (and bounds
-    (or (empty-range? bounds)
-      (null? (foldl (lambda (covered remaining)
-        (append-map (lambda (piece) (work) (subtract-range piece covered)) remaining))
-        (list bounds)
-        (append-map (cut union-range-pieces <> work) branches))))))
+  (if (and bounds
+        (or (empty-range? bounds)
+          (null? (foldl (lambda (covered remaining)
+            (append-map (lambda (piece) (work) (subtract-range piece covered)) remaining))
+            (list bounds)
+            (append-map (cut union-range-pieces <> work) branches)))))
+    #t #f))
 ;; Decide singleton inclusion without executing a user predicate or constructor.
-(def (literal-in-type? value term work)
+(def (literal-in-type? value term (work : :procedure)) => :boolean
   (work)
-  (cond ((scalar-recognizer term) => (lambda (recognize) (recognize value)))
-        (else (and (pair? term)
-          (case (car term)
-            ((IntegerRange Z/ UIntN IntN)
-             (let (bounds (numeric-bounds term))
-               (and (exact-integer? value) (or (not (car bounds)) (<= (car bounds) value))
-                    (or (not (cdr bounds)) (<= value (cdr bounds))))))
-            ((Exactly) (equal? value (cadr term)))
-            ((Enum) (and (member value (cdr term)) #t))
-            ((Union) (ormap (cut literal-in-type? value <> work) (cdr term)))
-            (else #f))))))
+  (if (cond ((scalar-recognizer term) => (lambda (recognize) (recognize value)))
+            (else (and (pair? term)
+              (case (car term)
+                ((IntegerRange Z/ UIntN IntN)
+                 (let (bounds (numeric-bounds term))
+                   (and (exact-integer? value) (or (not (car bounds)) (<= (car bounds) value))
+                        (or (not (cdr bounds)) (<= value (cdr bounds))))))
+                ((Exactly) (equal? value (cadr term)))
+                ((Enum) (member value (cdr term)))
+                ((Union) (ormap (cut literal-in-type? value <> work) (cdr term)))
+                (else #f)))))
+    #t #f))
 ;; Bytes validation is identity-preserving; mutable contents never enter literal
 ;; metadata or a value cache. Only the carrier and immutable vector length matter.
-(def (byte-type? term)
-  (or (and (memq term '(Bytes Bytes32 Bytes64)) #t)
-      (and (pair? term) (eq? (car term) 'BytesN))))
+(def (byte-type? term) => :boolean
+  (if (or (memq term '(Bytes Bytes32 Bytes64))
+          (and (pair? term) (eq? (car term) 'BytesN)))
+    #t #f))
 ;; Finite fixed-length branches cover a fixed source only at that same length.
 ;; An unbounded Bytes source requires a whole Bytes branch; no finite length list
 ;; can cover every vector. Ordered target traversal remains the shared flat rule.
-(def (byte-subtype? source target work)
+(def (byte-subtype? source target (work : :procedure)) => :boolean
   (def left (or (descriptor-alias source) source))
   (def right (or (descriptor-alias target) target))
-  (cond ((eq? right 'Bytes) #t)
-        ((and (pair? right) (eq? (car right) 'BytesN))
-         (and (pair? left) (= (cadr left) (cadr right))))
-        ((and (pair? target) (eq? (car target) 'Union))
-         (ormap (cut flat-subtype? source <> work) (cdr target)))
-        (else #f)))
+  (if (cond ((eq? right 'Bytes) #t)
+            ((and (pair? right) (eq? (car right) 'BytesN))
+             (and (pair? left) (= (cadr left) (cadr right))))
+            ((and (pair? target) (eq? (car target) 'Union))
+             (ormap (cut flat-subtype? source <> work) (cdr target)))
+            (else #f))
+    #t #f))
 ;; Inclusion distributes only over the proven identity-preserving flat fragment.
 ;; An explicit Any source still cannot replace a narrower field or signature.
-(def (flat-subtype? source target work)
+(def (flat-subtype? source target (work : :procedure)) => :boolean
   (work)
-  (cond ((equal? source target) #t)
-        ((or (eq? source 'Never) (eq? target 'Any)) #t)
-        ;; The private finite view reuses literal membership without rewriting
-        ;; the public Bool descriptor or interpreting false as missing data.
-        ((eq? source 'Null) (literal-in-type? [] target work))
-        ((eq? source 'Unit) (literal-in-type? (void) target work))
-        ((byte-type? source) (byte-subtype? source target work))
-        ((eq? source 'Bool) (flat-subtype? '(Enum #f #t) target work))
-        ((and (pair? source) (eq? (car source) 'Union))
-         (andmap (cut flat-subtype? <> target work) (cdr source)))
-        ((and (pair? source) (memq (car source) '(Exactly Enum)))
-         (andmap (cut literal-in-type? <> target work) (cdr source)))
-        ((and (pair? target) (memq (car target) '(Exactly Enum)))
-         (range-literals-subtype? source (cdr target) work))
-        ((and (pair? target) (eq? (car target) 'Union))
-         (or (ormap (cut flat-subtype? source <> work) (cdr target))
-             ;; Every Gerbil real is rational or a flonum. Exceptional flonums
-             ;; are not rational; retain BOTH obligations and target order under
-             ;; the original quota. No literal floating-point metadata is needed.
-             (and (eq? source 'Real)
-                  (flat-subtype? 'Rational target work)
-                  (flat-subtype? 'Float target work))
-             (range-union-subtype? source (cdr target) work)))
-        (else (numeric-subtype? source target))))
+  (if (cond ((equal? source target) #t)
+            ((or (eq? source 'Never) (eq? target 'Any)) #t)
+            ;; The private finite view reuses literal membership without rewriting
+            ;; the public Bool descriptor or interpreting false as missing data.
+            ((eq? source 'Null) (literal-in-type? [] target work))
+            ((eq? source 'Unit) (literal-in-type? (void) target work))
+            ((byte-type? source) (byte-subtype? source target work))
+            ((eq? source 'Bool) (flat-subtype? '(Enum #f #t) target work))
+            ((and (pair? source) (eq? (car source) 'Union))
+             (andmap (cut flat-subtype? <> target work) (cdr source)))
+            ((and (pair? source) (memq (car source) '(Exactly Enum)))
+             (andmap (cut literal-in-type? <> target work) (cdr source)))
+            ((and (pair? target) (memq (car target) '(Exactly Enum)))
+             (range-literals-subtype? source (cdr target) work))
+            ((and (pair? target) (eq? (car target) 'Union))
+             (or (ormap (cut flat-subtype? source <> work) (cdr target))
+                 ;; Every Gerbil real is rational or a flonum. Exceptional flonums
+                 ;; are not rational; retain BOTH obligations and target order under
+                 ;; the original quota. No literal floating-point metadata is needed.
+                 (and (eq? source 'Real)
+                      (flat-subtype? 'Rational target work)
+                      (flat-subtype? 'Float target work))
+                 (range-union-subtype? source (cdr target) work)))
+            (else (numeric-subtype? source target)))
+    #t #f))
 
 ;; Object fields are required; Record fields carry explicit presence metadata.
 ;; Syntax admission already rejects duplicate names and unknown presence markers.
-(def (field-required? field)
-  (or (null? (cddr field)) (eq? (caddr field) 'required)))
+(def (field-required? field) => :boolean
+  (if (or (null? (cddr field)) (eq? (caddr field) 'required)) #t #f))
 
 ;; Decide only witnessed emptiness of admitted, normalized finite data Types.
 ;; Products need one impossible mandatory child; alternatives need every child
@@ -298,67 +308,70 @@
 ;; remain inhabited or unknown. No mutable descriptor/user predicate is invoked.
 ;; Shared work is charged even for a negative result; Mu means only its explicit
 ;; finite approximant, never a claim about an unrestricted recursive fixed point.
-(def (empty-type? term work)
+(def (empty-type? term (work : :procedure)) => :boolean
   (work)
-  (cond ((eq? term 'Never) #t)
-        ((not (pair? term)) #f)
-        (else
-          (case (car term)
-            ;; Empty literal alternatives and empty dependent-Type directories admit no value.
-            ;; A nonempty directory remains opaque: never run its payload recognizers.
-            ((Enum TypeValuePair) (null? (cdr term)))
-            ((IntegerRange) (empty-range? (range-bounds term)))
-            ((Tuple Pair) (ormap (cut empty-type? <> work) (cdr term)))
-            ((Union Or) (andmap (cut empty-type? <> work) (cdr term)))
-            ((Sum) (let loop ((entries (cdr term)))
-                     (or (null? entries)
-                         (and (empty-type? (cadr entries) work) (loop (cddr entries))))))
-            ((Object Record) (ormap (lambda (field)
-                              (work)
-                              (and (field-required? field) (empty-type? (cadr field) work)))
-                              (cadr term)))
-            (else #f)))))
+  (if (cond ((eq? term 'Never) #t)
+            ((not (pair? term)) #f)
+            (else
+              (case (car term)
+                ;; Empty literal alternatives and empty dependent-Type directories admit no value.
+                ;; A nonempty directory remains opaque: never run its payload recognizers.
+                ((Enum TypeValuePair) (null? (cdr term)))
+                ((IntegerRange) (empty-range? (range-bounds term)))
+                ((Tuple Pair) (ormap (cut empty-type? <> work) (cdr term)))
+                ((Union Or) (andmap (cut empty-type? <> work) (cdr term)))
+                ((Sum) (let loop ((entries (cdr term)))
+                         (or (null? entries)
+                             (and (empty-type? (cadr entries) work) (loop (cddr entries))))))
+                ((Object Record) (ormap (lambda (field)
+                                  (work)
+                                  (and (field-required? field) (empty-type? (cadr field) work)))
+                                  (cadr term)))
+                (else #f))))
+    #t #f))
 
 ;; Descriptor identity is independent of inhabitants: direct Sum/Union sources
 ;; retain their tag/branch protocol. Other failed comparisons may use a witnessed
 ;; empty source without rewriting its descriptor kind, fields or callback Types.
-(def (empty-replacement? source target work)
-  (and (not (and (pair? source) (memq (car source) '(Union Or Sum))))
-       (or (not (and (pair? target) (eq? (car target) 'Union))) (flat-type? target))
-       (empty-type? source work)))
+(def (empty-replacement? source target (work : :procedure)) => :boolean
+  (if (and (not (and (pair? source) (memq (car source) '(Union Or Sum))))
+           (or (not (and (pair? target) (eq? (car target) 'Union))) (flat-type? target))
+           (empty-type? source work))
+    #t #f))
 
 ;; Standard symbol-keyed tables index admitted immutable field declarations.
 ;; Charge the shared quota before inserting each name; never evaluate a Slot.
-(def (field-index fields work)
+(def (field-index (fields : :list) (work : :procedure))
   (list->hash-table-eq (map-in-order (lambda (field)
     (work) (cons (car field) field)) fields)))
 
 ;; Optional presence plus a positive finite empty-child witness proves absence.
 ;; Empty collections and optional sentinels are inhabited; unknown predicates
 ;; cannot supply this evidence. The original descriptor and shared quota remain.
-(def (absent-field? field work)
-  (and (not (field-required? field)) (empty-type? (cadr field) work)))
+(def (absent-field? field (work : :procedure)) => :boolean
+  (if (and (not (field-required? field)) (empty-type? (cadr field) work)) #t #f))
 
 ;; One observational protocol for Object rows and required/optional Record slots.
 ;; Closed targets require a closed source; extra keys need proved absence. Missing
 ;; optional targets are safe only for closed sources: an open source could hide
 ;; that name with an incompatible value. Supplied fields retain readable variance;
 ;; this rule grants neither mutable writes nor arbitrary callback implication.
-(def (row-related? source target relate work)
+(def (row-related? (source : :pair) (target : :pair) (relate : :procedure) (work : :procedure)) => :boolean
   (def left (field-index (cadr source) work))
   (def right (field-index (cadr target) work))
   (def closed? (eq? (caddr source) 'closed))
-  (and (or (eq? (caddr target) 'open)
-           (and closed? (andmap (lambda (field) (work)
-             (or (hash-key? right (car field)) (absent-field? field work))) (cadr source))))
-    (andmap (lambda (expected)
-      (work)
-      (cond ((hash-get left (car expected)) =>
-             (lambda (actual)
-               (and (or (not (field-required? expected)) (field-required? actual))
-                    (or (absent-field? actual work)
-                        (relate (cadr actual) (cadr expected))))))
-            (else (and closed? (not (field-required? expected)))))) (cadr target))))
+  (if (and (or (eq? (caddr target) 'open)
+               (and closed? (andmap (lambda (field) (work)
+                 (or (hash-key? right (car field)) (absent-field? field work))) (cadr source))))
+        (andmap (lambda (expected)
+          (work)
+          (cond ((hash-get left (car expected)) =>
+                 (lambda (actual)
+                   (and (or (not (field-required? expected)) (field-required? actual))
+                        (or (absent-field? actual work)
+                            (relate (cadr actual) (cadr expected))))))
+                (else (and closed? (not (field-required? expected)))))) (cadr target)))
+    #t #f))
 
 ;; Each Sum branch promises exactly two readable fields, with an open carrier:
 ;; runtime Sum accepts inherited/extra slots. Reuse the common row protocol for
@@ -367,52 +380,56 @@
 ;; obligation: original variants, runtime selection and direct Sum identity stay.
 ;; This temporary metadata view changes neither the Sum descriptor nor its wire
 ;; tag order. Open sources cannot justify closed targets or absent extra fields.
-(def (sum-row-related? source target relate work)
-  (andmap (lambda (variant)
-    (work)
-    (or (empty-type? (cdr variant) work)
-      (row-related? `(Object ((tag (Exactly ,(make-symbol (car variant))))
-                           (value ,(cdr variant))) open) target relate work)))
-    (plist->alist (cdr source))))
+(def (sum-row-related? (source : :pair) (target : :pair) (relate : :procedure) (work : :procedure)) => :boolean
+  (if (andmap (lambda (variant)
+        (work)
+        (or (empty-type? (cdr variant) work)
+          (row-related? `(Object ((tag (Exactly ,(make-symbol (car variant))))
+                               (value ,(cdr variant))) open) target relate work)))
+        (plist->alist (cdr source)))
+    #t #f))
 
 ;; Both branches of an optional source must fit one original target. Sharing
 ;; this decomposition keeps optional and ordinary targets under the same quota
 ;; and prevents a successful payload from hiding an uncovered void/false value.
-(def (optional-source-related? source target relate work)
+(def (optional-source-related? (source : :pair) target (relate : :procedure) (work : :procedure)) => :boolean
   (work)
-  (and (relate (if (eq? (car source) 'Maybe) 'Unit '(Exactly #f)) target)
-       (relate (cadr source) target)))
+  (if (and (relate (if (eq? (car source) 'Maybe) 'Unit '(Exactly #f)) target)
+           (relate (cadr source) target))
+    #t #f))
 
 ;; Optional membership is its exact sentinel or its original child membership.
 ;; Decompose optional sources, preserving BOTH obligations across different kinds.
 ;; Bool/immutable literal sources use exhaustive values, not samples or a top Type.
 ;; Other carriers lift only through the existing child relation; no Union tree,
 ;; Map key or opaque descriptor is rewritten. Each visit shares the caller quota.
-(def (optional-related? source target relate work)
+(def (optional-related? source (target : :pair) (relate : :procedure) (work : :procedure)) => :boolean
   (work)
   (def payload (cadr target))
   ;; False is data here, not a missing association. Void is not an Enum literal.
-  (def (literal-covered? value)
+  (def (literal-covered? value) => :boolean
     (work)
-    (or (and (eq? (car target) 'OrFalse) (eq? value #f))
-        (relate (list 'Exactly value) payload)))
-  (cond
-    ;; Keep the established fast covariance proof before broader decomposition.
-    ((and (pair? source) (eq? (car source) (car target))
-          (relate (cadr source) payload)) #t)
-    ((and (eq? source 'Unit) (eq? (car target) 'Maybe)) #t)
-    ((and (pair? source) (memq (car source) '(Maybe OrFalse)))
-     (optional-source-related? source target relate work))
-    ((eq? source 'Bool) (and (literal-covered? #f) (literal-covered? #t)))
-    ((and (pair? source) (memq (car source) '(Exactly Enum)))
-     (andmap literal-covered? (cdr source)))
-    (else (relate source payload))))
+    (if (or (and (eq? (car target) 'OrFalse) (eq? value #f))
+            (relate (list 'Exactly value) payload))
+      #t #f))
+  (if (cond
+        ;; Keep the established fast covariance proof before broader decomposition.
+        ((and (pair? source) (eq? (car source) (car target))
+              (relate (cadr source) payload)) #t)
+        ((and (eq? source 'Unit) (eq? (car target) 'Maybe)) #t)
+        ((and (pair? source) (memq (car source) '(Maybe OrFalse)))
+         (optional-source-related? source target relate work))
+        ((eq? source 'Bool) (and (literal-covered? #f) (literal-covered? #t)))
+        ((and (pair? source) (memq (car source) '(Exactly Enum)))
+         (andmap literal-covered? (cdr source)))
+        (else (relate source payload)))
+    #t #f))
 
 ;; Compare normalized finite terms; every required target field must be present.
 ;; Open source rows leave undeclared fields unconstrained; closed targets exclude extras.
-(def (compare-types source target work)
+(def (compare-types source target (work : :procedure)) => :boolean
   (work)
-  (or (cond
+  (if (or (cond
    ((equal? source target) #t)
    ((or (eq? target 'Any) (eq? source 'Never)) #t)
    ;; An impossible element leaves exactly nil, not an empty Type. Reuse Null's
@@ -508,11 +525,12 @@
       ((Union Or) #f)
       (else #f)))
    (else #f))
-    (empty-replacement? source target work)))
+    (empty-replacement? source target work))
+    #t #f))
 
 ;; Project raw Type positions to the EXISTING shape selector/argument normalizer.
 ;; These temporary objects are shape views, not new Types or dispatch certificates.
-(def (signature-view term)
+(def (signature-view (term : :pair))
   (call-with-function-types term
     (lambda (outputs inputs optional keywords required rest)
       (.o bind-these: #f outputs: outputs inputs: inputs optional: optional
@@ -520,26 +538,27 @@
 
 ;; Shared structural views feed inference and coverage through the same existing
 ;; Function selector/normalizer. They do not construct Types or certificates.
-(def (function-signatures term)
+(def (function-signatures (term : :pair))
   (map-in-order signature-view (if (eq? (car term) 'Function) (list term) (cdr term))))
 
 ;; Recognized ground Types exclude outer keyword/escape tokens without calling
 ;; user recognizers. Containers keep their outer carrier even when their payload
 ;; is Any; Maybe/OrFalse and Union can expose payloads, so inspect those alternatives.
 ;; Mu has already undergone the existing finite normalization/admission guard.
-(def (keyword-stable-type? term work)
+(def (keyword-stable-type? term (work : :procedure)) => :boolean
   (work)
-  (cond ((catalog-type? term) #f)
-        ((scalar-recognizer term) =>
-         (lambda (recognize)
-           (not (or (recognize mode:) (recognize #!key) (recognize #!rest)))))
-        (else (case (car term)
-          ((IntegerRange Z/ UIntN IntN BytesN) #t)
-          ((Exactly Enum) (andmap (lambda (value) (not (or (keyword? value) (eq? value #!key) (eq? value #!rest)))) (cdr term)))
-          ((Maybe OrFalse) (keyword-stable-type? (cadr term) work))
-          ((Union Or) (andmap (cut keyword-stable-type? <> work) (cdr term)))
-          ((List Tuple Pair TypeValuePair Map Sum Record Object Function CaseFunction) #t)
-          (else #f)))))
+  (if (cond ((catalog-type? term) #f)
+            ((scalar-recognizer term) =>
+             (lambda (recognize)
+               (not (or (recognize mode:) (recognize #!key) (recognize #!rest)))))
+            (else (case (car term)
+              ((IntegerRange Z/ UIntN IntN BytesN) #t)
+              ((Exactly Enum) (andmap (lambda (value) (not (or (keyword? value) (eq? value #!key) (eq? value #!rest)))) (cdr term)))
+              ((Maybe OrFalse) (keyword-stable-type? (cadr term) work))
+              ((Union Or) (andmap (cut keyword-stable-type? <> work) (cdr term)))
+              ((List Tuple Pair TypeValuePair Map Sum Record Object Function CaseFunction) #t)
+              (else #f))))
+    #t #f))
 
 ;; Only the raw transport judgment uses extensional flat-origin inclusion:
 ;; identity validators cannot alter earlier branch wrapping or normalization.
@@ -550,7 +569,7 @@
 ;; values. Complete ordered child projection refuses any wrapping/opaque branch.
 ;; Public descriptor comparisons and original candidate metadata never use this
 ;; view. Every visit shares the existing work counter; no Any is synthesized.
-(def (flat-origin-view type work)
+(def (flat-origin-view type (work : :procedure))
   (work)
   (cond
     ((and (pair? type) (memq (car type) '(Union Or)))
@@ -564,7 +583,7 @@
 
 ;; Reuse the existing intrinsic inclusion solver after both complete projections.
 ;; Unknown/wrapping origins retain their original comparison, not a wider view.
-(def (raw-origin-subtype? source target work)
+(def (raw-origin-subtype? source target (work : :procedure)) => :boolean
   (def left (flat-origin-view source work))
   (def right (flat-origin-view target work))
   (if (and left right) (flat-subtype? left right work) (compare-types source target work)))
@@ -574,7 +593,7 @@
 ;; Flat Union alternatives are identity validators, so removing token-only arms
 ;; preserves their ordinary values. Opaque/wrapper-bearing carriers stay bounded
 ;; overapproximations. Explicit Any remains explicit; no complement is invented.
-(def (ordinary-origin type work)
+(def (ordinary-origin type (work : :procedure))
   (def view (flat-origin-view type work))
   ;; Restrict one completed view, without reprojecting each nested subtree.
   ;; False and void stay ordinary data; only actual keyword/escape tokens vanish.
@@ -604,7 +623,7 @@
 ;; std/struct/dag. Unlike walk-dag, this worklist admits cycles: an explored node
 ;; records outgoing arrows, never a successful subtype result. Each pop consumes
 ;; the caller's quota; the whole request-local graph is discarded on exhaustion.
-(def (raw-reachable starts arrows target work)
+(def (raw-reachable (starts : :list) (arrows : :procedure) (target : :procedure) (work : :procedure))
   (def visited (make-hash-table))
   (let visit ((pending starts))
     (unless (null? pending)
@@ -619,7 +638,7 @@
 
 ;; Construct the decoder/arity product, its reverse arrows and legal endings.
 ;; Exact and saturated counters share this grammar; no subtype is admitted here.
-(def (raw-graph expected row raw-count limits work)
+(def (raw-graph expected (row : :pair) (raw-count : :fixnum) (limits : :pair) (work : :procedure))
   (def positions (list->vector (car row)))
   (def position-count (vector-length positions))
   (def bounded-positions? (<= position-count (cdr limits)))
@@ -630,7 +649,7 @@
   (def emptiness (make-hash-table))
   (def endings [])
   ;; At the saturated decoded position, only the target's declared rest repeats.
-  (def (position-type index)
+  (def (position-type (index : :fixnum))
     (if (< index position-count) (vector-ref positions index) (.get expected rest)))
   ;; Cache only completed ordinary restrictions, including an explicit Never.
   (def (ordinary-type type)
@@ -638,31 +657,32 @@
   ;; Share the positive finite witness with ordinary replacement. Cache completed
   ;; true/false results only within this graph, using Gerbil's presence-aware
   ;; hash protocol. Unknown carriers remain live; exhaustion installs no answer.
-  (def (empty-origin? type)
-    (hash-ensure-ref emptiness type (cut empty-type? type work)))
+  (def (empty-origin? type) => :boolean
+    (if (hash-ensure-ref emptiness type (cut empty-type? type work)) #t #f))
   ;; Necessary exact-region bounds prune unreachable suffix sizes early. Rest
   ;; mode has no further keyword interpretation, hence exactly one token/value.
-  (def (feasible? position keys offset rest?)
+  (def (feasible? (position : :fixnum) (keys : :list) (offset : :fixnum) rest?) => :boolean
     (work)
-    (and (or (not bounded-raw?) (<= offset raw-count))
-      (or (not bounded-positions?)
-        (let ((remaining (- position-count position)) (raw-left (- raw-count offset)))
-          (and (>= remaining 0)
-            (if bounded-raw?
-              (if rest? (= raw-left remaining)
-                (and (<= (+ remaining (* 2 (length keys))) raw-left)
-                     (<= raw-left (+ (* 2 remaining) (* 2 (length keys)) 1))))
-              (>= (+ offset (if rest? remaining
-                           (+ (* 2 remaining) (* 2 (length keys)) 1))) raw-count)))))))
+    (if (and (or (not bounded-raw?) (<= offset raw-count))
+          (or (not bounded-positions?)
+            (let ((remaining (- position-count position)) (raw-left (- raw-count offset)))
+              (and (>= remaining 0)
+                (if bounded-raw?
+                  (if rest? (= raw-left remaining)
+                    (and (<= (+ remaining (* 2 (length keys))) raw-left)
+                         (<= raw-left (+ (* 2 remaining) (* 2 (length keys)) 1))))
+                  (>= (+ offset (if rest? remaining
+                               (+ (* 2 remaining) (* 2 (length keys)) 1))) raw-count))))))
+      #t #f))
   ;; Emit the exact one/two-token prefix and its counter successor, or no edge.
-  (def (edge position keys offset rest? origins)
+  (def (edge (position : :fixnum) (keys : :list) (offset : :fixnum) rest? (origins : :list))
     (def next-offset (+ offset (length origins)))
     (and (feasible? position keys next-offset rest?)
       (make-raw-edge
         (list position keys (if bounded-raw? next-offset (min raw-count next-offset)) rest?) origins)))
   ;; Enumerate decoder alternatives using the existing supplied key/Type pairs.
   ;; Literal token payloads may occur after key/rest escape but never ordinary.
-  (def (successors state)
+  (def (successors (state : :list))
     (match state
       ([position keys offset rest?]
        (def type (and (or (< position position-count) (not bounded-positions?)) (position-type position)))
@@ -682,7 +702,7 @@
              (if (null? keys) (list (edge position [] offset #t '((Exactly #!rest)))) [])))))))
   ;; Register reverse arrows while exploring; the same traversal later closes
   ;; predecessors. The official hash-update! retains all shared predecessors.
-  (def (arrows state)
+  (def (arrows (state : :list))
     (match state
       ([position keys offset _rest?]
        (when (and (= position position-count) (null? keys) (= offset raw-count))
@@ -696,7 +716,7 @@
 ;; Independently check endings, predecessor closure and ordered per-slot evidence.
 ;; Even an empty initial language must carry a complete closure certificate;
 ;; merely encountering an explored cycle can never approve a call region.
-(def (raw-certificate? edges live endings initial actual at? work)
+(def (raw-certificate? (edges :~ hash-table?) (live :~ hash-table?) (endings : :list) (initial : :list) actual (at? : :procedure) (work : :procedure))
   (and (andmap (cut hash-key? live <>) endings)
     (or (not (hash-key? live initial)) actual)
     (hash-fold (lambda (state outgoing accepted?)
@@ -715,7 +735,7 @@
 ;; Normalize through the existing signature protocol, construct the product,
 ;; close predecessors, then check slot evidence. Cache only completed comparisons
 ;; with std/hash/misc: cached #f stays #f and exceptions never install an answer.
-(def (raw-inputs-related? actual expected arguments raw-arguments limits work)
+(def (raw-inputs-related? actual expected (arguments : :list) (raw-arguments : :list) (limits : :pair) (work : :procedure))
   (def row (signature.decode-arguments
     (signature.normalize-arguments expected arguments #t (lambda (formal _) formal)) #t))
   (defvalues (edges predecessors endings initial)
@@ -726,16 +746,17 @@
   (def source-rest (and actual (.get actual rest)))
   ;; Each edge origin uses its own raw offset, including the saturated rest slot.
   ;; Public Union bounds remain invariant; only identity origins use flat inclusion.
-  (def (at? index origin)
+  (def (at? (index : :fixnum) origin) => :boolean
     (work)
     (def formal (if (< index (vector-length source-fixed)) (vector-ref source-fixed index) source-rest))
-    (and formal (hash-ensure-ref admitted (cons origin formal)
-                  (cut raw-origin-subtype? origin formal work))))
+    (if (and formal (hash-ensure-ref admitted (cons origin formal)
+                      (cut raw-origin-subtype? origin formal work)))
+      #t #f))
   (raw-certificate? edges live endings initial actual at? work))
 
 ;; Keyword sources still require stable supplied target carriers. Plain sources
 ;; use value-sensitive raw origin checks, preserving the exact selected clause.
-(def (function-wire-related? actual expected arguments source-mode? target-mode? raw-arguments limits work)
+(def (function-wire-related? actual expected (arguments : :list) source-mode? target-mode? (raw-arguments : :list) (limits : :pair) (work : :procedure))
   (work)
   (if source-mode?
     (let (stable #t)
@@ -749,69 +770,73 @@
 ;; Decide shape-language inclusion in the bounded finite algebra. This checks
 ;; all allowed supplied rows, not Type inclusion or arbitrary host procedure arity.
 ;; Unsupported/malformed syntax and quota exhaustion retain their typed errors.
-(def (function-covers? source target (budget 8192))
+(def (function-covers? source target (budget 8192)) => :boolean
   (def work (type-work budget))
-  (call-with-type-inputs [source target] work
-    (lambda (source target) (function-covers/checked? source target work))))
+  (if (call-with-type-inputs [source target] work
+        (lambda (source target) (function-covers/checked? source target work)))
+    #t #f))
 
 ;; The public gate owns both signatures before either live Type is inspected.
 ;; Keep the original ordered call-language algorithm and quota in one consumer.
-(def (function-covers/checked? source target work)
+(def (function-covers/checked? source target (work : :procedure)) => :boolean
   (type-expression source [] work) (type-expression target [] work)
   (def left (normalize-type source work)) (def right (normalize-type target work))
   (unless (and (pair? left) (pair? right)
                (memq (car left) '(Function CaseFunction)) (memq (car right) '(Function CaseFunction)))
     (refuse-type 'bounds "Call coverage requires Function signatures"))
-  (signature.covers-signatures? (function-signatures left) (function-signatures right) work
-    (lambda _ #t)
-    (lambda (actual expected arguments source-mode? target-mode? raw-arguments limits)
-      ;; Direct rows ask shape coverage only, as in the same-mode judgment.
-      ;; Replacement separately checks every direct value's contravariance.
-      (or (and (not source-mode?) target-mode? actual (<= (length raw-arguments) (car limits))
-               (let (row (signature.decode-arguments arguments #t))
-                 (and (null? (cdr row)) (= (length (car row)) (length raw-arguments)))))
-          (function-wire-related? actual expected arguments source-mode? target-mode? raw-arguments limits work)))
-    ;; Shape-only admission intentionally retains even uninhabited rows.
-    (lambda _ #f)))
+  (if (signature.covers-signatures? (function-signatures left) (function-signatures right) work
+        (lambda _ #t)
+        (lambda (actual expected arguments source-mode? target-mode? raw-arguments limits)
+          ;; Direct rows ask shape coverage only, as in the same-mode judgment.
+          ;; Replacement separately checks every direct value's contravariance.
+          (or (and (not source-mode?) target-mode? actual (<= (length raw-arguments) (car limits))
+                   (let (row (signature.decode-arguments arguments #t))
+                     (and (null? (cdr row)) (= (length (car row)) (length raw-arguments)))))
+              (function-wire-related? actual expected arguments source-mode? target-mode? raw-arguments limits work)))
+        ;; Shape-only admission intentionally retains even uninhabited rows.
+        (lambda _ #f))
+    #t #f))
 
 ;; First-match selection determines BOTH sides of every row. Required/optional/
 ;; rest and provided keyword inputs are contravariant; exact-count outputs are
 ;; covariant. Shadowed later cases cannot repair an earlier incompatible clause.
-(def (function-replaces? source target work)
+(def (function-replaces? source target (work : :procedure)) => :boolean
   ;; Keep completed positive/negative witnesses local to this replacement.
   ;; Standard presence-aware lookup never treats a cached false as missing.
   (def emptiness (make-hash-table))
   ;; Normalize only supplied positions/keys through the existing binder. An
   ;; omitted optional/default or unused rest Type cannot make a live row empty.
   ;; No runtime validator or host procedure runs while collecting these Types.
-  (def (row-empty? expected arguments keyword-mode?)
+  (def (row-empty? expected (arguments : :list) keyword-mode?) => :boolean
     (work)
-    (let/cc empty
-      (signature.normalize-arguments expected arguments keyword-mode?
-        (lambda (formal placeholder)
+    (if (let/cc empty
+          (signature.normalize-arguments expected arguments keyword-mode?
+            (lambda (formal placeholder)
+              (work)
+              (when (hash-ensure-ref emptiness formal (cut empty-type? formal work)) (empty #t))
+              placeholder))
+          #f)
+      #t #f))
+  (if (signature.covers-signatures? (function-signatures source) (function-signatures target) work
+        (lambda (actual expected arguments source-mode? target-mode? _raw-arguments limits)
           (work)
-          (when (hash-ensure-ref emptiness formal (cut empty-type? formal work)) (empty #t))
-          placeholder))
-      #f))
-  (signature.covers-signatures? (function-signatures source) (function-signatures target) work
-    (lambda (actual expected arguments source-mode? target-mode? _raw-arguments limits)
-      (work)
-      (and (= (length (.get actual outputs)) (length (.get expected outputs)))
-           (andmap (lambda (s t) (compare-types s t work)) (.get actual outputs) (.get expected outputs))
-        ;; The raw origin checker already establishes all cross-mode inputs.
-        ;; Same-mode calls reuse ordinary supplied-input variance below.
-        (or (and (not source-mode?) target-mode?)
-          (let* ((accepted #t)
-                 (normalized (signature.normalize-arguments expected arguments target-mode?
-                   (lambda (formal _placeholder) formal)))
-                 (supplied normalized))
-            (signature.normalize-arguments actual supplied source-mode?
-              (lambda (formal value)
-                (work)
-                (unless (compare-types value formal work) (set! accepted #f))
-                value))
-            accepted))))
-    (cut function-wire-related? <> <> <> <> <> <> <> work) row-empty?))
+          (and (= (length (.get actual outputs)) (length (.get expected outputs)))
+               (andmap (lambda (s t) (compare-types s t work)) (.get actual outputs) (.get expected outputs))
+            ;; The raw origin checker already establishes all cross-mode inputs.
+            ;; Same-mode calls reuse ordinary supplied-input variance below.
+            (or (and (not source-mode?) target-mode?)
+              (let* ((accepted #t)
+                     (normalized (signature.normalize-arguments expected arguments target-mode?
+                       (lambda (formal _placeholder) formal)))
+                     (supplied normalized))
+                (signature.normalize-arguments actual supplied source-mode?
+                  (lambda (formal value)
+                    (work)
+                    (unless (compare-types value formal work) (set! accepted #f))
+                    value))
+                accepted))))
+        (cut function-wire-related? <> <> <> <> <> <> <> work) row-empty?)
+    #t #f))
 
 ;; Compile a checked ground expression through existing recursive container and
 ;; Function validators. Wrapping remains at validate/contract boundaries, so this
@@ -825,7 +850,7 @@
 
 ;; Internal checked compiler shares its caller's work counter. Only finite terms
 ;; already admitted by type-expression may enter this lower-level operation.
-(def (compile-expression expression work)
+(def (compile-expression expression (work : :procedure))
   (defvalues (descriptor _dependent?)
     (let build ((term (normalize-type expression work)))
       (work)

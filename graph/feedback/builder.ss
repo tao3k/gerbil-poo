@@ -13,11 +13,11 @@
 (def member-builders (make-table test: eq? weak-keys: #t))
 (def member-builders-lock (make-mutex 'component-member-builders))
 (def fragment-support (make-parameter #f))
-(def (%with-member-fragment-seeds members providers action)
+(def (%with-member-fragment-seeds (members :- :list) (providers :- :list) (action :- :procedure))
   (parameterize ((fragment-support (cons members providers)))
     (%with-graph-table-seeds action)))
-(def (%component-member-builder? build)
-  (with-lock member-builders-lock (lambda () (table-ref member-builders build #f))))
+(def (%component-member-builder? build) => :boolean
+  (if (with-lock member-builders-lock (lambda () (table-ref member-builders build #f))) #t #f))
 ;; Prepare one stable builder for an explicit key/lens family and raw base/seed.
 ;; self-ref projects cooked self; the default is suitable for identity cooking.
 ;; External reads project actual predecessor raw receipts with the same lenses.
@@ -27,8 +27,8 @@
 ;; the private lens index also owns membership. Caller list edits cannot change
 ;; an already prepared family. Additional self-ref metadata belongs in sources.
 ;; Whole closure plus every residual is required.
-(def (component-group-builder keys focus base seed budget cook: (cook identity)
-       self-ref: (self-ref #f) sources: (sources []))
+(def (component-group-builder keys (focus : :procedure) base seed budget cook: (cook : :procedure := identity)
+       self-ref: (self-ref #f) sources: (sources : :list := []))
   (unless (and (list? keys) (andmap symbol? keys)
                (= (length keys) (length (delete-duplicates/hash keys))))
     (error "distinct component lens keys required"))

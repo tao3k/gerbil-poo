@@ -15,7 +15,7 @@
 (def feedback-group? group?)
 ;; Build one atomic feedback group using the existing Reader and explicit seed.
 ;; A dirty group is reconstructed in full; there is no per-node cycle skipping.
-(def (close-feedback-group prepared base seed budget checks: (checks []))
+(def (close-feedback-group prepared base seed budget checks: (checks [])) => group
   (def owned-checks (if (list? checks) (list-copy checks) checks))
   (make-group prepared ((feedback-closure-action prepared base budget checks: owned-checks) seed) owned-checks))
 ;; Require an actual successful group outcome. Missing/error/non-group outputs
@@ -28,27 +28,27 @@
   (code.success-value (some-value found)))
 ;; Guard retained AND rebuilt group sources through complete joint approval.
 ;; A stale retained owner refuses, rather than treating a cache hit as new proof.
-(def (with-feedback-group group action)
-  (with-fragment-sources (group-prepared group)
-    (lambda () (with-lens-checks (group-checks group) action))))
-(def (with-feedback-groups groups action)
-  ((foldr (lambda (group rest) (cut with-feedback-group group rest)) action groups)))
+(def (with-feedback-group (g :- group) (action :- :procedure))
+  (with-fragment-sources g.prepared
+    (lambda () (with-lens-checks g.checks action))))
+(def (with-feedback-groups (groups :- :list) (action :- :procedure))
+  ((foldr (lambda (g rest) (cut with-feedback-group g rest)) action groups)))
 ;; The coordinator calls this without author code under the approval lock.
 ;; Thread-local guards in the approval callback cannot cover a sibling writer.
-(def (%feedback-cache-current! candidate keys)
+(def (%feedback-cache-current! candidate (keys : :list))
   (for-each (lambda (key) (with-feedback-group (feedback-cache-ref candidate key) void)) keys))
 
 ;; The graph's witness tree supplies the same source retirement for group guards.
 (defstruct guard-index (width root) final: #t)
-(def (attach-guard! witness group)
-  (def fragments? (%watch-fragment-sources (group-prepared group) witness))
-  (def checks? (%watch-lens-sources (group-checks group) witness))
-  (and fragments? checks?))
-(def (%start-feedback-guard candidate keys position width register)
+(def (attach-guard! witness (g :- group)) => :boolean
+  (def fragments? (%watch-fragment-sources g.prepared witness))
+  (def checks? (%watch-lens-sources g.checks witness))
+  (if (and fragments? checks?) #t #f))
+(def (%start-feedback-guard candidate (keys :- :list) (position :- :procedure) (width :- :fixnum) (register :- :procedure)) => guard-index
   (def span (max 1 width))
   (def edits (map (lambda (key) (cons (position key) (feedback-cache-ref candidate key))) keys))
   (make-guard-index span (%splice-witness-tree #f span edits attach-guard! register)))
-(def (%revise-feedback-guard index candidate position retired register)
+(def (%revise-feedback-guard (index :- guard-index) candidate (position :- :procedure) (retired :- :list) (register :- :procedure)) => guard-index
   (def changed (cache.cache-evaluated candidate))
   (if (and (null? changed) (null? retired)) index
     (let* ((positions (append (map (lambda (key) (cons (position key) key)) changed)
@@ -56,35 +56,35 @@
            (edits (map (lambda (entry)
                          (cons (car entry) (and (cdr entry) (feedback-cache-ref candidate (cdr entry)))))
                        (list-sort (lambda (a b) (< (car a) (car b))) positions)))
-           (width (guard-index-width index))
+           (width index.width)
            (minimum (foldr (lambda (edit span) (max (1+ (car edit)) span)) width edits)))
       (make-guard-index (%witness-span width minimum)
-        (%splice-witness-tree (guard-index-root index) width edits attach-guard! register
+        (%splice-witness-tree index.root width edits attach-guard! register
           minimum-width: minimum)))))
-(def (%feedback-guard-current! index)
+(def (%feedback-guard-current! (index : guard-index))
   ;; A stale aggregate keeps the same ordered fragment-before-lens refusal.
   (def (check node)
     (unless (%witness-tree-current? node)
-      (let (group (%witness-tree-evidence node))
-        (if group (with-feedback-group group void)
+      (let (g (%witness-tree-evidence node))
+        (if g (with-feedback-group g void)
           (begin (check (%witness-tree-left node)) (check (%witness-tree-right node)))))))
-  (check (guard-index-root index)))
-(def (with-feedback-guard index action)
-  (def root (guard-index-root index))
+  (check index.root))
+(def (with-feedback-guard (index :- guard-index) (action :- :procedure))
+  (def root index.root)
   (if (not root) (action)
     (parameterize ((active-object-constructions (cons (%witness-tree-stamp root) (active-object-constructions))))
       (%feedback-guard-current! index)
       (begin0 (action) (%feedback-guard-current! index)))))
 
-(def (admit-feedback-cache old candidate admit)
+(def (admit-feedback-cache old candidate (admit :- :procedure))
   ((.call fun.Observation. .map (lambda (next)
     (unless (eq? (admit old next) #t) (error "joint feedback cache approval refused")) next)
     (.call fun.Observation. .ap candidate)) old))
 ;; Unknown sources retain the complete guard and outcome admission.
-(def (%admit-feedback-cache old candidate keys admit)
+(def (%admit-feedback-cache old candidate (keys :- :list) (admit :- :procedure))
   (def groups (map (cut feedback-cache-ref candidate <>) keys))
   (with-feedback-groups groups (lambda () (admit-feedback-cache old candidate admit))))
-(def (%admit-guarded-feedback-cache old candidate index admit)
+(def (%admit-guarded-feedback-cache old candidate (index :- guard-index) (admit :- :procedure))
   (with-feedback-guard index (lambda () (admit-feedback-cache old candidate admit))))
 
 ;; Reader input is old cache or #f. Existing ConstructionCache propagates dirty
@@ -92,7 +92,7 @@
 ;; Graph/code metadata must be immutable/extensional, as in that existing cache.
 ;; Optional guards are captured lens-check source guards held for this operation;
 ;; group law checks execute inside close-feedback-group, not on the cache object.
-(def (feedback-cache-action source keys admit guards: (guards []) builder: (builder (.cc cache.Builder.)))
+(def (feedback-cache-action source keys admit guards: (guards []) builder: (builder (.cc cache.Builder.))) => :procedure
   (unless (and (list? keys) (andmap symbol? keys) (procedure? admit)
                (= (length keys) (length (delete-duplicates/hash keys))))
     (error "distinct required feedback keys and joint admission required"))

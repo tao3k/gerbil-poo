@@ -17,10 +17,9 @@
                  '()
                  [(.o kind: 'class-type-mismatch path: location expected: class-type)])))
 
-(def (ClassType type-descriptor (sexp #f))
-  (using (type-descriptor :~ class-type?)
-    (def label (or sexp `(ClassType ,(class-type-id type-descriptor))))
-    {(:: @ ClassType.) class-type: type-descriptor sexp: label}))
+(def (ClassType (type-descriptor :~ class-type?) (sexp #f))
+  (def label (or sexp `(ClassType ,(class-type-id type-descriptor))))
+  {(:: @ ClassType.) class-type: type-descriptor sexp: label})
 
 (define-type (InterfaceType. @ Type. interface-descriptor)
   .gerbil-type: interface-descriptor
@@ -37,10 +36,9 @@
                  '()
                  [(.o kind: 'interface-mismatch path: location expected: interface-descriptor)])))
 
-(def (InterfaceType descriptor (sexp #f))
-  (using (descriptor :~ interface-descriptor?)
-    (def label (or sexp `(InterfaceType ,(class-type-id (interface-descriptor-type descriptor)))))
-    {(:: @ InterfaceType.) interface-descriptor: descriptor sexp: label}))
+(def (InterfaceType (descriptor :~ interface-descriptor?) (sexp #f))
+  (def label (or sexp `(InterfaceType ,(class-type-id (interface-descriptor-type descriptor)))))
+  {(:: @ InterfaceType.) interface-descriptor: descriptor sexp: label})
 
 ;; Project a POO Type descriptor to its underlying Gerbil v0.19 native type descriptor,
 ;; or #f when the Type is purely structural / custom without a native carrier.
@@ -51,11 +49,11 @@
 
 ;; Project any POO Type (Record, Class, ObjectContract, Sum, Nullable, ClassType, ...)
 ;; into a predicate suitable for Gerbil v0.19 `:~` contracts (e.g. `(x :~ (type-predicate T))`).
-(def (type-predicate type)
+(def (type-predicate type) => :procedure
   (validate Type type)
   (cut element? type <>))
 
 ;; Project any POO Type into a boundary normalizer/validator procedure.
-(def (type-contract-validator type)
+(def (type-contract-validator type) => :procedure
   (validate Type type)
   (cut validate type <>))

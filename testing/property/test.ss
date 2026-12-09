@@ -5,13 +5,14 @@
 
 ;; Both formatter fields and preparation receipts are finite symbolic alists.
 ;; This uses standard list admission before traversal, including cyclic rejection.
-(def (diagnostic-fields? fields)
-  (and (list? fields) (every (lambda (field) (and (pair? field) (symbol? (car field)))) fields)))
+(def (diagnostic-fields? fields) => :boolean
+  (if (and (list? fields) (every (lambda (field) (and (pair? field) (symbol? (car field)))) fields))
+    #t #f))
 
 ;; Formatting is a checked action, never admission authority. A formerly passed
 ;; report protects nested work and normal return; non-passing historical reports
 ;; remain readable. Original report failures outrank secondary rendering errors.
-(def (checked-diagnostics report formatter status)
+(def (checked-diagnostics report (formatter :- :procedure) (status :- :symbol))
   (let/cc obsolete
     ;; Refusal interrupts a renderer before any later checked nested operation.
     (def (check!)

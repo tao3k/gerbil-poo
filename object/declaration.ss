@@ -13,20 +13,20 @@
 ;; Force visibility on ordinary Slot formulas using the existing clone/merge path.
 ;; Metadata expressions are source specifications, as in .cc; instance-only .put!
 ;; overrides are not source formulas and are not implicitly converted into them.
-(def (visible-entry form hidden?)
+(def (visible-entry (form : object) (hidden? : :boolean)) => :pair
   (def metadata (.@ form descriptor))
   (def descriptor (.cc (.+ (instance Slot) metadata) hidden: hidden?))
   [(cons (.@ form name) descriptor)])
 ;; Reflect effective visibility, omitting the two reserved catalog meta-slots.
 ;; This reads metadata only; it does not demand any declared instance value.
-(def (visibility-catalog self hidden?)
+(def (visibility-catalog (self : object) (hidden? : :boolean))
   (map car (filter (lambda (entry)
     (and (not (memq (car entry) '(.public-slots .private-slots)))
          (eq? (.@ (cdr entry) hidden) hidden?)))
     (reflect-slots self include-hidden?: #t))))
 ;; One finalizer contributes two NONLOCAL metadata slots to the complete object.
 ;; Their usual dependency invalidation is the same as that of ordinary slot values.
-(def (catalog-declarations _ entries)
+(def (catalog-declarations _ (entries : :list))
   (append entries (list
     (cons '.public-slots (instance Slot hidden: #t
       compute: (lambda (self inherited) (visibility-catalog self #f))))
@@ -55,7 +55,7 @@
 ;; Repeated calls use current contexts, never an old approval or expanded catalog.
 ;; Captured expander methods belong to one revision. Changed source requires a
 ;; fresh action, and registered writes during evaluation refuse before mutation.
-(def (declaration-action expander forms)
+(def (declaration-action expander forms) => :procedure
   (unless (and (object? expander) (list? forms)) (error "expander and finite forms required"))
   (instantiate-object! expander)
   (def expand (.@ expander expand-declaration))

@@ -11,13 +11,13 @@
 
 ;; Absent values bypass even child descriptor lookup. Present values keep the
 ;; supplied recursive checker, so nested refinements wait until wrapping.
-(def (optional-shape absent? type-thunk candidate location check-field)
+(def (optional-shape (absent? : :procedure) (type-thunk : :procedure) candidate (location : :list) (check-field : :procedure))
   (if (absent? candidate) '() (check-field (type-thunk) candidate location)))
 
 ;; Lock the present child Type. A bad validator cannot erase a Function by
 ;; returning an outer sentinel unless that child Type itself accepts the result.
 ;; Absent source values retain exact identity and do not demand the child Type.
-(def (validate-optional descriptor absent? type-thunk candidate)
+(def (validate-optional descriptor (absent? : :procedure) (type-thunk : :procedure) candidate)
   (if (absent? candidate) candidate
     (let (child (type-thunk))
       (validate-container descriptor candidate
@@ -28,7 +28,7 @@
 
 ;; Check the carried Type before inspecting its dependent value. Paths retain
 ;; car/cdr roles; neither an invalid Type nor a malformed carrier invokes payload checks.
-(def (type-value-shape descriptor candidate location check-field)
+(def (type-value-shape descriptor candidate (location : :list) (check-field : :procedure))
   (cond
     ((not (pair? candidate)) [(.o kind: 'expected-type-value-pair path: location expected: descriptor)])
     ((not (element? Type (car candidate)))
@@ -51,7 +51,7 @@
 ;; actual descriptor reads through the existing observation protocol: edits to
 ;; inherited sources also make replay refuse. Catalog tags use eq? identities;
 ;; an unlisted Type cannot run a payload callback by forging public metadata.
-(def (type-value-catalog base types syntax (guard void))
+(def (type-value-catalog base types syntax (guard : :procedure := void))
   (guard)
   (unless (and (list? types) (<= (length types) 64)) (error "invalid finite Type catalog"))
   ;; Capture membership before Type admission can run a caller-defined getter.
@@ -74,7 +74,7 @@
     (guard))
   ;; Retain malformed carrier/invalid Type diagnostics before catalog membership;
   ;; the ordinary dependent checker alone owns selected payload traversal.
-  (def (shape value location check-field)
+  (def (shape value (location : :list) (check-field : :procedure))
     (current!)
     (def result (if (and (pair? value) (element? Type (car value)) (not (memq (car value) captured)))
       [(.o kind: 'type-outside-catalog path: (append location '(car)) expected: descriptor)]
@@ -101,12 +101,12 @@
 ;; Compose existing consumers under one final observer-free source check. Nested
 ;; compiler/inference/declaration calls reuse the SAME frame and quota. Original
 ;; callback errors escape unchanged; only successful return receives final checks.
-(def (call-with-current-catalogs work consume (fresh? #f))
+(def (call-with-current-catalogs (work : :procedure) (consume : :procedure) (fresh? #f))
   (def parent (active-catalog-admission))
   (if (and parent (not fresh?)) (consume)
     (let ((tokens #f) (ordered []))
       ;; Identity keys preserve snapshot-local aliases without replaying observers.
-      (def (retain token)
+      (def (retain (token : catalog-type))
         (when parent (parent token))
         (unless tokens (set! tokens (make-hash-table-eq)))
         (def stable (catalog-type-stable token))
@@ -118,17 +118,17 @@
         (for-each (lambda (stable) (stable work)) (reverse ordered))
         result))))
 ;; Recheck the complete captured source set, including unused directory entries.
-(def (catalog-current! token (work void))
+(def (catalog-current! (token : catalog-type) (work : :procedure := void))
   ((catalog-type-current token) work)
   (when (active-catalog-admission) ((active-catalog-admission) token)))
 ;; Resolve only after live admission; callers cannot use a stale raw descriptor.
-(def (catalog-descriptor token (work void))
+(def (catalog-descriptor (token : catalog-type) (work : :procedure := void))
   (catalog-current! token work)
   (catalog-type-descriptor token))
 
 ;; Reuse authenticated directory owners for guarded Types AND dependent carriers.
 ;; No getter runs here; one construction counter meters existing weak graph links.
-(def (link-catalog-sources! descriptor token work)
+(def (link-catalog-sources! descriptor (token : catalog-type) (work : :procedure))
   ((catalog-type-stable token) work)
   (for-each (lambda (owner) (work) (depend-on-object! descriptor owner))
     (catalog-type-sources token)))
@@ -136,7 +136,7 @@
 ;; Materialize an explicit finite directory once. Ordinary object getters own
 ;; dynamic Class/Schema selection. Extra roots declare otherwise hidden external
 ;; metadata; no predicate, layout or arbitrary callback implication is inferred.
-(def (capture-type-values provider names sources work refuse)
+(def (capture-type-values provider names sources (work : :procedure) (refuse : :procedure))
   (unless (and (object? provider) (list? names) (<= (length names) 64)
                (andmap symbol? names) (= (length names) (length (delete-duplicates/hash names)))
                (list? sources) (<= (length sources) 64) (andmap object? sources))
@@ -146,7 +146,7 @@
   (def seen (make-hash-table-eq))
   ;; The existing observation frame records actual getter results and their
   ;; dependencies. Metadata preparation runs only during this capture.
-  (def (read! thunk) (work) (thunk))
+  (def (read! (thunk : :procedure)) (work) (thunk))
   ;; Class fields reuse effective Slot metadata. Follow finite declared child
   ;; Types once, preserving custom validators instead of translating their sexp.
   (def (visit descriptor)
@@ -186,10 +186,10 @@
   ;; Deliver the same current read records through the ordinary cache-hit path.
   ;; This includes reads made by Type admission, not only explicit metadata
   ;; getters. Both guards prevent observer edits from becoming approvals.
-  (def (current! tick)
+  (def (current! (tick : :procedure))
     (reobserve-slot-reads! captured-reads tick))
   ;; Final construction admission checks the same reads without invoking observers.
-  (def (stable! tick)
+  (def (stable! (tick : :procedure))
     (replay-slot-reads! captured-reads (lambda (_receiver _key) (tick))))
   (current! work)
   (def tokens (make-hash-table-eq))
@@ -202,11 +202,11 @@
 ;; Wrap the actual Type methods with snapshot admission. Recursive normalization,
 ;; custom Schema diagnostics and child exceptions keep their original semantics.
 ;; Only successful callbacks receive a final guard; errors are never replaced.
-(def (catalog-contract token work)
+(def (catalog-contract (token : catalog-type) (work : :procedure))
   (def source (catalog-descriptor token work))
   ;; One higher-order gate serves recognition, normalization and both diagnostic
   ;; paths, retaining ordinary calls inside outer Slot observation frames.
-  (def (guard action)
+  (def (guard (action : :procedure))
     (catalog-current! token)
     (def result (action))
     (catalog-current! token)

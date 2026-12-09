@@ -1,12 +1,12 @@
 ;; V19 vector-map/index visits right-to-left; port reads require left-to-right.
-(def (vector-map-in-order f source)
+(def (vector-map-in-order (f : :procedure) (source : :vector))
   (def result (make-vector (vector-length source)))
   (vector-for-each/index
    (lambda (index value) (vector-set! result index (f index value)))
    source)
   result)
 
-(def (vector-map2-in-order f left right)
+(def (vector-map2-in-order (f : :procedure) (left : :vector) (right : :vector))
   (def length (vector-length left))
   (unless (= length (vector-length right))
     (error "vector-map2-in-order: length mismatch" length (vector-length right)))

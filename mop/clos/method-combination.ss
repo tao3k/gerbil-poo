@@ -19,8 +19,7 @@
 
 ;;; Qualifier partitioning happens after one shared specificity sort, so every
 ;;; group observes the same class/eql precedence decision.
-;; : (-> [(Pair ClosMethod [Natural])] MethodQualifier [ClosMethod])
-(def (clos-methods-with-qualifier ranked qualifier)
+(def (clos-methods-with-qualifier (ranked : :list) qualifier)
   (def expected (clos-normalize-qualifier qualifier))
   (filter-map (lambda (entry)
                 (let (method (car entry))
@@ -30,32 +29,29 @@
 
 ;;; A proper pattern matches length exactly.  A dotted tail =*= accepts any
 ;;; number of remaining qualifiers, while an element =*= matches one position.
-;; : (-> SchemeValue [SchemeValue] Boolean)
-(def (qualifier-pattern-matches? pattern qualifiers)
+(def (qualifier-pattern-matches? pattern (qualifiers :- :list)) => :boolean
   (cond
    ((eq? pattern '*) #t)
    ((null? pattern) (null? qualifiers))
-   ((pair? pattern)
-    (and (pair? qualifiers)
+   ((and (pair? pattern)
+         (pair? qualifiers)
          (or (eq? (car pattern) '*)
-             (equal? (car pattern) (car qualifiers)))
-         (qualifier-pattern-matches? (cdr pattern) (cdr qualifiers))))
+             (equal? (car pattern) (car qualifiers))))
+    (qualifier-pattern-matches? (cdr pattern) (cdr qualifiers)))
    (else #f)))
 
 ;;; Predicate matchers receive the complete qualifier list.  Pattern matchers
 ;;; remain declarative and cannot execute user code.
-;; : (-> ClosMethodGroup ClosMethod Boolean)
-(def (method-group-matches? group method)
+(def (method-group-matches? (group : object) (method : object)) => :boolean
   (let (qualifiers (method-qualifier-list (.ref method 'qualifier)))
-    (ormap (lambda (matcher)
-             (if (procedure? matcher)
-               (matcher qualifiers)
-               (qualifier-pattern-matches? matcher qualifiers)))
-           (.ref group 'matchers))))
+    (if (ormap (lambda (matcher)
+                 (if (procedure? matcher)
+                   (matcher qualifiers)
+                   (qualifier-pattern-matches? matcher qualifiers)))
+               (.ref group 'matchers))
+      #t #f)))
 
-;; : (forall (a) (-> a [(Pair a [SchemeValue])]
-;;        (Pair SchemeValue [Natural]) [(Pair a [SchemeValue])]))
-(def (add-ranked-to-group target grouped entry)
+(def (add-ranked-to-group target (grouped : :list) entry)
   (map (lambda (group-entry)
          (if (eq? (car group-entry) target)
            (cons target (cons entry (cdr group-entry)))
@@ -64,21 +60,19 @@
 
 ;;; Equal specializer precedence with distinct qualifiers has no ANSI ordering
 ;;; inside one long-form group and is rejected before body execution.
-;; : (-> [(Pair ClosMethod [Natural])] Boolean)
-(def (ambiguous-ranked-group? entries)
-  (let loop ((rest entries))
-    (and (pair? rest) (pair? (cdr rest))
-         (or (and (equal? (cdar rest) (cdr (cadr rest)))
-                  (not (equal? (.ref (caar rest) 'qualifier)
-                               (.ref (car (cadr rest)) 'qualifier))))
-             (loop (cdr rest))))))
+(def (ambiguous-ranked-group? (entries : :list)) => :boolean
+  (if (let loop ((rest entries))
+        (and (pair? rest) (pair? (cdr rest))
+             (or (and (equal? (cdar rest) (cdr (cadr rest)))
+                      (not (equal? (.ref (caar rest) 'qualifier)
+                                   (.ref (car (cadr rest)) 'qualifier))))
+                 (loop (cdr rest)))))
+    #t #f))
 
 ;;; Each applicable method joins only the first matching group.  Group-local
 ;;; ordering is normalized after assignment and required groups fail before an
 ;;; effective executor is published.
-;; : (-> ClosGenericFunction [(Pair ClosMethod [Natural])]
-;;        [(Pair Symbol [ClosMethod])])
-(def (clos-partition-long-methods generic ranked)
+(def (clos-partition-long-methods (generic : object) (ranked : :list))
   (let* ((combination (.ref generic 'method-combination))
          (groups (.ref combination 'groups))
          (initial (map (lambda (group) (cons group '())) groups))
@@ -114,25 +108,21 @@
 
 ;;; Control operators own evaluation order and therefore receive a deferred
 ;;; one-method invocation procedure.
-;; : (-> [ClosMethod] (-> ClosMethod SchemeValue) SchemeValue)
-(def (execute-short-and methods invoke-one)
+(def (execute-short-and (methods : :list) (invoke-one : :procedure))
   (foldl (lambda (method value)
            (and value (invoke-one method)))
          #t methods))
 
-;; : (-> [ClosMethod] (-> ClosMethod SchemeValue) SchemeValue)
-(def (execute-short-or methods invoke-one)
+(def (execute-short-or (methods : :list) (invoke-one : :procedure))
   (foldl (lambda (method value)
            (or value (invoke-one method)))
          #f methods))
 
-;; : (-> [ClosMethod] (-> ClosMethod SchemeValue) SchemeValue)
-(def (execute-short-progn methods invoke-one)
+(def (execute-short-progn (methods : :list) (invoke-one : :procedure))
   (foldl (lambda (method _value) (invoke-one method)) #f methods))
 
 ;;; Eager operators are selected through one closed lookup boundary.  A custom
 ;;; procedure bypasses symbolic lookup but keeps the same ordered value list.
-;; : (-> (U Symbol Procedure) Procedure)
 (def (short-eager-operator operator)
   (if (procedure? operator)
     operator
@@ -147,17 +137,14 @@
 
 ;;; Named drivers prevent operator classification from nesting inside the
 ;;; public execution boundary.
-;; : (-> Symbol (Maybe Procedure))
-(def (short-control-driver operator)
+(def (short-control-driver (operator : :symbol))
   (case operator
     ((and) execute-short-and)
     ((or) execute-short-or)
     ((progn) execute-short-progn)
     (else #f)))
 
-;; : (-> (U Symbol Procedure) [ClosMethod]
-;;        (-> ClosMethod SchemeValue) SchemeValue)
-(def (clos-execute-short-operator operator methods invoke-one)
+(def (clos-execute-short-operator operator (methods : :list) (invoke-one : :procedure))
   (let (driver (and (symbol? operator) (short-control-driver operator)))
     (if driver
       (driver methods invoke-one)

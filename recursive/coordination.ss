@@ -9,7 +9,7 @@
 (defstruct %coordination (owner names) final: #t)
 
 ;; Reuse a checked publication owner without creating another graph/cache engine.
-(def (coordination owner)
+(def (coordination owner) => %coordination
   (publication.snapshot owner)
   (make-%coordination owner (make-hash-table-eq)))
 
@@ -20,7 +20,7 @@
 ;; The usual on-exit outcome thunk runs after both queue and incarnation cleanup;
 ;; it may explicitly start a replacement while another named scope remains live.
 ;; This is cooperative serialized lifecycle isolation, not a thread/process lease.
-(def (call-with-coordinator registry name coordinate
+(def (call-with-coordinator (registry : %coordination) name coordinate
        on-exit: (on-exit (lambda (outcome) (outcome))))
   (unless (and (symbol? name) (procedure? coordinate) (procedure? on-exit))
     (error "recursive coordinator requires a symbol and procedure callbacks"))

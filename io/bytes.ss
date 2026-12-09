@@ -9,7 +9,7 @@
 
 ;; Write one byte through the standard port/Writer protocol, retaining its errors.
 ;; Closing/flushing and recovery of partially completed I/O belong to the caller.
-(def (object-write-byte byte output)
+(def (object-write-byte (byte : :fixnum) output)
   (if (output-port? output) (write-u8 byte output)
     (object-write-bytes (u8vector byte) output)))
 
@@ -41,7 +41,7 @@
 ;; Write the requested span with standard bulk I/O rather than a byte loop.
 ;; Range admission precedes output effects; a successful operation returns Unit.
 (def (object-write-bytes (bytes : :u8vector) output
-       offset: (offset 0) length: (length (- (u8vector-length bytes) offset)))
+       offset: (offset 0) length: (length (- (u8vector-length bytes) offset))) => :void
   (using ((offset :~ (in-range-inclusive? 0 (u8vector-length bytes)))
           (length :~ (in-range-inclusive? 0 (- (u8vector-length bytes) offset))))
     (def end (+ offset length))

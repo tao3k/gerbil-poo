@@ -8,13 +8,14 @@
 ;; (deftype (Proto A B) (A ← A B) st: (<: A B))
 
 ;; instantiate-function-proto : A ← (Proto A B) B st: (<: A B Function))
-(def (instantiate-proto p b) (def a (p (lambda i (apply a i)) b)) a)
+(def (instantiate-proto (p : :procedure) b) (def a (p (lambda i (apply a i)) b)) a)
 
 ;; identity-proto : (Proto A A)
 (def (identity-proto _ a) a)
 
 ;; compose-proto : (Proto A C) ← (Proto A B) (Proto B C)
-(def (compose-proto p q) (lambda (a b) (p a (q a b))))
+(def (compose-proto (p : :procedure) (q : :procedure)) => :procedure
+  (lambda (a b) (p a (q a b))))
 
 ;; compose-proto* : (Proto (A_ 0) (A_ (Card I))) ← (IndexedList I i: Proto (A_ i) (A_ (i+1)))
 ;; Keep the small-chain identities and capture boundary: a long chain captures

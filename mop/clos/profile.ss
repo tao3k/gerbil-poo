@@ -58,8 +58,8 @@
        "Portable read-only MOP subset; POO owns C4 and metaobject identity")
    'invalid-mop-profile))
 
-;; : (-> ClosMopProfile Symbol Boolean)
-(def (clos-mop-profile-admits? profile-value operation)
+(def (clos-mop-profile-admits? profile-value operation) => :boolean
   (unless (element? ClosMopProfile profile-value)
     (clos-fail 'invalid-mop-profile))
-  (if (memq operation (.ref profile-value 'operations)) #t #f))
+  (using ((profile-value :- object))
+    (if (memq operation (.ref profile-value 'operations)) #t #f)))

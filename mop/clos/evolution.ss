@@ -17,12 +17,10 @@
 
 (def +clos-unspecified+ (cons 'clos 'unspecified))
 
-;; : (-> ClosClass [ClosClass])
-(def (live-direct-subclasses class-value)
+(def (live-direct-subclasses (class-value : object))
   (.ref class-value 'direct-subclasses))
 
-;; : (-> ClosClass [ClosClass])
-(def (dependent-closure root)
+(def (dependent-closure (root : object))
   ;; Class identity is the graph key. The index makes diamond admission O(1)
   ;; while the returned list remains the stable, functional traversal value.
   (let (visited (make-hash-table-eq))
@@ -37,12 +35,10 @@
                            (live-direct-subclasses class-value)))))))
       (reverse (visit root '())))))
 
-;; : (-> ClosClass Natural)
-(def (class-depth class-value)
+(def (class-depth (class-value : object))
   (length (clos-class-precedence-list class-value)))
 
-;; : (-> [ClosClass] [ClosClass])
-(def (sort-by-depth classes)
+(def (sort-by-depth (classes : :list))
   (map cdr
        (list-sort
         (lambda (left right) (< (car left) (car right)))
@@ -50,13 +46,12 @@
                (cons (class-depth class-value) class-value))
              classes))))
 
-;; : (forall (a) (-> Boolean a a a))
-(def (redefinition-option root? supplied fallback)
+(def (redefinition-option (root? : :boolean) supplied fallback)
   (if (and root? (not (eq? supplied +clos-unspecified+)))
     supplied fallback))
 
 ;; Stage descendants against the new prototypes in superclass order.
-(def (prepare-class-edits classes root parents slots defaults
+(def (prepare-class-edits (classes : :list) (root : object) (parents : :list) slots defaults
                          slot-missing slot-unbound redefinition-handler different-handler)
   (let ((prototypes (make-hash-table-eq))
         (direct-slots (make-hash-table-eq)))
@@ -84,7 +79,7 @@
         projection))
      classes)))
 
-(def (subclass-link-edits child previous parents)
+(def (subclass-link-edits (child : object) (previous : :list) (parents : :list))
   (append
    (filter-map
     (lambda (owner)
@@ -154,6 +149,5 @@
   (for-each initialize-direct-class-slots! classes)
   class-value)
 
-;; : (-> ClosClass ClosClass)
 (def (clos-make-instances-obsolete class-value)
   (clos-redefine-class class-value))
