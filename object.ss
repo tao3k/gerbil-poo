@@ -36,7 +36,7 @@
               (only-in :std/list/list push! delete-duplicates/hash)
               (only-in :std/list/list-builder with-list-builder))
   (only-in :std/error deferror-class Exception)
-  (only-in :std/hash/misc hash->list/sort hash-ref/default hash-ensure-modify!)
+  (only-in :std/hash/misc hash->list/sort hash-ref/else hash-ensure-modify!)
   :std/iter
   ./object/slot-observation
   (prefix-in (only-in :gerbil/runtime/mop object-class find-method) read-runtime.)

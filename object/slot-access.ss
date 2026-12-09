@@ -73,7 +73,7 @@
                       (%call-with-recorded-slot-reads
                         (lambda ()
                           (compute-slot-value self slot
-                            (hash-ref/default (object-%slot-funs self) slot
+                            (hash-ref/else (object-%slot-funs self) slot
                               (cut cut no-applicable-method self slot)))))))
                   (unless (and (= revision (object-revision self)) (eq? instance (object-%instance self)))
                     (error "object changed during slot computation" slot))

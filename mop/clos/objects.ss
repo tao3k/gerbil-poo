@@ -7,7 +7,7 @@
 
 (import :clan/poo/object
         (only-in :clan/poo/mop/prototype element? .defgeneric)
-        (only-in :std/hash/misc hash-ref/default)
+        (only-in :std/hash/misc hash-ref/else)
         (only-in :std/list/list iota map-in-order delete-duplicates/hash)
         (only-in :clan/poo/object/prototype-map prototype-map-ref)
         (only-in :clan/poo/object/read-route require-read-route!)
@@ -370,7 +370,7 @@
 (def (clos-find-generic-function name error?: (error-value #t))
   (let-values (((registry key) (generic-function-registry+key name)))
     (let (generic-source
-          (hash-ref/default registry key (lambda () #f)))
+          (hash-ref/else registry key (lambda () #f)))
       (when (and (not generic-source) error-value)
         (clos-fail 'generic-function-not-found generic: name))
       generic-source)))

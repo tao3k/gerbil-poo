@@ -12,7 +12,7 @@
         (prefix-in :clan/poo/mop/methods/combination method.)
         (prefix-in :clan/poo/mop/methods/dispatch dispatch.)
         (prefix-in :clan/poo/mop/methods/extension extension.)
-        (only-in :std/hash/misc hash-ref/default hash-ensure-ref)
+        (only-in :std/hash/misc hash-ref/else hash-ensure-ref)
         (only-in :std/list/plist alist->plist)
         (only-in :std/list/alist plist->alist aremq arem)
         :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/types/object-contract :clan/poo/support/option :clan/poo/object/slot-layout
@@ -370,9 +370,9 @@
     (test-case "standard lazy defaults preserve false and call fallback only on absence"
       (let ((table (make-hash-table-eq)) (calls 0))
         (hash-put! table 'false #f)
-        (check-equal? (hash-ref/default table 'false (lambda () (set! calls (+ calls 1)) 'wrong)) #f)
+        (check-equal? (hash-ref/else table 'false (lambda () (set! calls (+ calls 1)) 'wrong)) #f)
         (check-equal? calls 0)
-        (check-equal? (hash-ref/default table 'missing (lambda () (set! calls (+ calls 1)) 9)) 9)
+        (check-equal? (hash-ref/else table 'missing (lambda () (set! calls (+ calls 1)) 9)) 9)
         (check-equal? calls 1)
         (check (hash-key? table 'missing) => #f)))
     (test-case "standard ensure constructs once and does not retain a failed construction"

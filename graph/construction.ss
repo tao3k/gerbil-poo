@@ -4,7 +4,7 @@
         %revise-with-builder %rebuild-owned-support
         cache-invalidation cache-invalidate! %cache-replacement-invalidate!
         failure? failure-key failure-cause)
-(import (only-in :std/hash/misc hash-ref/default)
+(import (only-in :std/hash/misc hash-ref/else)
         (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-remove!)
         :std/iter ../object (only-in ../mop/prototype define-type) ../support/option
         (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
@@ -38,7 +38,7 @@
   (def spec (graph.schedule-source scheduled))
   (def (lookup-base key)
     (if (and guards (not (symbol? key))) (.call spec .base key)
-      (hash-ref/default state key (lambda () (.call spec .base key)))))
+      (hash-ref/else state key (lambda () (.call spec .base key)))))
   (def lookup
     (if patch
       (lambda (key)
@@ -96,8 +96,8 @@
     (hash-put! programs key (.call spec .code key))
     (hash-put! values key (.call spec .base key)))
   (.cc spec
-    .code: (lambda (key) (hash-ref/default programs key (lambda () (.call spec .code key))))
-    .base: (lambda (key) (hash-ref/default values key (lambda () (.call spec .base key))))))
+    .code: (lambda (key) (hash-ref/else programs key (lambda () (.call spec .code key))))
+    .base: (lambda (key) (hash-ref/else values key (lambda () (.call spec .base key))))))
 ;; Freeze and schedule one cold declaration before materialization.
 (def (builder-run builder) => :procedure (lambda (key resolve) (.call builder .run key resolve)))
 (def (start spec (builder default-builder)) => cache

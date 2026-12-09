@@ -6,7 +6,7 @@
 ;;; Standard CLOS instance allocation, initialization, and slot access.
 
 (import :clan/poo/object
-        (only-in :std/hash/misc hash-ref/default)
+        (only-in :std/hash/misc hash-ref/else)
         (only-in :clan/poo/mop/prototype element? raise-type-error)
         (only-in :std/list/list filter-map find)
         "types.ss" "objects.ss" "classes.ss" "dispatch.ss"
@@ -148,9 +148,9 @@
 ;; cell directly instead of searching the full effective-slot list again.
 (def (effective-slot-cell (state : object) (slot : object))
   (if (eq? (.ref slot 'allocation) 'class)
-    (hash-ref/default (.ref (.ref slot 'storage-class) 'class-storage)
+    (hash-ref/else (.ref (.ref slot 'storage-class) 'class-storage)
                       (.ref slot 'identity) (lambda () #f))
-    (hash-ref/default (.ref state 'storage) (.ref slot 'identity)
+    (hash-ref/else (.ref state 'storage) (.ref slot 'identity)
                       (lambda () #f))))
 
 (def (bind-effective-slot! (instance-value : object) (state : object) (slot : object) value)

@@ -10,7 +10,7 @@
         (only-in :clan/poo/type And)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
                  %slot-read-active?)
-        (only-in :std/hash/misc hash-ref/default hash-remove!)
+        (only-in :std/hash/misc hash-ref/else hash-remove!)
         (only-in :std/list/list delete-duplicates/hash)
         (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
         (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
@@ -59,7 +59,7 @@
   (unless (symbol? name) (clos-fail 'invalid-class-name class: name))
   (using ((name :- :symbol))
     (let (class-value
-          (hash-ref/default clos-class-registry name (lambda () #f)))
+          (hash-ref/else clos-class-registry name (lambda () #f)))
       (when (and (not class-value) error-value)
         (clos-fail 'class-not-found class: name operation: 'find-class))
       class-value)))
@@ -340,7 +340,7 @@
 
 (def (clos-class-slot-cell (class-value : object) (slot-name : :symbol))
   (let* ((storage (.ref class-value 'class-storage))
-         (existing (hash-ref/default storage slot-name (lambda () #f))))
+         (existing (hash-ref/else storage slot-name (lambda () #f))))
     (or existing
         (let (cell (make-slot-cell))
           (hash-put! storage slot-name cell)

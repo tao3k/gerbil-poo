@@ -7,7 +7,7 @@
 
 (import :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/hash/misc hash-ref/default)
+        (only-in :std/hash/misc hash-ref/else)
         (only-in :std/list/list filter find foldl)
         "types.ss" "objects.ss" "classes.ss" "funcs.ss")
 
@@ -94,7 +94,7 @@
    (foldl
     (lambda (slot-name result-rev)
       (let (cell
-            (hash-ref/default (.ref state 'storage) slot-name (lambda () #f)))
+            (hash-ref/else (.ref state 'storage) slot-name (lambda () #f)))
         (if (and cell (.ref cell 'bound?))
           (cons (.ref cell 'value) (cons slot-name result-rev))
           result-rev)))
@@ -107,7 +107,7 @@
        (when (instance-allocated-slot? slot)
          (let* ((slot-name (effective-slot-identity slot))
                 (old-cell
-                 (hash-ref/default (.ref state 'storage)
+                 (hash-ref/else (.ref state 'storage)
                                    slot-name (lambda () #f))))
            (hash-put! new-storage slot-name (or old-cell (make-slot-cell))))))
      (clos-class-effective-slots new-class))
