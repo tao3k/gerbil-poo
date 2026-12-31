@@ -3,9 +3,11 @@
 ;; The first duplicate retains the declaration and both competing primary owners.
 (defstruct table-index-conflict (name key existing incoming) final: #t)
 ;; Prepared immutable recipes retain the declared backend and pure projection.
-(defstruct %table-index (name table keys project unique? buckets groups) final: #t)
+(defstruct %table-index
+  ((name :- :symbol) table keys (project :- :procedure) (unique? :- :boolean) buckets groups)
+  final: #t)
 ;; One private snapshot carries the primary root, every index and all live origins.
-(defstruct %indexed-table (owner primary indexes sources versions) final: #t)
+(defstruct %indexed-table (owner primary (indexes :- :list) (sources :- :list) (versions :- :list)) final: #t)
 
 ;; Retain the first representative of each backend key class. The prepared Unit
 ;; registry reuses declared key equality; it never changes the edit sequence.

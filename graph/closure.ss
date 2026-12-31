@@ -11,9 +11,13 @@
 (def (fact index) => :vector (vector 1 index #f))
 (def (both left right) => :vector (vector 2 left right))
 (def (either left right) => :vector (vector 3 left right))
-(defstruct closure-plan (code watches degrees edges nodes maximum hybrid-ceiling queue selector) final: #t)
-(defstruct closure-result (bits counts) final: #t)
-(defstruct queue-prices (copy suspend resume) final: #t)
+(defstruct closure-plan
+  ((code :- :vector) (watches :- :vector) (degrees :- :vector)
+   (edges :- :fixnum) (nodes :- :fixnum) (maximum :- :fixnum)
+   (hybrid-ceiling :- :fixnum) (queue :- :symbol) (selector :- :symbol))
+  final: #t)
+(defstruct closure-result ((bits :- :u8vector) (counts :- :vector)) final: #t)
+(defstruct queue-prices ((copy :- :fixnum) (suspend :- :fixnum) (resume :- :fixnum)) final: #t)
 (def (closure-policy copy suspend resume) => queue-prices
   (unless (and (fixnum? copy) (>= copy 0) (fixnum? suspend) (>= suspend 0)
                (fixnum? resume) (>= resume 0) (fixnum? (+ suspend resume)))
@@ -33,7 +37,10 @@
 ;; Private typed state, following the compiler's context style. Walkers are
 ;; specialized at expansion time: index construction has no per-equation closure
 ;; and copy-only revisions perform no reverse-index writes.
-(defstruct compilation (nodes local edges target watches degrees) final: #t)
+(defstruct compilation
+  ((nodes :- :fixnum) (local :- :fixnum) (edges :- :fixnum) (target :- :fixnum)
+   (watches :- (Maybe :vector)) (degrees :- (Maybe :vector)))
+  final: #t)
 (defrule (index-read! ctx source)
   (using (indexer ctx :- compilation)
     (set! indexer.edges (1+ indexer.edges))

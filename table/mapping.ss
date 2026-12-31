@@ -341,7 +341,7 @@
 
 ;; Immutable, protocol-owned snapshots retain both logical-key registries. No
 ;; state constructor or cache accessor is exported, and no prior-state chain is kept.
-(defstruct table-projection-state (owner sources versions source target ledger owners) final: #t)
+(defstruct table-projection-state (owner (sources :- :list) (versions :- :list) source target ledger owners) final: #t)
 
 ;; Incremental optional entry projection: .ap scans once, .unap observes the source,
 ;; .get observes the target, and .apply-delta returns a new state atomically. Stable
@@ -533,7 +533,7 @@
 
 ;; A lookup join keeps independent immutable source heads and the existing
 ;; projection state. No mutable ambient right-hand context is shared by branches.
-(defstruct %table-lookup-join (owner indexed right projection sources versions) final: #t)
+(defstruct %table-lookup-join (owner indexed right projection (sources :- :list) (versions :- :list)) final: #t)
 
 ;; Maintain an explicit many-to-one foreign-key lookup. Existing grouped indexes
 ;; find right-side dependents; a typed Sum distinguishes absence from stored false.
@@ -651,7 +651,7 @@
         .apply-deltas: update))))))
 
 ;; Immutable grouped source heads and the existing projection own one revision.
-(defstruct %table-group-join (owner left right projection sources versions) final: #t)
+(defstruct %table-group-join (owner left right projection (sources :- :list) (versions :- :list)) final: #t)
 
 ;; Expand finite matching groups into distinct (left-key . right-key) rows.
 ;; groups supplies group-key equality; pairs supplies pair-key equality through
@@ -798,7 +798,7 @@
         .apply-deltas: update))))))
 
 ;; One immutable binary view owns both admitted source roots and their result.
-(defstruct %table-combination (owner sources versions inputs target) final: #t)
+(defstruct %table-combination (owner (sources :- :list) (versions :- :list) (inputs :- :list) target) final: #t)
 
 ;; Incremental key-preserving heterogeneous merge. A resolver receives admitted
 ;; optional left/right payloads and returns an admitted target Option. Both roots

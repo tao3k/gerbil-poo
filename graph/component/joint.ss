@@ -5,15 +5,21 @@
 
 (export publication current head approval stage stage-at stage-with approve check-approved install! install-sequence! submit!)
 ;; A private immutable bundle is the ONLY authoritative read/installation unit.
-(defstruct %snapshot (heads approvals) final: #t)
+(defstruct %snapshot ((heads :- :list) (approvals :- :list)) final: #t)
 ;; Callbacks are fixed for the owner's lifetime; all prepare/approve work stays
 ;; outside the short lock. Mutable metadata must appear in explicit guards.
-(defstruct %publication (snapshot lock build admit joint guards) final: #t)
+(defstruct %publication
+  ((snapshot :- %snapshot) lock (build :- :procedure) (admit :- :procedure)
+   (joint :- :procedure) (guards :- :list))
+  final: #t)
 ;; A request captures one old bundle, policy replacements and endpoint fragments.
-(defstruct %request (owner expected approvals revisions guards builder) final: #t)
+(defstruct %request
+  ((owner :- %publication) (expected :- %snapshot) (approvals :- :list)
+   (revisions :- :list) (guards :- :list) builder)
+  final: #t)
 ;; Only this module constructs a receipt AFTER complete local and joint approval.
 ;; The exact request retains owner, old/proposed metadata guards and expected head.
-(defstruct %approved (request candidate) final: #t)
+(defstruct %approved ((request :- %request) candidate) final: #t)
 ;; Validate ordered keyed contributions before any constructor or publication.
 (def (bindings! entries)
   (unless (and (list? entries) (andmap (lambda (entry) (and (pair? entry) (symbol? (car entry)))) entries)

@@ -9,11 +9,14 @@
 ;; Private coordination records never expose setters or candidate-install APIs.
 (defstruct %approval-domain (lock) final: #t)
 (defstruct %snapshot (graph metadata) final: #t)
-(defstruct %publication (head domain) final: #t)
+(defstruct %publication ((head :- %snapshot) (domain :- %approval-domain)) final: #t)
 ;; Each independent stage gets its own lineage. Only explicit restage advances
 ;; its private counter; merely sharing an old snapshot does not merge requests.
-(defstruct %lineage (version invalidation) final: #t)
-(defstruct %request (owner expected action guards metadata lineage version) final: #t)
+(defstruct %lineage ((version :- :fixnum) invalidation) final: #t)
+(defstruct %request
+  ((owner :- %publication) (expected :- %snapshot) (action :- :procedure)
+   (guards :- :list) metadata (lineage :- %lineage) (version :- :fixnum))
+  final: #t)
 (def +keep-metadata+ (vector 'keep-publication-metadata))
 (def publication? %publication?)
 (def snapshot-graph %snapshot-graph)

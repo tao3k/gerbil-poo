@@ -9,7 +9,7 @@
 
 ;; Owned aggregate states retain admitted snapshots and all revision dependencies.
 ;; Only the creating Wrapper can inspect/update them; no constructor is exported.
-(defstruct table-fold-state (owner sources versions table value) final: #t)
+(defstruct table-fold-state (owner (sources :- :list) (versions :- :list) table value) final: #t)
 
 ;; Lift a retractable fold through existing Wrapper and numeric/algebra methods.
 ;; Aggregate supplies .zero/.add/.sub and recognition; project maps admitted k/v
@@ -244,7 +244,7 @@
 
 ;; A grouped summary retains one indexed source, one public target and every
 ;; historical delta origin. Only the creating protocol can use this snapshot.
-(defstruct %table-group-fold (owner indexed target sources versions) final: #t)
+(defstruct %table-group-fold (owner indexed target (sources :- :list) (versions :- :list)) final: #t)
 
 ;; Maintain a typed aggregate per nonempty group through existing grouped indexes
 ;; and the common fold kernel. Recompute complete affected buckets, not untouched

@@ -15,11 +15,11 @@
 (extern namespace: #f make-random-source random-source-pseudo-randomize! random-source-make-integers
         random-source-state-ref random-source-state-set!)
 ;; Producers and nodes retain flat source leaves, never recursively composed guards.
-(defstruct generation (run sources) final: #t)
+(defstruct generation ((run :- :procedure) (sources :- :list)) final: #t)
 ;; Nodes have immutable-by-protocol value/child/source ownership within one run.
-(defstruct sample-node (value children sources) final: #t)
+(defstruct sample-node (value (children :- :procedure) (sources :- :list)) final: #t)
 ;; A pruned child is still charged, but never reaches a value callback.
-(defstruct rejected (sources) final: #t)
+(defstruct rejected ((sources :- :list)) final: #t)
 ;; Resource exhaustion and source invalidation cannot impersonate false properties.
 (defstruct generation-exhausted () final: #t)
 ;; Stale source refusal is classified before domain-specific exception mapping.

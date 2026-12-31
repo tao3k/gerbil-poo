@@ -18,7 +18,7 @@
 
 ;; All index/cache records and their mutators remain private. Names are symbols,
 ;; so lazy POO object caches never enter structural hash/equality keys.
-(defstruct specializer (name) final: #t)
+(defstruct specializer ((name :- (Maybe :symbol))) final: #t)
 ;; Universal axis specializer; distinct from every named prototype.
 (def any (make-specializer #f))
 ;; Validate a symbol name and construct a named axis specializer.
@@ -27,17 +27,21 @@
   (using ((name :- :symbol))
     (make-specializer name)))
 ;; Immutable method payload and optional per-call Boolean applicability guard.
-(defstruct method-candidate (predicate method) final: #t)
+(defstruct method-candidate ((predicate :- (Maybe :procedure)) method) final: #t)
 ;; Persistent sparse tuple tree; children preserve lexicographic C4 traversal.
-(defstruct method-index (values children) final: #t)
+(defstruct method-index ((values :- :list) (children :- :list)) final: #t)
 ;; Maximum retained shape entries; caching retains candidates, never invocation results.
 (def cache-capacity 8)
 ;; Shared empty persistent method tree for fresh generics.
 (def empty-index (make-method-index [] []))
 ;; Private generic signature, carrier validator, persistent index and bounded candidate cache.
-(defstruct multimethod (arity inputs output precedence combine method-type index cache invocation signature) final: #t)
+(defstruct multimethod
+  ((arity :- :integer) (inputs :- :list) output
+   (precedence :- :procedure) (combine :- :procedure) (method-type :- :procedure)
+   (index :- method-index) (cache :- :list) invocation signature)
+  final: #t)
 ;; Typed dispatch refusal with its expected/actual diagnostic values.
-(defstruct dispatch-error (kind expected actual) final: #t)
+(defstruct dispatch-error ((kind :- :symbol) expected actual) final: #t)
 ;; Raise dispatch refusal; callers retain the unpublished generic on failure.
 (def (fail (kind : :symbol) expected actual) (raise (make-dispatch-error kind expected actual)))
 ;; Default combiner invokes the first applicable procedure with all original arguments.

@@ -387,7 +387,7 @@
 
 
 ;; A private immutable image retains the grouped owners and every delta origin.
-(defstruct %set-image (owner indexed target sources versions) final: #t)
+(defstruct %set-image (owner indexed target (sources :- :list) (versions :- :list)) final: #t)
 
 ;; Many-to-one Set image. Stable, pure projection respects declared key equality;
 ;; explicit origins invalidate both reads and updates. Grouped indexes own all

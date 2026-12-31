@@ -35,7 +35,7 @@
 ;; Public groups/representatives retain source order, independently of DFS order.
 (defstruct %partition (groups owner reads members work owners owned) final: #t)
 (defstruct owned-partition (roster forward backward owner members shape retired? ranks) final: #t)
-(defstruct quotient-support (added retired) final: #t)
+(defstruct quotient-support ((added :- :list) (retired :- :list)) final: #t)
 (def partition? %partition?)
 (def (partition-groups (part : %partition))
   (def groups part.groups)

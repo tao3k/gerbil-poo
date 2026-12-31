@@ -2,7 +2,7 @@
 ;; a stored false is (some #f). Neither constructors nor mutable edit lists escape.
 (defstruct table-change (key before after) final: #t)
 ;; Bind a finite delta to its source protocol and child descriptor revisions.
-(defstruct table-delta (key value sources versions changes) final: #t)
+(defstruct table-delta (key value (sources :- :list) (versions :- :list) (changes :- :list)) final: #t)
 ;; A conflict reports the first changed key whose expected old value disagrees.
 (defstruct table-conflict (key) final: #t)
 
