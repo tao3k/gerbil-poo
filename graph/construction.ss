@@ -1,9 +1,4 @@
 ;;; ConstructionCache: source-bound selective materialization; no resolver on hits.
-(export Builder. start refresh cache? cache-source cache-ref cache-evaluated cache-reused
-        start-owned revision refresh-revision cache-work
-        %revise-with-builder %rebuild-owned-support
-        cache-invalidation cache-invalidate! %cache-replacement-invalidate!
-        failure? failure-key failure-cause)
 (import (only-in :std/hash/misc hash-ref/else)
         (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-remove!)
         :std/iter ../object (only-in ../mop/prototype define-type) ../support/option
@@ -12,6 +7,12 @@
         (only-in ../object/slot-observation %call-with-recorded-slot-reads
                  %slot-read-active? slot-read-observers-compatible?)
         (prefix-in ./schedule graph.) (prefix-in ./computation computation.))
+
+(export Builder. start refresh cache? cache-source cache-ref cache-evaluated cache-reused
+        start-owned revision refresh-revision cache-work
+        %revise-with-builder %rebuild-owned-support
+        cache-invalidation cache-invalidate! %cache-replacement-invalidate!
+        failure? failure-key failure-cause)
 (defstruct cache (source lookup evaluated retained scheduled base patch guards owned-run work) final: #t)
 (defstruct failure (key cause) final: #t)
 ;; Expose one source-bound lookup; ordinary absence may itself be cached.

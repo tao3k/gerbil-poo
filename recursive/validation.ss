@@ -1,8 +1,4 @@
 ;;; Finite recursive object graph closure over the existing Type and Slot protocols.
-(export close-validation validation-action closed? closed-ref closed-type closed-names
-        validation-failure? validation-failure-kind validation-failure-cause
-        validation-node revise-validation revision-action closed-evaluated closed-reused
-        reconfigure-validation reconfiguration-action closed-reads validation-checkpoint)
 (import (only-in ../graph/schedule affected-owners)
         (only-in :std/list/list delete-duplicates/hash filter)
         (only-in :std/hash/misc hash-ensure-ref)
@@ -10,6 +6,11 @@
         ../object (only-in ../mop/prototype Type. Type validate raise-type-error)
         (only-in ../types/value-diagnostics diagnose-structure)
         (only-in ../types/validation-rebinding prepare-rebinding force-rebinding with-deferred-validation))
+
+(export close-validation validation-action closed? closed-ref closed-type closed-names
+        validation-failure? validation-failure-kind validation-failure-cause
+        validation-node revise-validation revision-action closed-evaluated closed-reused
+        reconfigure-validation reconfiguration-action closed-reads validation-checkpoint)
 
 ;; No partially allocated graph is a public closed value. Runtime provenance is
 ;; separate from Lean's finite proof; callbacks remain trusted terminating code.

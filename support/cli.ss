@@ -1,5 +1,3 @@
-(export #t)
-
 (import
   (only-in :std/cli/getopt getopt getopt-parse getopt-display-help flag
            call-with-getopt-parse)
@@ -13,6 +11,8 @@
   (only-in ./list pair-tree-for-each!)
   (only-in ../object .has? .@ object?)
   (only-in ../brace @method))
+
+(export #t)
 
 (def getopt-spec/backtrace
   [(flag 'backtrace "--backtrace" help: "enable backtraces for debugging purposes")])

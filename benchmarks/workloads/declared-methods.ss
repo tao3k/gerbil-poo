@@ -61,8 +61,8 @@
 ;; Core predicate contracts guard resolved bindings; the dependent default belongs
 ;; to the core definition, not the POO forwarder. Keywords and rest data retain the
 ;; same call format as summarize, including false and literal keyword payloads.
-(.defgeneric (checked-summarize account (required :~ fixnum?)
-    (optional required :~ fixnum?) label: (label #f) . rest)
+(.defgeneric (checked-summarize account (required : :fixnum)
+    (optional required : :fixnum) label: (label #f) . rest)
   from: type slot: .summary combination: (simple-combination combination.collect))
 
 ;; Core defrule keeps the generic callee statically known, preserving its Gerbil core
@@ -109,8 +109,8 @@
 ;; Select a current public combiner at each invocation, before resolving the raw
 ;; inherited fragment slot. Core signature bindings own contracts and defaults;
 ;; the complete canonical keyword/rest row is passed directly to that combiner.
-(.defgeneric (configured-summary account (required :~ fixnum?)
-    (optional required :~ fixnum?) label: (label #f) . rest)
+(.defgeneric (configured-summary account (required : :fixnum)
+    (optional required : :fixnum) label: (label #f) . rest)
   from: type slot: .summary
   combination: (read-slot (.get account .type) '.summary-combination))
 

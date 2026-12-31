@@ -56,7 +56,7 @@
 ;; Targets, deadlines, failure detection and cleanup remain owned by those tools.
 ;; No source discovery, loader or result cache is installed by this observer.
 (def (check-study prefix (entry "check-single-process"))
-  (using ((prefix :~ string?) (entry :~ string?))
+  (using ((prefix : :string) (entry : :string))
     ;; Prepared-artifact diagnostics use the existing complete check-built recipe.
     ;; Parallel output cannot be treated as one ordered harness or one VM counter.
     ;; Whitelist public entries; this observer cannot become an arbitrary runner.
@@ -365,10 +365,10 @@
 ;; factory contracts, row ownership and current lookup. This benchmark-only
 ;; switch is not a production compatibility path or a second module loader.
 (def (path-action-control fresh? module binding)
-  (using ((module :~ string?) (binding :~ symbol?))
+  (using ((module : :string) (binding : :symbol))
     (let (path (string-copy module))
       (lambda (arguments)
-        (using (arguments :~ list?)
+        (using (arguments : :list)
           (let (request (list-copy arguments))
             (load-module (if fresh? (string-copy path) path))
             (apply (eval binding) request)))))))

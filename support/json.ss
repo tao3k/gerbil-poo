@@ -1,8 +1,8 @@
 ;;; Deterministic JSON adapters for POO types.
 
-(export string<-json json<-string json-normalize)
-
 (import :std/encoding/json)
+
+(export string<-json json<-string json-normalize)
 
 (def (string<-json value)
   (json->string value sort-keys: #t))

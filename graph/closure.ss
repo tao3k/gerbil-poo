@@ -1,9 +1,10 @@
 ;;; Finite positive equations: private compiled descriptors and owned scratch.
+(import :gerbil/runtime/gambit :std/iter)
+
 (export literal fact both either compile-closure reconfigure-closure
         closure-plan? closure-result? solve-closure closure-ref closure->list
         closure-counts closure-plan-size closure-plan-edges closure-plan-nodes
         closure-index-shared? closure-policy balanced-closure-policy closure-plan-queue closure-plan-hybrid-ceiling closure-plan-selector-visits prepare-closure construct-closure)
-(import :gerbil/runtime/gambit :std/iter)
 
 ;; Input constructors; compilation validates and copies every descriptor.
 (def (literal value) => :vector (vector 0 value #f))

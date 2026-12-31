@@ -1,7 +1,5 @@
 ;;; POO acceptance helpers use the standard TestSuite and typed property protocols.
 
-(export (except-out #t check-typed-property report-typed-property require-kernel-passed))
-
 (import
   (only-in :std/error check-argument)
   (only-in :std/encoding/hex hex-encode)
@@ -12,6 +10,8 @@
   (only-in ../type Tuple)
   (only-in ../object .get)
   ./io)
+
+(export (except-out #t check-typed-property report-typed-property require-kernel-passed))
 
 ;; Ordinary assertions do not demand the typed generator engine. Standard IO
 ;; resolves its current binding on each actual check; compose/list forwards the

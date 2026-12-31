@@ -1,8 +1,8 @@
 ;;; Prototypes, in the most universal sense.
-(export #t)
-
 (import (only-in ../support/base undefined)
         (only-in :std/list/list reduce-right))
+
+(export #t)
 
 ;; If we could define types with constraints, it would be:
 ;; (deftype (Proto A B) (A ← A B) st: (<: A B))

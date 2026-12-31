@@ -1,7 +1,5 @@
 ;;; Structural value contracts over the existing POO Type protocol.
 ;;; No configuration domain, module publication or admission context belongs here.
-(export ObjectContract. TypeContract. diagnose as-value-contract refine
-        checked-issues diagnostic-all diagnostic-then checked-action)
 (import (only-in ../support/base require-value) (only-in :std/list/list foldl append-map filter-map)
         (only-in ./value-diagnostics diagnose-structure)
         (only-in ./validation-rebinding rebind-validation finish-validation)
@@ -9,6 +7,9 @@
         (only-in ../object .o .cc .get .ref .slot? .all-slots .call object::t object?
                  compute-precedence-list!)
         (only-in ../mop/prototype Type Type. define-type .defgeneric element? validate raise-type-error))
+
+(export ObjectContract. TypeContract. diagnose as-value-contract refine
+        checked-issues diagnostic-all diagnostic-then checked-action)
 
 ;; Reject malformed callback results as programming errors, preserving exceptions.
 ;; A diagnostic records a symbolic kind and a path, without copying user values.

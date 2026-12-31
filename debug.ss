@@ -1,9 +1,10 @@
-(export (except-out #t typed-property-action typed-property-diagnostics))
 (import
   :std/format
   (only-in :std/func compose)
   ./support/base ./support/debug
   ./object ./mop/prototype ./io ./type ./brace)
+
+(export (except-out #t typed-property-action typed-property-diagnostics))
 
 ;; A bit like DBG, but with types
 (defrules DDT ()

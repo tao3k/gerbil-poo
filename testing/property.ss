@@ -1,4 +1,10 @@
 ;;; Independent property execution and replay; only generic generators and stdlib.
+(import :std/error :std/iter (only-in :std/list/list delete-duplicates/hash map-in-order length=n?)
+        (only-in ./property/generator generator? generate generator-current? sample? sample-value
+          sample-children sample-current bind-generators rejected? proposal-sources generation-exhausted?
+          stale-generation? boolean-result live? random-at call-with-random-checkpoints random-checkpoint-snapshot
+          with-generation-check with-sources))
+
 (export prepare-property-check check-inspection-request failure-status make-specification specification? check-property replay-property replay-counterexample check-counterexample define-property
         call-with-specifications report? report-status report-generator report-property report-specification
         report-seed report-cases report-size report-shrink-budget report-trial report-original
@@ -7,11 +13,6 @@
         inspect-generator inspection? inspection-status inspection-seed inspection-size inspection-count inspection-depth inspection-budget
         inspection-draws inspection-attempts inspection-events inspection-counts
         inspection-truncated? inspection-cause inspection-current?)
-(import :std/error :std/iter (only-in :std/list/list delete-duplicates/hash map-in-order length=n?)
-        (only-in ./property/generator generator? generate generator-current? sample? sample-value
-          sample-children sample-current bind-generators rejected? proposal-sources generation-exhausted?
-          stale-generation? boolean-result live? random-at call-with-random-checkpoints random-checkpoint-snapshot
-          with-generation-check with-sources))
 ;; Domain admission, measure and revision ownership remain explicit callbacks.
 (defstruct domain (accept measure current) final: #t)
 ;; Reports retain exact execution configuration and observed source provenance.

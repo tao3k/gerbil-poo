@@ -2,11 +2,6 @@
 ;;; Partition computation keys by mutual reachability over their declared reads.
 ;;; Explicit feedback construction and recursive topology consume these groups;
 ;;; this does not load namespaces or make ordinary cyclic slot access valid.
-(export partition partition? partition-groups partition-owner partition-reads
-        partition-members partition-for-each-member partition-group-of partition-group-size partition-work
-        partition-owned revise-partition %partition-order-keys %partition-representatives %partition-key-before
-        quotient-support-added quotient-support-retired %partition-source-count %partition-key-position
-        capture-reachability capture-reachability-procedure)
 (import :std/iter
         (only-in :std/error raise-unbound-key)
         (only-in :gerbil/runtime/interface interface-instance-object)
@@ -25,6 +20,12 @@
         (only-in ./schedule %reverse-bucket-remove %reverse-bucket-add %for-each-reverse-bucket)
         (only-in ../object/read-route gc-table-route-current? standard-symbol-table-writes?)
         ../object)
+
+(export partition partition? partition-groups partition-owner partition-reads
+        partition-members partition-for-each-member partition-group-of partition-group-size partition-work
+        partition-owned revise-partition %partition-order-keys %partition-representatives %partition-key-before
+        quotient-support-added quotient-support-retired %partition-source-count %partition-key-position
+        capture-reachability capture-reachability-procedure)
 (extern namespace: clan/poo/object/read-route %ordinal-index-routes-current?
   %standard-symbol-table-lookup? %gc-scratch-routes-current? %gc-table-route-backend)
 (extern namespace: clan/poo/graph/schedule %declared-row-source %decode-ordinal-row

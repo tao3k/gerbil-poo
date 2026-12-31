@@ -1,5 +1,7 @@
 ;;; Receiver-bound read observations shared by every object access route.
 ;;; Values are still computed by object.ss; this module only records/replays.
+(import :std/error)
+
 (export make-slot-read (rename-out copy-slot-read-key (copy-slot-read-key slot-read-key))
         slot-read-receiver
         slot-read-revision (rename-out copy-slot-read-instance (copy-slot-read-instance slot-read-instance))
@@ -8,7 +10,6 @@
         call-with-slot-read-observer without-observation
         %slot-read-active? %slot-read-demand! %deliver-slot-read %record-slot-reads!
         %call-with-recorded-slot-reads slot-read-observers-compatible? slot-read-precheck-active?)
-(import :std/error)
 
 ;; The value store and signed reads retain one token. Public projections
 ;; receive copies. Only the private traversal key can borrow its spine.

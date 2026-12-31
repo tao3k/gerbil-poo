@@ -1,4 +1,27 @@
 ;;; Finite dependency order and revisions of owned DAG schedules.
+(import (only-in :gerbil/runtime/thread with-lock)
+        (only-in :gerbil/runtime/interface interface-instance-object)
+        (only-in :gerbil/runtime/hash symbol-hash-table?)
+        (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash)
+        (only-in :std/list/list-builder with-list-builder)
+        (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-put
+                 rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
+                 in-rbtree-values rbtree-empty?)
+        (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
+        (only-in ../support/index %index %index-project %index-ref %index-fork %index-write! %index-retire!
+                 %index? %index-base %index-changes
+                 %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster
+                 %roster %roster-cold-index %roster-width %roster-position %roster-keys %roster-append %roster-retire)
+        (only-in ../object/read-route standard-symbol-table-writes?)
+        (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
+                 %slot-read-active? slot-read-observers-compatible?)
+        (only-in ./computation Computation.)
+        ../object
+        (only-in ../mop/prototype define-type)
+        ../support/option)
+
 (export Declaration. declaration declaration/rows define remove set-base revise reconfigure support schedule reschedule
         schedule-order/rows
         schedule? schedule-source schedule-order schedule-reads schedule-work schedule-supports?
@@ -12,26 +35,8 @@
         %splice-witness-tree %witness-span %witness-tree-current? %witness-tree-stamp
         %witness-tree-left %witness-tree-right %witness-tree-evidence
         failure? failure-kind failure-key)
-(import :std/iter (only-in :std/list/list delete-duplicates/hash)
-        (only-in :std/list/list-builder with-list-builder)
-        (only-in :gerbil/runtime/thread with-lock)
-        (only-in :gerbil/runtime/interface interface-instance-object)
-        (only-in :gerbil/runtime/hash symbol-hash-table?)
-        (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
-        (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-put
-                 rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
-                 in-rbtree-values rbtree-empty?)
-        (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
-        (only-in ../support/index %index %index-project %index-ref %index-fork %index-write! %index-retire!
-                 %index? %index-base %index-changes
-                 %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster
-                 %roster %roster-cold-index %roster-width %roster-position %roster-keys %roster-append %roster-retire)
-        (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
-                 %slot-read-active? slot-read-observers-compatible?)
-        (only-in ./computation Computation.)
-        ../object (only-in ../mop/prototype define-type) ../support/option)
+
 (extern namespace: clan/poo/graph/computation %computation-constructor-current?)
-(import (only-in ../object/read-route standard-symbol-table-writes?))
 (extern namespace: clan/poo/object/read-route %ordinal-index-routes-current? %gc-scratch-routes-current?
   %standard-symbol-table-lookup?)
 (extern namespace: clan/poo/object/prototype-map %stock-struct-construction?)

@@ -1,5 +1,4 @@
 ;;; Shared structural traversal and persistent validation for existing Types.
-(export list-shape tuple-shape validate-container validate-list validate-tuple validate-intersection)
 (import (only-in :std/list/list-builder with-list-builder) :std/iter
         (only-in :std/list/list map-in-order foldl)
         (only-in :std/vector/vector vector-for-each/index)
@@ -8,6 +7,8 @@
         (only-in ../object replay-slot-reads!)
         (only-in ../object .o .slot? .get)
         (only-in ../mop/prototype element? validate raise-type-error))
+
+(export list-shape tuple-shape validate-container validate-list validate-tuple validate-intersection)
 
 ;; Shape/arity refusal precedes child checks. Container indices are zero-based;
 ;; all child diagnostics remain ordered and no malformed list tail is traversed.

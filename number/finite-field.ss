@@ -8,14 +8,14 @@
 ;; NB: not safe for side-channels, do not use to compute with cryptographic secrets!
 ;; NB: also not particularly optimized at this point, but should get the project off the ground.
 
-(export #t)
-
 (import
   :std/error
   :std/iter
   :std/number/misc
   (only-in ../support/base undefined)
   ../object ../mop/prototype ../brace ../number ../type)
+
+(export #t)
 
 
 ;; TODO: refactor into two things, one for generic Galois extension, another specialized for GL(q).

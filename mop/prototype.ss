@@ -4,14 +4,6 @@
 ;; as an instance is a type descriptor.
 
 ;; Raw delivery forwards an observer event. Issuance belongs to the object.
-(export #t object-precedence-ready? object-find-in-precedence
-        object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?
-        object-direct-protocol?
-        make-slot-read slot-read-receiver slot-read-key slot-read-revision
-        slot-read-instance slot-read-value slot-read-dependencies
-        call-with-slot-read-observer %deliver-slot-read
-        replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance)
-
 (import ../object/slot-observation
         ../types/value-diagnostics
         ../types/function-signature
@@ -43,6 +35,14 @@
            $constant-slot-spec $computed-slot-spec)
         (prefix-in (only-in :gerbil/core @method) @)
         (only-in ../brace @method))
+
+(export #t object-precedence-ready? object-find-in-precedence
+        object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?
+        object-direct-protocol?
+        make-slot-read slot-read-receiver slot-read-key slot-read-revision
+        slot-read-instance slot-read-value slot-read-dependencies
+        call-with-slot-read-observer %deliver-slot-read
+        replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance)
 
 ;; * Options
 ;; default: default value when no method is defined, also bottom value for fixed-point

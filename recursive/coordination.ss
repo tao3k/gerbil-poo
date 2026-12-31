@@ -1,7 +1,8 @@
 ;;; Named recursive coordinators fence requests by their current scoped incarnation.
-(export coordination call-with-coordinator)
 (import (prefix-in ./approvals approvals.)
         (prefix-in ./publication publication.))
+
+(export coordination call-with-coordinator)
 
 ;; Private per-name identity prevents a closed generation from becoming live again.
 (defstruct %incarnation (generation active?) final: #t)

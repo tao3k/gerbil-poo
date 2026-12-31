@@ -97,7 +97,7 @@
 ;; it is not an approval authority. Source edits during successful observation
 ;; refuse before any fragments escape; callback effects are not rolled back.
 (def (observed-conversion-declarations observe record instance)
-  (using (observe :~ procedure?)
+  (using (observe : :procedure)
     (def signature (instance-signature instance
       (lambda (arguments)
         (observe (.get instance prototype))
@@ -133,7 +133,7 @@
 ;; admitted constraints. Publication remains catalog-service-action's existing
 ;; refine/evidence/IO workflow, with no new approval authority or cached result.
 (def (signature-request-action schema prefix candidates requests procedure (record void))
-  (using (requests :~ procedure?)
+  (using (requests : :procedure)
     (def residual (specialize-prototype-type schema prefix))
     (.call fun.Observation. .bind requests
       (lambda (queries) (lambda (_context)
@@ -175,7 +175,7 @@
 ;; remain forbidden inside that existing guard, and effects are not rolled back.
 ;; Reuse the same whole qualified stream and precompiled standard combination.
 (def (finalizing-service-declarations finalize instance procedure record)
-  (using (finalize :~ procedure?)
+  (using (finalize : :procedure)
     (def certified (instance-signature instance
       (lambda (arguments)
         (.setslot! (.get instance prototype) .parameters
@@ -198,7 +198,7 @@
 ;; numeric, text and Boolean services. Gerbil using checks host callbacks before
 ;; inference; no target or declaration builder executes before a unique solution.
 (def (infer-signature-calls schema prefix candidates observations procedure (record void))
-  (using ((procedure :~ procedure?) (record :~ procedure?))
+  (using ((procedure : :procedure) (record : :procedure))
     (infer-declared-calls (specialize-prototype-type schema prefix) candidates observations
       (cut signature-service-declarations <> procedure record))))
 ;; FUN supplies current approval; IO consumes both checked user outputs once. A
@@ -433,7 +433,7 @@
 ;; result or admitted candidate. The public driver rechecks current metadata and
 ;; captures the caller's candidate/call lists on every attempt, including retries.
 (def (metadata-service-request prefix candidates observations operation (record void))
-  (using ((operation :~ procedure?) (record :~ procedure?))
+  (using ((operation : :procedure) (record : :procedure))
     (let (residual (specialize-prototype-type MetadataServiceType prefix))
       (lambda (budget)
         (infer-declared-calls residual candidates observations
@@ -456,7 +456,7 @@
 ;; Each policy refines the same recursively checked answer/callback object.
 ;; Keep descriptor construction and FUN/IO/evidence publication in one chain.
 (def (signature-refinement-action instance input context consume check)
-  (using (check :~ procedure?)
+  (using (check : :procedure)
     (def outputs (.get instance descriptor outputs))
     (signature-publication-action instance input context
       (refine (.cc ObjectContract. responsibilities:
@@ -639,7 +639,7 @@
 ;; Use existing route fragments, qualifiers and FUN action; no parallel optional
 ;; validator, optional dispatcher or declaration builder is introduced here.
 (def (infer-optional-routing-service prefix candidates observations (record void))
-  (using (record :~ procedure?)
+  (using (record : :procedure)
     (infer-declared-calls (specialize-prototype-type OptionalRoutingServiceType prefix)
       candidates observations (cut routing-declarations <> record))))
 
@@ -728,7 +728,7 @@
 ;; A policy can approve false just as precisely as true. Refinement occurs
 ;; before the shared FUN/IO consumer and binds evidence to the exact context.
 (def (boolean-service-action instance input context consume (required #t))
-  (using (required :~ boolean?)
+  (using (required : :boolean)
     (signature-refinement-action instance input context consume
       (lambda (subject path)
         (if (eq? (.get subject answer) required) []
@@ -793,7 +793,7 @@
 ;; Prefix binding, complete inference and qualified declarations reuse the same
 ;; factory; descriptor-service-action supplies refine/bind-evidence and FUN/IO.
 (def (infer-observed-descriptor-service observe prefix candidates observations procedure (record void))
-  (using (observe :~ procedure?)
+  (using (observe : :procedure)
     (def expression (copy-type (.get DescriptorServiceType expression)))
     (def bounds (copy-type (.get DescriptorServiceType bounds)))
     (def source (.o (.parameters (begin (observe expression bounds) '(Input Output)))))
@@ -805,7 +805,7 @@
 ;; the source hook. Qualified declarations and descriptor-service-action remain
 ;; the only dispatch, recursive wrapping and refine/evidence/FUN publication path.
 (def (infer-observed-descriptor-calls observe prefix candidates observations procedure (record void))
-  (using ((observe :~ procedure?) (procedure :~ procedure?) (record :~ procedure?))
+  (using ((observe : :procedure) (procedure : :procedure) (record : :procedure))
     (def residual (specialize-prototype-type DescriptorServiceType prefix))
     (def source (.cc (.get residual prototype)))
     (def names (.ref source '.parameters))
@@ -916,7 +916,7 @@
 ;; Closure is a checked interface policy, not a runtime projection: sealed
 ;; consumers may forget only fields whose optional payload is proved impossible.
 (def (infer-worker-service candidates procedure (record void) closed?: (closed? #f))
-  (using (closed? :~ boolean?)
+  (using (closed? : :boolean)
     (def input `(Object ((run (Function (UInt) (Integer))) (limit Integer)
       (jobs (Map (List (Function (UInt) (Integer))) <- UInt))) ,(if closed? 'closed 'open)))
     (infer-descriptor-service (list input) candidates

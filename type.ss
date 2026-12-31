@@ -1,12 +1,6 @@
 ;;-*- Gerbil -*-
 ;;; More types on top of POO and its MOP
 
-(export (except-out #t %owned-list-slot-spec %ref-owned-list)
-        Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
-        Function. Function CaseFunction Fun
-        Type Type. define-type element? validate TypeError TypeError? raise-type-error
-        :sexp sexp<- json<- <-json)
-
 (import
   (only-in :std/assert assert!)
   :std/iter
@@ -40,6 +34,12 @@
   (only-in ./io methods.bytes<-marshal methods.marshal<-bytes
            methods.marshal<-fixed-length-bytes methods.string<-json
            marshal unmarshal string<- <-string))
+
+(export (except-out #t %owned-list-slot-spec %ref-owned-list)
+        Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
+        Function. Function CaseFunction Fun
+        Type Type. define-type element? validate TypeError TypeError? raise-type-error
+        :sexp sexp<- json<- <-json)
 
 (include "types/sequences.ss")
 

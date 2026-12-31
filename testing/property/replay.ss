@@ -1,7 +1,8 @@
 ;;; Portable counterexamples are data with application-owned codec identity.
-(export make-codec codec? write-counterexample read-counterexample)
 (import :std/error :std/iter (only-in :std/vector/vector vector-fold/index)
         ../property (only-in ./generator live? with-sources with-generation-check))
+
+(export make-codec codec? write-counterexample read-counterexample)
 ;; The codec owns format/specification/generator identity and bounded data admission.
 (defstruct replay-codec (identity encode decode current nodes depth) final: #t constructor: :init!)
 ;; Capture codec identity as finite data rather than retaining a mutable caller key.

@@ -1,12 +1,12 @@
 ;;; Stable byte encodings owned by gerbil-poo.
 
-(export #t)
-
 (import
   (only-in :std/assert assert!)
   (only-in :std/vector/u8vector
            big sint->u8vector u8vector->sint uint->u8vector u8vector->uint)
   (only-in :std/number/misc sint-length-in-u8 uint-length-in-u8))
+
+(export #t)
 
 (def (write-u8vector* (bytes : :u8vector) (port : :port))
   (if (zero? (u8vector-length bytes)) 0 (write-u8vector bytes port)))

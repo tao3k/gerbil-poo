@@ -1,8 +1,9 @@
 ;;; Joint component membership edits before SCC discovery and whole publication.
-(export Fragment. fragment reconfigure revision-action)
 (import ../../object ../../mop/prototype
         ../feedback (prefix-in ../construction cache.)
         (prefix-in (only-in ../../fun Observation.) fun.))
+
+(export Fragment. fragment reconfigure revision-action)
 ;; Service contributions use ordinary POO descriptors; code/base remain separate
 ;; namespaces, and cross-fragment references are checked only on the final graph.
 (define-type (Fragment. @ [] added removed codes bases))

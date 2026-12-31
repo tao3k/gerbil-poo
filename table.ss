@@ -1,15 +1,5 @@
 ;;; Common declarations and methods for tables
 
-(export methods.table Set<-Table. PreZipping. Zipping. FocusableZipping.
-        with-set-tables fold-set/shared-backing iterator-map table-element? validate-table table-for-each-change table-styles set-styles table-indexes
-        table-comparer table-comparer-wrapper table-order table-ordered-cursor
-        table-key-space table-index-conflict? table-index-conflict-name table-index-conflict-key
-        table-index-conflict-existing table-index-conflict-incoming
-        table-delta? table-delta-count invert-table-delta table-isomorphism table-fold table-group-fold table-projection table-group-join table-lookup-join set-image set-combination table-combination table-wrapper
-        table-projection-compose
-        table-isomorphism-failure? table-isomorphism-failure-kind table-isomorphism-failure-value
-        table-conflict? table-conflict-key)
-
 (import
   (only-in ./types/variant-validation validate-bindings rebuild-bindings)
   (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
@@ -29,6 +19,16 @@
   (only-in ./types/function-signature signature-shape?)
   (only-in ./object .o object<-alist .all-slots .@ .ref .slot? .call .cc .mix .has? object-revision active-object-constructions instantiate-object!)
   (only-in ./type List Pair Sum Unit Bool))
+
+(export methods.table Set<-Table. PreZipping. Zipping. FocusableZipping.
+        with-set-tables fold-set/shared-backing iterator-map table-element? validate-table table-for-each-change table-styles set-styles table-indexes
+        table-comparer table-comparer-wrapper table-order table-ordered-cursor
+        table-key-space table-index-conflict? table-index-conflict-name table-index-conflict-key
+        table-index-conflict-existing table-index-conflict-incoming
+        table-delta? table-delta-count invert-table-delta table-isomorphism table-fold table-group-fold table-projection table-group-join table-lookup-join set-image set-combination table-combination table-wrapper
+        table-projection-compose
+        table-isomorphism-failure? table-isomorphism-failure-kind table-isomorphism-failure-value
+        table-conflict? table-conflict-key)
 
 (include "table/iterator.ss")
 

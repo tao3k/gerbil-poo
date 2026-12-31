@@ -1,9 +1,10 @@
 ;;; Nonlocal declaration expansion uses ordinary inherited POO methods and Reader.
-(export Declaration. declaration-form declaration-action expand-declarations object<-declaration-forms
-        object<-expanded-declarations declaration-forms .declare)
 (import :std/iter 
         (only-in :std/list/list foldr map-in-order) ../object ../mop/prototype ./reflection (only-in ../type element?)
         (prefix-in (only-in ../fun Observation.) fun.))
+
+(export Declaration. declaration-form declaration-action expand-declarations object<-declaration-forms
+        object<-expanded-declarations declaration-forms .declare)
 ;; A declaration is ordinary typed-by-convention metadata, not a second AST engine.
 ;; Runtime construction supports computed names; .declare provides static syntax.
 (def (declaration-form kind name descriptor)

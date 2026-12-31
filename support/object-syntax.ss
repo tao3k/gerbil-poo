@@ -1,11 +1,12 @@
 ;;; Construction option parsing, slot normalization and hygienic lexical bindings.
-(export (for-syntax parse-object-options deduplicate-slot-identifiers prepare-shared-slot-specs
-                     prepared-specs-need-slot-scope?
-                     normalize-slot-specs normalize-slot-specs-for-match))
 (import (for-syntax :std/iter
                     (only-in :gerbil/compiler/base make-bound-identifier-table)
                     (only-in :std/list/list delete-duplicates/hash push!)
                     (only-in :std/list/list-builder with-list-builder)))
+
+(export (for-syntax parse-object-options deduplicate-slot-identifiers prepare-shared-slot-specs
+                     prepared-specs-need-slot-scope?
+                     normalize-slot-specs normalize-slot-specs-for-match))
 (begin-syntax
   ;; Parse only the reserved leading option prefix; parenthesized slots can still
   ;; use reserved names. Options are lexical declarations, not runtime keywords.

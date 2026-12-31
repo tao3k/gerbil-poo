@@ -1,13 +1,13 @@
 ;;; Typeclasses for Functional Programming
 
-(export (except-out #t pure-observation bind-observation map-observation))
-
 (import
   :std/error :std/iter
   (only-in :std/func compose)
   (only-in :std/list/list acons)
   ./support/option
   ./object ./mop/prototype ./brace ./number ./type ./io)
+
+(export (except-out #t pure-observation bind-observation map-observation))
 
 (define-type (Category. @ Type. ;; The Category is identified to the type of its objects/nodes/states/points
   ;; @ : Type ;; objects of the category, points of the space, states of the computation…

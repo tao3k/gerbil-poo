@@ -268,7 +268,7 @@
 ;; C3/refinement/FUN pipeline. Capacity selects offset history only, never approval.
 (def (service-workflow width layout: (layout? #f) reshape?: (reshape? #f)
   shapes: (shapes 1) variants: (variants []))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (variants :~ list?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (variants : :list))
     (let* ((recipe (.cc Service tariff: 3))
            (receivers (if (null? variants)
              (for/collect (n (in-range width)) (.o inherit: [recipe] capacity: n))
@@ -351,7 +351,7 @@
 ;; argument admits an existing whole-specification replacement for paired costs;
 ;; production callers use .removeslot!, with no alternate cache or slot engine.
 (def (removal-workflow width remove: (remove .removeslot!) policy: (policy 'tree))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (remove :~ procedure?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (remove : :procedure))
     (let* ((callback (lambda (x) (+ x 1)))
            (auxiliary (for/collect (n (in-range width))
              (cons (string->symbol (string-append "aux-" (number->string n))) ($constant-slot-spec n))))
@@ -385,7 +385,7 @@
 ;; Borrowed internal enumeration still crosses the same names observation and
 ;; checked Reader boundary; inspection is a normal alist consumer, not a loader.
 (def (reflection-workflow width inspect: (inspect .alist) slots: (slots '()))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (inspect :~ procedure?) (slots :~ list?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (inspect : :procedure) (slots : :list))
     (let* ((callback (lambda (x) (+ x 1)))
            (extra (for/collect (n (in-range width))
              (cons (string->symbol (string-append "visible-" (number->string n))) ($constant-slot-spec n))))
@@ -433,7 +433,7 @@
 ;; SAME refinement/FUN/IO revision/refusal/retry pipeline above.
 (def (composition-workflow width compose: (compose .+) policy: (policy 'tree))
   (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0))))
-          (compose :~ procedure?) (policy :~ (one-of tree compact)))
+          (compose : :procedure) (policy :~ (one-of tree compact)))
     (def callback (lambda (x) (+ x 1)))
     (def override (make-object
       slots: (prototype-map (for/collect (n (in-range width))
@@ -449,7 +449,7 @@
 ;; entry, refinement, FUN binding, live revisions, refusal and corrected retry.
 (def (catalog-workflow width recapture?: (recapture? #f) policy: (policy 'tree) inspect: (inspect .alist) shared?: (shared? #f))
   (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0))))
-          (recapture? :~ boolean?) (shared? :~ boolean?) (policy :~ (one-of tree compact)) (inspect :~ procedure?))
+          (recapture? : :boolean) (shared? : :boolean) (policy :~ (one-of tree compact)) (inspect : :procedure))
     (def callback (lambda (x) (+ x 1)))
     (def input (append
       (list (cons 'callback (.new Slot type: (Fun Integer <- Integer) default: callback))
@@ -507,7 +507,7 @@
 ;; its unused inherited chain must remain available because bodies are opaque.
 ;; Both share the complete existing reflection/refinement/FUN revision workflow.
 (def (override-workflow depth opaque?: (opaque? #f))
-  (using ((depth :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (opaque? :~ boolean?))
+  (using ((depth :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (opaque? : :boolean))
     ;; Final-self reads are the same computation in the explicit/opaque encodings.
     (def (base self) (* (.get self capacity) (.get self tariff)))
     (reflection-workflow 0 slots:

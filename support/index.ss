@@ -1,15 +1,16 @@
 ;;; Persistent structural snapshots shared by source and Graph preparation.
-(export %index %index-project %index-ref %index-fork %index-write! %index-retire!
-        %index? %index-base %index-changes %index-overridden?
-        %roster %roster-width %roster-position %roster-keys %roster-for-each
-        %roster-project %roster-append %roster-retire
-        %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster %roster-cold-index)
 (import (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put!
                  rbtree-remove! rbtree-for-each)
         (only-in :std/error raise-unbound-key)
         (only-in :std/list/list-builder with-list-builder)
         (only-in :gerbil/runtime/table symbolic-hash)
         (only-in ./base %compare-symbol-identity))
+
+(export %index %index-project %index-ref %index-fork %index-write! %index-retire!
+        %index? %index-base %index-changes %index-overridden?
+        %roster %roster-width %roster-position %roster-keys %roster-for-each
+        %roster-project %roster-append %roster-retire
+        %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster %roster-cold-index)
 
 ;; The cold owner retains its admitted table or projection. Forking shares that
 ;; base and path-copies only the sparse tree. This is the original Graph index,

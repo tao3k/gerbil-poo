@@ -1,11 +1,11 @@
 ;;-*- Gerbil -*-
 ;;; Brace syntax for POO
 
-(export @method @@method)
-
 (import
   (prefix-in (only-in :gerbil/core @method) @)
   (only-in ./object .o))
+
+(export @method @@method)
 
 ;; The core alias preserves the SAME match-aware binding as .o, including its
 ;; expression use-site context. .o alone owns match/constructor selection and

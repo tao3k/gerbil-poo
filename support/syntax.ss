@@ -1,8 +1,9 @@
 ;;; Generic forwarding reuses core lambda bindings and standard keyword encoding.
-(export (for-syntax call<-formals))
 (import (only-in :gerbil/core signature-arguments-out)
         (for-syntax (only-in :std/list/plist alist->plist)
                     (only-in :gerbil/core keyword-dispatch symbolic-table-ref)))
+
+(export (for-syntax call<-formals))
 
 (begin-syntax
   ;; Delegate the complete formal grammar/projection and keyword split to core.

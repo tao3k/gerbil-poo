@@ -1,4 +1,6 @@
 ;;; Independent generators and lazy shrinking provenance; no POO dependencies.
+(import :std/error :std/iter :std/interface (only-in :std/list/list append-map delete-duplicates/hash take drop))
+
 (export make-generator make-tree-generator make-sample generator? integer-shrinks
         generator-unit generator-map generator-bind generator-sequence bind-generators
         generator-choice generator-frequency generator-sized generator-resize generator-scale
@@ -10,7 +12,6 @@
         function-table function-from-table
         generator-integer generator-integer-range integer-range-anchor integer-range-shrinks generator-rational rational-weight rational-shrinks generator-character generator-byte generator-list
         generator-string generator-symbol generator-keyword generator-bytes generator-elements prepare-hash-generator generator-hash finite-shrink-children data-list-shrinks character-shrinks list-deletions list-deletion-count sample-sequence)
-(import :std/error :std/iter :std/interface (only-in :std/list/list append-map delete-duplicates/hash take drop))
 (extern namespace: #f make-random-source random-source-pseudo-randomize! random-source-make-integers
         random-source-state-ref random-source-state-set!)
 ;; Producers and nodes retain flat source leaves, never recursively composed guards.

@@ -1,5 +1,3 @@
-(export #t)
-
 (import
   (only-in :gerbil/runtime/loader load-module)
   :std/assert
@@ -17,6 +15,8 @@
   ./object
   (only-in ./object/prototype-map prototype-map-keys)
   ./mop/prototype)
+
+(export #t)
 
 (extern namespace: "clan/poo/io" writeenv-style)
 (begin-foreign

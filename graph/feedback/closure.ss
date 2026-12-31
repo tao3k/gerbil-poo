@@ -1,9 +1,10 @@
 ;;; Controlled cyclic component equations on one comparable wider raw carrier.
+(import (only-in ../../support/base %with-application-table-seeds) ../../object ../../mop/prototype ../../mop/lens-laws ../../mop/generalized-declaration ../../mop/generalized-closure
+        (prefix-in (only-in ../../fun Observation.) fun.))
+
 (export feedback-closure-action publish-feedback feedback-equation-failure? feedback-equation-failure-name
         feedback-revision-action publish-feedback-revision
         feedback-approval-failure? feedback-approval-failure-kind)
-(import (only-in ../../support/base %with-application-table-seeds) ../../object ../../mop/prototype ../../mop/lens-laws ../../mop/generalized-declaration ../../mop/generalized-closure
-        (prefix-in (only-in ../../fun Observation.) fun.))
 ;; A whole assembled fixed point may hide cancelling overlapping contributions.
 ;; Preserve the declared name of a component whose independent equation refuses.
 (defstruct feedback-equation-failure (name) final: #t)

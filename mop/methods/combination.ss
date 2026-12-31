@@ -1,12 +1,13 @@
 ;;; Appendix B method combination; executable counterpart of Object.MethodCombination.
+(import (only-in ../../support/base require-value) :std/iter (only-in :std/list/list foldr) ../../object
+        (only-in ../prototype define-type Type. element?) ../../support/option)
+
 (export ForwardContribution ForwardContribution. forward-primary forward-before forward-after forward-around
         forward-contribution? forward-effective inner-chain SimulaBody SimulaBody. simula-body simula-body? simula-effective
         Contribution Contribution. contribution primary before after around item
         standard-contribution? simple-contribution? effective simple-effective
         prepare-standard prepare-simple prepare-simple-items prepare-forwarding prepare-inner prepare-simula compile-simula bind-simula compile-simula-context
         SimplePolicy. sum collect append-policy all-policy any-policy last-policy maximum minimum)
-(import (only-in ../../support/base require-value) :std/iter (only-in :std/list/list foldr) ../../object
-        (only-in ../prototype define-type Type. element?) ../../support/option)
 
 ;; Public extensible qualifier descriptor; each body follows its qualifier's calling
 ;; convention. Primary/around receive a zero-argument next thunk followed by args;

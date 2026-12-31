@@ -3,8 +3,6 @@
 
 ;; TODO: a better type hierarchy
 ;; TODO: clear contracts for + vs add (overflow check vs modular?), etc.
-(export #t)
-
 (import
   (only-in :std/error check-argument)
   (only-in :std/vector/u8vector big u8vector-double-ref u8vector-double-set!
@@ -18,6 +16,8 @@
   (only-in ./mop/prototype define-type Type.)
   (only-in ./brace @method)
   (only-in ./io methods.marshal<-fixed-length-bytes))
+
+(export #t)
 
 ;; TODO: basic interface for arithmetics, with proper type signatures.
 (define-type (Number @ Type. .validate)
