@@ -1,15 +1,20 @@
+;;; -*- Gerbil -*-
 ;;; Finite structural Type expressions; no nominal-inheritance implication.
-(export check-function-path capture-type-catalog capture-type-data function-covers? function-signatures type-refusal? type-refusal-kind refuse-type bounded-type-data type-work scalar-recognizer type-constructor? type-expression substitute-type subtype-expression? subtype/checked? expression-type compile-expression normalize-type function-options function-expression function-template copy-type canonical-type)
-(import (only-in :std/list/alist plist->alist)
-        (only-in :std/hash/misc hash-ensure-ref)
-        (only-in :std/list/list append-map map-in-order) (prefix-in ./function-signature signature.) ./syntax
-        (prefix-in ../recursive/evaluation recursive.) ../object
+(import (only-in :std/hash/misc hash-ensure-ref)
+        (only-in :std/list/alist plist->alist)
+        (only-in :std/list/list append-map map-in-order)
         (only-in ../mop/prototype Any Bool Function CaseFunction Type. Object Class.)
+        (only-in ../number Number Real Float Z/ Integer UInt IntegerRange UIntN IntN UInt256 JsInt)
+        ../object
+        (prefix-in ../recursive/evaluation recursive.)
+        (only-in ../type Rational TypeValuePair first-index-hash<-vector List Tuple Maybe OrFalse Pair Map Sum Union Or RecordSlot String Symbol Keyword Null Unit Bytes BytesN Bytes32 Bytes64 Exactly Enum.)
+        (prefix-in ./function-signature signature.)
         (only-in ./object-contract ObjectContract.)
         (only-in ./optional-validation type-value-catalog capture-type-values
                  catalog-type? catalog-current! catalog-descriptor catalog-contract link-catalog-sources! call-with-current-catalogs)
-        (only-in ../number Number Real Float Z/ Integer UInt IntegerRange UIntN IntN UInt256 JsInt)
-        (only-in ../type Rational TypeValuePair first-index-hash<-vector List Tuple Maybe OrFalse Pair Map Sum Union Or RecordSlot String Symbol Keyword Null Unit Bytes BytesN Bytes32 Bytes64 Exactly Enum.))
+        ./syntax)
+
+(export check-function-path capture-type-catalog capture-type-data function-covers? function-signatures type-refusal? type-refusal-kind refuse-type bounded-type-data type-work scalar-recognizer type-constructor? type-expression substitute-type subtype-expression? subtype/checked? expression-type compile-expression normalize-type function-options function-expression function-template copy-type canonical-type)
 
 ;; Bottom has no inhabitants. Crossing a finite recursive approximation boundary
 ;; is ordinary type refusal, not work exhaustion or evidence of global emptiness.
@@ -698,7 +703,8 @@
                        (edge next-position keys offset #f (list '(Exactly #!key) type)))) [])
              (map (lambda (entry)
                (and (not (empty-origin? (cdr entry)))
-                 (edge position (remq entry keys) offset #f (list (list 'Exactly (car entry)) (cdr entry))))) keys)
+                 (edge position (filter (lambda (k) (not (eq? k entry))) keys)
+                       offset #f (list (list 'Exactly (car entry)) (cdr entry))))) keys)
              (if (null? keys) (list (edge position [] offset #t '((Exactly #!rest)))) [])))))))
   ;; Register reverse arrows while exploring; the same traversal later closes
   ;; predecessors. The official hash-update! retains all shared predecessors.

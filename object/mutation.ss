@@ -41,9 +41,9 @@
     (set! value (own-assigned-slot-value self slot value))
     (before-object-edit! self edited-slot)
     (unless (object-%overrides self)
-      (set! (object-%overrides self) (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed))))
+      (set! (object-%overrides self) (make-hash-table-symbolic seed: (%graph-table-seed))))
     (hash-put! (object-%overrides self) slot value)
-    (hash-put! (%live-object-instance self) slot value)))
+    (%publish-slot-value! (%live-object-instance self) slot value)))
 
 (def (.put! (self : object) (slot : :symbol) value) (put-object-slot! self slot value #f))
 (def (%put-assigned-slot! (self : object) (slot : :symbol) value) (put-object-slot! self slot value slot))
@@ -99,7 +99,7 @@
 ;; : (Object A') <- (Object A) <<TODO: type for overrides from A to A' ...>>
 (def (.cc self . overrides)
   (using ((self : object))
-    (def added-hash (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)))
+    (def added-hash (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def added
     (with-list-builder (c)
       (def (add-slot! slot value)

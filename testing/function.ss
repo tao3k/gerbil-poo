@@ -1,10 +1,15 @@
+;;; -*- Gerbil -*-
 ;;; Function call generation shares structural selection with runtime wrapping.
-(export FunctionArguments FunctionArguments.)
-(import (only-in :std/list/list map-in-order delete-duplicates/hash)
-        :std/struct/lru
+(import :std/struct/lru
+        (only-in :std/list/list map-in-order delete-duplicates/hash)
+        ../mop/prototype
+        ../object
         (only-in ../support/base defonce)
-        ../object ../mop/prototype ../types/function-signature ./type
-        (prefix-in :clan/poo/testing/property/generator core.))
+        ../types/function-signature
+        (prefix-in ./property/generator core.)
+        ./type)
+
+(export FunctionArguments FunctionArguments.)
 
 ;; A call-row's types depend on supplied counts, never on optional default values.
 (def (positional-types signature (count :- :fixnum))

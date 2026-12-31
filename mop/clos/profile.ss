@@ -7,7 +7,7 @@
 
 (import :clan/poo/object
         (only-in ../prototype element?)
-        "types.ss" "objects.ss")
+        ./types ./objects)
 
 (export ClosMopProfile clos-mop-extended-profile
         clos-mop-profile-admits?)

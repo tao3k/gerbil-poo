@@ -146,7 +146,7 @@
 (defrule (compile-slot-funs-with! self (table entries) compile-direct)
   ;; support/base.ss binds the private graph seed. Ordinary preparation uses
   ;; Gerbil's default random seed and retains the same symbolic table order.
-  (let* ((table (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)))
+  (let* ((table (make-hash-table-symbolic seed: (%graph-table-seed)))
          (entries (plain-root-slot-entries self))
          (result (if (and entries (%fixed-symbol-table-order? table (vector-length entries)))
                    compile-direct
@@ -215,4 +215,4 @@
 ;; of each name. Effective slot values still follow prototype precedence.
 (def (merge-super-slots (super-slots : :list))
   (delete-duplicates/hash (apply append (reverse super-slots))
-    table: (make-hash-table test: eq? hash: symbolic-hash seed: (%graph-table-seed)) from-end?: #t))
+    table: (make-hash-table-symbolic seed: (%graph-table-seed)) from-end?: #t))

@@ -1,10 +1,22 @@
+;;; -*- Gerbil -*-
 ;;; GenericFamily.Model: Gerbil construction of checked heterogeneous generics.
-(export Model. Projection. methods.instantiate<-shared-expansion methods.refresh<-projection methods.refresh<-sized-projection methods.refresh<-empty-storage build prepare refresh
-        family? family-ref family-has? family-keys family-built family-reused invoke failure? failure-key failure-stage failure-cause)
-(import (only-in :gerbil/runtime/hash HashTable HashTable-new) :std/iter (only-in :std/list/list-builder with-list-builder) (only-in :std/list/list delete-duplicates/hash)
-        ../object (only-in ./prototype define-type .defgeneric)
+(import (only-in :gerbil/runtime/hash HashTable HashTable-new)
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash)
+        (only-in :std/list/list-builder with-list-builder)
+        ../object
+        (only-in ./prototype define-type .defgeneric)
         (prefix-in ./methods/dispatch multimethod.)
         (prefix-in ./methods/extension dispatch-extension.))
+
+(export Model. Projection.
+        methods.instantiate<-shared-expansion
+        methods.refresh<-projection
+        methods.refresh<-sized-projection
+        methods.refresh<-empty-storage
+        build prepare refresh
+        family? family-ref family-has? family-keys family-built family-reused
+        invoke failure? failure-key failure-stage failure-cause)
 ;; Families own provenance and warm certificates; tables never escape.
 ;; Private owner-bound generic collection. Contexts justify reuse, services retain
 ;; warm certificates, and built/reused record actual selected constructor branches.
@@ -144,7 +156,8 @@
 (def empty-eq-storage (HashTable (make-hash-table-eq)))
 ;; Use the standard typed interface, including the optional positional capacity.
 ;; Each call returns distinct empty storage; the source is never filled or mutated.
-(def (fresh-eq-storage (capacity : :fixnum)) (HashTable-new empty-eq-storage capacity))
+(def (fresh-eq-storage (capacity : :fixnum))
+  (HashTable (HashTable-new empty-eq-storage capacity)))
 ;; Compose empty representation construction with the existing checked projection
 ;; chain. New owners still rebuild EVERY key; same-owner COW and context equality
 ;; retain exact warm siblings. Failed construction discards only private storage.

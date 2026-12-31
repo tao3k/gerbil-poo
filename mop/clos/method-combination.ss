@@ -10,8 +10,8 @@
 
 (import :clan/poo/object
         (only-in :std/list/list find filter-map)
-        "types.ss" "objects.ss"
-        (only-in "funcs.ss" clos-normalize-qualifier))
+        ./types ./objects
+        (only-in ./funcs clos-normalize-qualifier))
 
 (export clos-methods-with-qualifier
         clos-partition-long-methods

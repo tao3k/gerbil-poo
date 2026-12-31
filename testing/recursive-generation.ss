@@ -1,9 +1,16 @@
+;;; -*- Gerbil -*-
 ;;; Guarded finite data generation through the existing recursive Interaction.
+(import :std/error
+        :std/iter
+        (only-in :std/list/list map-in-order)
+        (only-in ../mop/prototype Any element?)
+        ../object
+        (prefix-in ../recursive/evaluation recursive.)
+        ./generation-graph
+        (only-in ./property/generator random-at)
+        (prefix-in ./property/generator core.))
+
 (export recursive-generator)
-(import :std/iter :std/error (only-in :std/list/list map-in-order)
-        ../object (only-in ../mop/prototype Any element?) ./generation-graph
-        (prefix-in ../recursive/evaluation recursive.) (only-in :clan/poo/testing/property/generator random-at)
-        (prefix-in :clan/poo/testing/property/generator core.))
 ;; Immutable finite derivations retain the selected Union branch and normalized
 ;; scalar weight. They are private evidence, not user-injected source receipts.
 (defstruct derivation (node value children weight count sample tag) final: #t)

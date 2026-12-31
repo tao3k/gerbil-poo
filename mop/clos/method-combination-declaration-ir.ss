@@ -7,7 +7,7 @@
 
 (import :gerbil/expander
         (only-in :std/list/list foldl)
-        "declaration-ir-core.ss")
+        ./declaration-ir-core)
 
 (export parse-clos-method-combination-declaration-ir
         parse-clos-long-method-combination-declaration-ir)

@@ -8,7 +8,7 @@
 (import :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
         (only-in :std/list/list filter-map)
-        "types.ss" "objects.ss" "classes.ss")
+        ./types ./objects ./classes)
 
 (export clos-redefine-class clos-make-instances-obsolete)
 

@@ -22,6 +22,7 @@
 (export clos-lifecycle-test)
 (extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?)
 (extern namespace: clan/poo/mop/clos/objects %published-dispatch
+  %published-dispatch-observer %invocation-frame-observer
   %published-dispatch-admission %dispatch-admission-current?)
 
 (define-type (LifecycleInstance @ Type.) .element?: clos-instance?)
@@ -51,17 +52,12 @@
       (.defclass PublishedPane () ((width (initarg width:) (initform 80))))
       (def pane (clos-make-instance PublishedPane))
       (def lookups '())
-      (dynamic-wind
-        (lambda ()
-          (set! %published-dispatch
-            (lambda (generic)
-              (when (or (eq? generic outer) (eq? generic inner))
-                (set! lookups (cons generic lookups)))
-              (dispatch generic))))
-        (lambda ()
-          (check (eq? pane (call-with-slot-read-observer void
-                             (lambda () (clos-reinitialize-instance pane width: 91)))) => #t))
-        (lambda () (set! %published-dispatch dispatch)))
+      (parameterize ((%published-dispatch-observer
+                      (lambda (generic)
+                        (when (or (eq? generic outer) (eq? generic inner))
+                          (set! lookups (cons generic lookups))))))
+        (check (eq? pane (call-with-slot-read-observer void
+                           (lambda () (clos-reinitialize-instance pane width: 91)))) => #t))
       (check-equal? lookups '())
       (check (eq? (dispatch outer) outer-plan) => #t)
       (check (eq? (dispatch inner) inner-plan) => #t)
@@ -84,46 +80,40 @@
       ;; A different suite can have revised the shared carrier declarations.
       ;; In that world the ordinary Frame path must remain in use.
       (def carriers-current? (%carrier-declarations-current?))
-      (def frame make-invocation-frame)
       (def framed '())
-      (dynamic-wind
-        (lambda ()
-          (set! make-invocation-frame
-            (lambda (effective arguments next qualifier method)
-              (without-observation
-                (lambda () (set! framed (cons (.ref effective 'generic) framed))))
-              (frame effective arguments next qualifier method))))
-        (lambda ()
-          (check (eq? pane (clos-reinitialize-instance pane width: 12)) => #t)
-          (check-equal? framed (if carriers-current? '() (list inner outer)))
-          (set! framed '())
-          (check (eq? pane (call-with-slot-read-observer void
-                             (lambda () (clos-reinitialize-instance pane width: 13)))) => #t)
-          (check-equal? framed (list inner outer))
-          (set! framed '())
-          ;; Applicability reads this argument after Generic qualification.
-          ;; Changing the Class roster here keeps ranking valid, but must
-          ;; disqualify the outer admission before either carrier is skipped.
-          (.ref pane '%clos-state)
-          (let* ((store (object-%instance pane))
-                 (ref (runtime.slot-ref store 'ref))
-                 (edited? #f))
-            (dynamic-wind
-              (lambda ()
-                (runtime.slot-set! store 'ref
-                  (lambda (backend key default)
-                    (let (value (ref backend key default))
-                      (when (and (eq? key '%clos-state) (not edited?))
-                        (set! edited? #t)
-                        (check (%slot-read-active?) => #f)
-                        (check (%dispatch-admission-current? outer outer-receipt) => #t)
-                        (clos-class 'admission-sibling))
-                      value))))
-              (lambda () (check (eq? pane (clos-reinitialize-instance pane width: 14)) => #t))
-              (lambda () (runtime.slot-set! store 'ref ref)))
-            (check edited? => #t)
-            (check (and (memq outer framed) #t) => #t)))
-        (lambda () (set! make-invocation-frame frame)))
+      (parameterize ((%invocation-frame-observer
+                      (lambda (effective _arguments _next _qualifier _method)
+                        (without-observation
+                          (lambda () (set! framed (cons (.ref effective 'generic) framed)))))))
+        (check (eq? pane (clos-reinitialize-instance pane width: 12)) => #t)
+        (check-equal? framed (if carriers-current? '() (list inner outer)))
+        (set! framed '())
+        (check (eq? pane (call-with-slot-read-observer void
+                           (lambda () (clos-reinitialize-instance pane width: 13)))) => #t)
+        (check-equal? framed (list inner outer))
+        (set! framed '())
+        ;; Applicability reads this argument after Generic qualification.
+        ;; Changing the Class roster here keeps ranking valid, but must
+        ;; disqualify the outer admission before either carrier is skipped.
+        (.ref pane '%clos-state)
+        (let* ((store (object-%instance pane))
+               (ref (runtime.slot-ref store 'ref))
+               (edited? #f))
+          (dynamic-wind
+            (lambda ()
+              (runtime.slot-set! store 'ref
+                (lambda (backend key default)
+                  (let (value (ref backend key default))
+                    (when (and (eq? key '%clos-state) (not edited?))
+                      (set! edited? #t)
+                      (check (%slot-read-active?) => #f)
+                      (check (%dispatch-admission-current? outer outer-receipt) => #t)
+                      (clos-class 'admission-sibling))
+                    value))))
+            (lambda () (check (eq? pane (clos-reinitialize-instance pane width: 14)) => #t))
+            (lambda () (runtime.slot-set! store 'ref ref)))
+          (check edited? => #t)
+          (check (and (memq outer framed) #t) => #t)))
       (check-equal? (clos-slot-value pane 'width) 14)
       (check (%dispatch-admission-current? outer outer-receipt) => #f)
       (check (%dispatch-admission-current? inner inner-receipt) => #f)

@@ -8,8 +8,8 @@
 (import :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
         (only-in :std/list/list map-in-order)
-        (only-in "funcs.ss" clos-function-name?)
-        "types.ss" "objects.ss")
+        (only-in ./funcs clos-function-name?)
+        ./types ./objects)
 
 (export clos-ensure-generic-function
         clos-reinitialize-generic-function!)

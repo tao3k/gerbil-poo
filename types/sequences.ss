@@ -42,7 +42,8 @@
   {(:: @ Tuple.) (types) sexp: `(Tuple ,@(map (cut .@ <> sexp) type-list))})
 
 (define-type (List. @ [methods.bytes<-marshal methods.string<-json Type.] type)
-  .gerbil-type: list::t
+  .gerbil-type: (let (gt (and (.slot? type '.gerbil-type) (.@ type .gerbil-type)))
+                  (if gt (list 'list gt) 'list))
   .Length: UInt
   .validate: (lambda (value) (validate-list @ type value))
   .diagnose: (lambda (value location) (list-shape @ type value location diagnose-value))

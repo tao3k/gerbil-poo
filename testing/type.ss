@@ -1,16 +1,26 @@
+;;; -*- Gerbil -*-
 ;;; Descriptor-driven finite testing; pseudo-random sources belong to one run.
+(import :std/error
+        :std/iter
+        (only-in :std/func compose)
+        (only-in :std/list/list map-in-order delete-duplicates/hash length=n?)
+        (prefix-in (only-in ../fun Observation.) fun.)
+        ../mop/prototype
+        (only-in ../number Integer UInt IntegerRange. Z/. IntN. UIntN.)
+        ../object
+        (only-in ../support/base require-value)
+        ../support/option
+        (only-in ../type Rational String Symbol Keyword Bytes BytesN. Exactly. Enum. List Record OrFalse Or Map.)
+        ./generation-graph
+        (prefix-in ./property testing.)
+        (prefix-in ./property/generator core.)
+        (prefix-in (only-in ./property/generator make-generator) testing.)
+        (only-in ./property/generator integer-shrinks)
+        (prefix-in ./property/model model.)
+        (prefix-in ./property/replay replay.)
+        ./recursive-generation)
+
 (export snapshot with-source-stamps source-guard retain-source-stamps! write-counterexample read-counterexample PropertyConfiguration inspect-generator report-diagnostics make-generator from-generator generator-core generator product-generator map-generator check-property replay-property replay-counterexample trace-generator valid-trace? repair-trace check-trace trace-property property-action TraceModel TraceGenerator TraceSystem)
-(import (only-in :std/func compose) (only-in ../support/base require-value) :std/error :std/iter (only-in :std/list/list map-in-order delete-duplicates/hash length=n?)
-        ../object ../mop/prototype (only-in ../type Rational String Symbol Keyword Bytes BytesN. Exactly. Enum. List Record OrFalse Or Map.)
-        ./generation-graph ./recursive-generation ../support/option
-        (only-in ../number Integer UInt IntegerRange. Z/.)
-        (prefix-in :clan/poo/testing/property testing.)
-        (prefix-in :clan/poo/testing/property/replay replay.)
-        (prefix-in :clan/poo/testing/property/generator core.)
-        (prefix-in (only-in :clan/poo/testing/property/generator make-generator) testing.)
-        (only-in :clan/poo/testing/property/generator integer-shrinks)
-        (prefix-in :clan/poo/testing/property/model model.)
-        (prefix-in (only-in ../fun Observation.) fun.))
 ;; Recognition-only callable fields deliberately do not wrap shrink callbacks:
 ;; invalid proposals must reach the existing attempt-budget/domain gate, rather
 ;; than become premature Function output errors. No arity/termination is inferred.
@@ -325,7 +335,15 @@
 ;; Omitted endpoints are admitted only for IntegerRange; fixed/modular carriers
 ;; must expose exact finite endpoints. Custom predicates must faithfully admit
 ;; their declared interval or supply their own .generator override.
-(def (integer-range-generator descriptor (finite? :- :boolean))
+(def (integer-range-generator descriptor (finite? :- :boolean) (ancestors :- :list := []))
+  (when (memq IntN. ancestors)
+    (let (bits (core.with-sources [] (.get descriptor .length-in-bits)))
+      (unless (and (exact-integer? bits) (> bits 0))
+        (error "positive integer bit width required" bits))))
+  (when (memq UIntN. ancestors)
+    (let (bits (core.with-sources [] (.get descriptor .length-in-bits)))
+      (unless (and (exact-integer? bits) (>= bits 0))
+        (error "non-negative integer bit width required" bits))))
   (def lower (core.with-sources [] (.get descriptor .most-negative)))
   (def upper (core.with-sources [] (.get descriptor .most-positive)))
   (unless (and (or (exact-integer? lower) (and (not finite?) (not lower)))
@@ -377,7 +395,7 @@
              (from-generator descriptor (core.generator-elements values) rank
                shrink: (lambda (item) (map value (integer-shrinks (rank item))))))))
         ((or (memq IntegerRange. ancestors) (memq Z/. ancestors))
-         (integer-range-generator descriptor (and (memq Z/. ancestors) #t)))
+         (integer-range-generator descriptor (and (memq Z/. ancestors) #t) ancestors))
         (else (error "descriptor requires an explicit .generator" descriptor))))))
 
 ;; Recursive carrier graphs share one bounded compiler, including mutually

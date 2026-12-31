@@ -21,10 +21,23 @@
   (def label (or sexp `(ClassType ,(class-type-id type-descriptor))))
   {(:: @ ClassType.) class-type: type-descriptor sexp: label})
 
+;; Extract the short method name from a v0.19.1 interface-descriptor-methods entry,
+;; e.g. `(HashTable::ref Table::template::ref)` -> `ref`.
+(def (interface-method-name entry) => :symbol
+  (def raw (symbol->string (if (pair? entry) (car entry) entry)))
+  (def len (string-length raw))
+  (let loop ((i (- len 2)))
+    (cond
+     ((< i 0) (string->symbol raw))
+     ((and (char=? (string-ref raw i) #\:)
+           (char=? (string-ref raw (+ i 1)) #\:))
+      (string->symbol (substring raw (+ i 2) len)))
+     (else (loop (- i 1))))))
+
 (define-type (InterfaceType. @ Type. interface-descriptor)
   .gerbil-type: interface-descriptor
   wrapper-type: (interface-descriptor-type interface-descriptor)
-  methods: (map cadr (interface-descriptor-methods interface-descriptor))
+  methods: (map interface-method-name (interface-descriptor-methods interface-descriptor))
   .element?: (lambda (x) (satisfies? interface-descriptor x))
   .validate: (lambda (x) (if (satisfies? interface-descriptor x) x (raise-type-error @ x)))
   .diagnose-shape: (lambda (x location (_check-field diagnose-structure))

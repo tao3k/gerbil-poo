@@ -1,15 +1,15 @@
 #!/usr/bin/env -S gxi -:max-heap=2G,debug=q
+;;; -*- Gerbil -*-
 ;;; Standard package declaration; Gerbil owns inputs, dependencies and freshness.
-(export main project-build-source)
-(import :std/build-script (only-in :std/source this-source-file)
+(import :std/build-script
         (only-in :std/make include-gambit-sharp)
         (only-in "support/compile-jobs.ss" call-with-build-jobs))
+
+(export main)
+
 ;; Preserve the established compiler backend bound in the official entry.
 (let (options (getenv "GAMBOPT" #f))
   (setenv "GAMBOPT" (string-append (if options (string-append options ",") "") "max-heap=2G,debug=q")))
-;; Use the package root for benchmark build specs that include sibling modules.
-(def project-build-file (this-source-file))
-(defrules project-build-source () ((_ . _) project-build-file))
 
 ;; Declare library modules without hardcoding C compiler flags; downstream
 ;; consumers and Gambit own C optimization and host-splitting policy.

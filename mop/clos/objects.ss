@@ -14,7 +14,7 @@
         (only-in :clan/poo/object/slot-observation
           %slot-read-active? %call-with-recorded-slot-reads
           call-with-slot-read-observer slot-read-observers-compatible?)
-        "types.ss" "funcs.ss"
+        ./types ./funcs
         (only-in :clan/poo/object/read-projection
           current-owned-read-open-guard owned-read-value! owned-read-open!))
 
@@ -67,7 +67,12 @@
 (def (%dispatch-publication-current? (plan : dispatch-publication)) => :boolean
   (if (= (object-revision plan.owner) 1) #t #f))
 
+(def %published-dispatch-observer (make-parameter #f))
+(def %invocation-frame-observer (make-parameter #f))
+
 (def (%published-dispatch (generic : object))
+  (let (obs (%published-dispatch-observer))
+    (when obs (obs generic)))
   (def overrides (object-%overrides generic))
   (def plan
     (and overrides (%standard-symbol-table-lookup? overrides)
@@ -1001,6 +1006,8 @@
 ;;; Frames bind one effective method, current argument set, continuation, qualifier, and
 ;;; exact method descriptor into a POO value.
 (def (make-invocation-frame effective-method arguments next qualifier method)
+  (let (obs (%invocation-frame-observer))
+    (when obs (obs effective-method arguments next qualifier method)))
   (checked-constant-call-carrier ClosInvocationFrame
            ;; Keep runtime inheritance and extensibility; these are value slots,
            ;; not receiver-dependent formulas or deferred argument computations.

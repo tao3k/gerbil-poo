@@ -10,7 +10,9 @@
 
 (extern namespace: clan/poo/object/slot-observation current-read-scope owned-list::t)
 (extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref %slot-cache-hit?
-        %hashtable-wrapper-class %hashtable-ref-offset layout-value)
+        %hashtable-wrapper-class %hashtable-ref-offset
+        %symbolic-table-wrapper-class %symbolic-table-ref-offset
+        layout-value %publish-slot-value!)
 
 ;; Admit runtime names before recording reads, bootstrap lookup or preparation.
 ;; Read a cached slot or compute it through the original cycle-aware protocol.
@@ -39,8 +41,8 @@
                                          (indices dir.indices))
                                      (if (and raw
                                               (##structure? indices)
-                                              (eq? (##structure-type indices) %hashtable-wrapper-class)
-                                              (eq? (##unchecked-structure-ref indices %hashtable-ref-offset %hashtable-wrapper-class #f)
+                                              (eq? (##structure-type indices) %symbolic-table-wrapper-class)
+                                              (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
                                                    symbolic-table-ref))
                                        (let (index (symbolic-table-ref raw slot #f))
                                          (if index
@@ -77,8 +79,17 @@
                               (cut cut no-applicable-method self slot)))))))
                   (unless (and (= revision (object-revision self)) (eq? instance (object-%instance self)))
                     (error "object changed during slot computation" slot))
+                  (def revoke!
+                    (prepare-slot-population (object-%state self) slot
+                      (lambda (owner state)
+                        (when (eq? owner self) (error "slot population reaches its source" slot))
+                        (check-object-edit owner state))
+                      clear-object-cache!))
                   (def read (object-record-read self slot value dependencies))
-                  (hash-put! instance slot value)
+                  ;; Refuse a protected dependent before changing either store.
+                  ;; Withdraw affected support before invoking either write route.
+                  (when revoke! (revoke!))
+                  (%publish-slot-value! instance slot value)
                   (hash-put! (object-read-table self) slot read)
                   (project (%deliver-slot-read read value)))
                 (project (if (and scope (%slot-read-active?)) (object-deliver-value self slot value) value))))))))))

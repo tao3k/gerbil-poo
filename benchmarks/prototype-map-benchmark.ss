@@ -1,18 +1,34 @@
+;;; -*- Gerbil -*-
 ;;; Existing prototype-map studies share the same paired measurement engine.
-(export +slot-index-phases+ slot-index-workload +slot-value-phases+ slot-values-workload +traversal-phases+ traversal-workload +catalog-phases+ catalog-workload
-        +declaration-phases+ declaration-workload declaration-preparation-workload reference-reflection reference-read-slot
-        layout-admission-workload dependency-workload shape-workload)
-(import (only-in :clan/poo/type TypeError?)
-        (only-in :gerbil/runtime/hash HashTable) (only-in :gerbil/runtime/gambit string->uninterned-symbol) :std/error :std/iter (only-in :std/list/list delete-duplicates/hash foldr take drop)
-        (only-in :clan/poo/object/slot-observation %slot-read-active? call-with-slot-read-observer %call-with-recorded-slot-reads without-observation slot-read-receiver) :clan/poo/object :clan/poo/object/prototype-map :clan/poo/mop :clan/poo/number
-        (only-in :clan/poo/io module-action)
+(import (only-in :gerbil/runtime/gambit string->uninterned-symbol)
+        (only-in :gerbil/runtime/hash HashTable)
         (only-in :gerbil/runtime/loader load-module)
-        (only-in :clan/poo/types/object-contract checked-action)
-        (only-in :clan/poo/object/slot-layout make-slot-cache slot-value-storage make-slot-values make-slot-layout slot-layout-index slot-layout-ref
-          slot-values-layout slot-cache-bind! slot-cache-index)
-        (only-in :clan/poo/object/reflection reflect-slots read-slot)
+        :std/error
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash foldr take drop)
+        (only-in :clan/poo/benchmarks/workloads/inherited-services precedence-cache-workflow)
         (prefix-in :clan/poo/benchmarks/workloads/representation-service service.)
-        (only-in :clan/poo/benchmarks/workloads/inherited-services precedence-cache-workflow))
+        (only-in :clan/poo/io module-action)
+        :clan/poo/mop
+        :clan/poo/number
+        :clan/poo/object
+        :clan/poo/object/prototype-map
+        (only-in :clan/poo/object/reflection reflect-slots read-slot)
+        (only-in :clan/poo/object/slot-layout
+                 make-slot-cache slot-value-storage make-slot-values make-slot-layout
+                 slot-layout-index slot-layout-ref slot-values-layout slot-cache-bind! slot-cache-index)
+        (only-in :clan/poo/object/slot-observation
+                 %slot-read-active? call-with-slot-read-observer %call-with-recorded-slot-reads
+                 without-observation slot-read-receiver)
+        (only-in :clan/poo/type TypeError?)
+        (only-in :clan/poo/types/object-contract checked-action))
+
+(export +slot-index-phases+ slot-index-workload +slot-value-phases+ slot-values-workload
+        +traversal-phases+ traversal-workload +catalog-phases+ catalog-workload
+        +declaration-phases+ declaration-workload declaration-preparation-workload
+        reference-reflection reference-read-slot
+        layout-admission-workload dependency-workload shape-workload)
+(extern namespace: clan/poo/benchmarks/workloads/representation-service evict-slot-for-test!)
 
 ;; These controls compare current safe public snapshot composition with direct
 ;; ordered traversal/root sharing, including single-field and complete workflows.
@@ -242,14 +258,13 @@
     (prototype-map-list source)) policy: (prototype-map-policy source)))
 ;; Previous all-pass-sharing filter, retained only as an attribution control.
 ;; It exports private input first; both sides retain the same final-root shortcut.
-(def (snapshot-visibility source keep?)
-  (using (keep? :~ procedure?)
-    (def retained 0)
-    (def entries (foldr (lambda (entry rest)
-      (if (keep? (car entry) (cdr entry))
-        (begin (set! retained (1+ retained)) (cons entry rest)) rest)) [] (prototype-map-list source)))
-    (if (= retained (prototype-map-length source)) source
-      (prototype-map entries policy: (prototype-map-policy source)))))
+(def (snapshot-visibility source (keep? : :procedure))
+  (def retained 0)
+  (def entries (foldr (lambda (entry rest)
+    (if (keep? (car entry) (cdr entry))
+      (begin (set! retained (1+ retained)) (cons entry rest)) rest)) [] (prototype-map-list source)))
+  (if (= retained (prototype-map-length source)) source
+    (prototype-map entries policy: (prototype-map-policy source))))
 ;; Separate directory/index building from current visibility reads. Both sides
 ;; pay the same result oracle. Main cold/workflow phases still charge everything.
 (def (declaration-preparation-workload size scenario)
@@ -394,7 +409,7 @@
              ;; Evict only the value; unchanged shape/owner guards stay valid.
              ;; Both sides charge deletion, ordinary demand and the same oracle.
              (read owner)
-             (hash-remove! (%live-object-instance owner) 'value)
+             (evict-slot-for-test! (%live-object-instance owner) 'value)
              (unless (not (read owner)) (error "guard redemand oracle")))
             ((slot-values-grow)
              ;; Each action owns fresh preparation and one absent-key insertion.

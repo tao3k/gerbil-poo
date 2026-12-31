@@ -1,24 +1,50 @@
+;;; -*- Gerbil -*-
 ;;; Shared shapes and receiver-local value vectors for guarded access sites.
+(import (only-in :gerbil/runtime/gambit
+                 table? table-ref table-set!
+                 macro-table-test macro-table-hash macro-table-flags
+                 random-integer macro-max-fixnum32)
+        (only-in :gerbil/runtime/hash
+                 HashTable HashTable::interface SymbolicTable::interface symbol-hash-table::t)
+        (only-in :gerbil/runtime/interface
+                 interface-instance? interface-instance-object
+                 &interface-descriptor-type &interface-descriptor-index interface-subclass?
+                 prototype-table? prototype-table-table)
+        (prefix-in (only-in :gerbil/runtime/mop
+                            object? object-class make-class-slot-accessor
+                            class-slot-offset &class-type-slot-table &class-type-interface)
+                   route.)
+        (only-in :gerbil/runtime/table
+                 raw-table? symbolic-table-ref symbolic-table-set!)
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash find foldr length<=n?)
+        (only-in ../support/base %compare-symbol-identity %graph-table-seed)
+        (only-in ./state %object-state object-state::t object-state? object-state-revision)
+        ./slot-observation)
+
 (export (rename-out shape (shape %slot-shape))
         (rename-out layout (layout %slot-layout))
         (rename-out access-cache (access-cache %slot-access-cache))
-        shape::t shape? layout::t layout? access-cache::t access-cache?
-        slot-value-storage make-slot-values slot-values-layout
-        make-slot-layout slot-layout-shape slot-layout-index slot-layout-ref slot-layout-set! slot-layout-put!
-        make-slot-cache slot-cache-name slot-cache-layout slot-cache-hit? slot-cache-offset slot-cache-index slot-cache-read slot-cache-bind!)
-(import (only-in :gerbil/runtime/hash HashTable HashTable::interface symbol-hash-table::t)
-        (only-in :gerbil/runtime/interface interface-instance? interface-instance-object
-                 &interface-descriptor-type &interface-descriptor-index interface-subclass?
-                 prototype-table? prototype-table-table)
-        (prefix-in (only-in :gerbil/runtime/mop object? object-class make-class-slot-accessor
-                           class-slot-offset &class-type-slot-table &class-type-interface) route.)
-        (only-in :gerbil/runtime/table raw-table? symbolic-table-ref symbolic-table-set!)
-        (only-in :gerbil/runtime/gambit table? table-ref table-set! macro-table-test macro-table-hash macro-table-flags
-                 random-integer macro-max-fixnum32)
-        (only-in ../support/base %compare-symbol-identity %graph-table-seed)
-        (only-in ./state %object-state object-state::t object-state? object-state-revision)
-        ./slot-observation
-        :std/iter (only-in :std/list/list delete-duplicates/hash find foldr length<=n?))
+        shape::t shape?
+        layout::t layout?
+        access-cache::t access-cache?
+        slot-value-storage
+        make-slot-values
+        slot-values-layout
+        make-slot-layout
+        slot-layout-shape
+        slot-layout-index
+        slot-layout-ref
+        slot-layout-set!
+        slot-layout-put!
+        make-slot-cache
+        slot-cache-name
+        slot-cache-layout
+        slot-cache-hit?
+        slot-cache-offset
+        slot-cache-index
+        slot-cache-read
+        slot-cache-bind!)
 
 ;; Carry Gambit's macro definitions in this module's static source as well as
 ;; its standard make invocation. Linked programs compile the dependency closure
@@ -30,35 +56,51 @@
 (def shapes (make-hash-table test: equal? weak-values: #t))
 (def %hashtable-wrapper-class (route.object-class shapes))
 (def %hashtable-ref-offset (route.class-slot-offset %hashtable-wrapper-class 'ref))
+(def %symbolic-table-wrapper-class (&interface-descriptor-type SymbolicTable::interface))
+(def %symbolic-table-ref-offset (route.class-slot-offset %symbolic-table-wrapper-class 'ref))
 ;; Read the existing Gerbil adapter cache; never create a replacement adapter.
 ;; A cold/changed adapter uses ordinary admission. Pins describe class/method
 ;; identities and backend configuration; every call reads the current routes.
 (def scalar-shape-routes-current?
   (let* ((wrapper (route.object-class shapes))
          (wrapper-id (##type-id wrapper))
+         (sym-wrapper %symbolic-table-wrapper-class)
+         (sym-wrapper-id (##type-id sym-wrapper))
          (backend-id (##type-id symbol-hash-table::t))
          (object-offset (route.class-slot-offset wrapper 'object))
          (ref-offset (route.class-slot-offset wrapper 'ref))
          (set-offset (route.class-slot-offset wrapper 'set!))
-         (last-offset (max object-offset ref-offset set-offset))
+         (sym-object-offset (route.class-slot-offset sym-wrapper 'object))
+         (sym-ref-offset (route.class-slot-offset sym-wrapper 'ref))
+         (sym-set-offset (route.class-slot-offset sym-wrapper 'set!))
+         (sym-last-offset (max sym-object-offset sym-ref-offset sym-set-offset))
          (object-field (route.make-class-slot-accessor wrapper 'object))
          (ref-field (route.make-class-slot-accessor wrapper 'ref))
          (set-field (route.make-class-slot-accessor wrapper 'set!))
+         (sym-ref-field (route.make-class-slot-accessor sym-wrapper 'ref))
+         (sym-set-field (route.make-class-slot-accessor sym-wrapper 'set!))
          (cache-backend (object-field shapes))
          (cache-test (macro-table-test cache-backend))
          (cache-hash (macro-table-hash cache-backend))
          (cache-flags (macro-table-flags cache-backend)))
     (lambda ()
       (and (eq? (&interface-descriptor-type HashTable::interface) wrapper)
+           (eq? (&interface-descriptor-type SymbolicTable::interface) sym-wrapper)
            (eq? (##type-id wrapper) wrapper-id)
+           (eq? (##type-id sym-wrapper) sym-wrapper-id)
            (eq? (##type-id symbol-hash-table::t) backend-id)
-           (not (eq? wrapper-id backend-id))
+           (not (eq? sym-wrapper-id backend-id))
            (not (interface-subclass? symbol-hash-table::t))
-           (let (slots (route.&class-type-slot-table wrapper))
+           (let ((slots (route.&class-type-slot-table wrapper))
+                 (sym-slots (route.&class-type-slot-table sym-wrapper)))
              (and (raw-table? slots)
-               (eqv? (symbolic-table-ref slots 'object #f) object-offset)
-               (eqv? (symbolic-table-ref slots 'ref #f) ref-offset)
-               (eqv? (symbolic-table-ref slots 'set! #f) set-offset)))
+                  (eqv? (symbolic-table-ref slots 'object #f) object-offset)
+                  (eqv? (symbolic-table-ref slots 'ref #f) ref-offset)
+                  (eqv? (symbolic-table-ref slots 'set! #f) set-offset)
+                  (raw-table? sym-slots)
+                  (eqv? (symbolic-table-ref sym-slots 'object #f) sym-object-offset)
+                  (eqv? (symbolic-table-ref sym-slots 'ref #f) sym-ref-offset)
+                  (eqv? (symbolic-table-ref sym-slots 'set! #f) sym-set-offset)))
            (eq? (ref-field shapes) table-ref)
            (eq? (set-field shapes) table-set!)
            (let (backend (object-field shapes))
@@ -67,16 +109,16 @@
                (eq? (macro-table-hash backend) cache-hash)
                (eqv? (macro-table-flags backend) cache-flags)))
            (let ((table (route.&class-type-interface symbol-hash-table::t))
-                 (index (&interface-descriptor-index HashTable::interface)))
+                 (index (&interface-descriptor-index SymbolicTable::interface)))
              (and (prototype-table? table) (fixnum? index) (fx>= index 0)
                (let (entries (prototype-table-table table))
                  (and (vector? entries) (fx< index (vector-length entries))
                    (let (prototype (vector-ref entries index))
                      (and (route.object? prototype)
-                          (eq? (route.object-class prototype) wrapper)
-                          (> (##structure-length prototype) last-offset)
-                          (eq? (ref-field prototype) symbolic-table-ref)
-                          (eq? (set-field prototype) symbolic-table-set!)))))))))))
+                          (eq? (route.object-class prototype) sym-wrapper)
+                          (> (##structure-length prototype) sym-last-offset)
+                          (eq? (sym-ref-field prototype) symbolic-table-ref)
+                          (eq? (sym-set-field prototype) symbolic-table-set!)))))))))))
 ;; A shape owns the immutable name-to-index mapping. Cells always belong to one receiver.
 (defstruct shape (indices names raw-indices) final: #t)
 (def (raw-symbol-index indices)
@@ -212,7 +254,7 @@
     state (and state (object-state-revision state))))
   (when initial
     (for ((name keys) (index (in-range (length keys))))
-      (slot-layout-set! result index (hash-ref initial name missing))))
+      (write-layout-cell! result index (hash-ref initial name missing))))
   result)
 ;; Explicit backend qualification uses the same evaluator and resource limits.
 ;; The default owns all computed values in one vector; hash is a measured control.
@@ -250,11 +292,11 @@
           keys #f missing previous: previous state: state)))
         ((hash)
           ;; The qualification backend has the same admission, before any seed writes.
-          (for-each (lambda (key) (using (key :~ symbol?) (void))) keys)
+          (for-each (lambda (key) (using (key : :symbol) (void))) keys)
           (make-hash-table-symbolic))
         (else (error "unknown slot value storage" (slot-value-storage)))))
-    (when initial (hash-for-each (lambda (key value) (hash-put! values key value)) initial))
-    (for (([key . value] entries)) (hash-put! values key value))
+    (when initial (hash-for-each (lambda (key value) (%publish-slot-value! values key value)) initial))
+    (for (([key . value] entries)) (%publish-slot-value! values key value))
     values))
 ;; Unwrap the standard interface once when exposing its existing value layout.
 ;; There is no value copy, promotion, lineage alias or auxiliary cache.
@@ -268,8 +310,8 @@
         (indices directory.indices))
     (if (and raw
              (##structure? indices)
-             (eq? (##structure-type indices) %hashtable-wrapper-class)
-             (eq? (##unchecked-structure-ref indices %hashtable-ref-offset %hashtable-wrapper-class #f)
+             (eq? (##structure-type indices) %symbolic-table-wrapper-class)
+             (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
                   symbolic-table-ref))
       (symbolic-table-ref raw key #f)
       (hash-get indices key))))
@@ -308,7 +350,7 @@
 ;; metadata/cells. Existing sites retain an immutable shape stamp and must rebind.
 (def (layout-store! (self :- layout) (key : :symbol) value) => :void
   (let (index (slot-layout-index self key))
-    (if index (slot-layout-set! self index value)
+    (if index (write-layout-cell! self index value)
       (let* ((canonical (extend-shape self.shape key))
              (at (hash-ref (shape-indices canonical) key))
              (old self.cells)
@@ -319,22 +361,36 @@
         ;; Finish the private candidate before replacing the authoritative store.
         (vector-copy! cells 0 old 0 at)
         (vector-copy! cells (1+ at) old at (vector-length old))
-        (slot-layout-set! next at value)
+        (write-layout-cell! next at value)
         (set! self.shape (layout-shape next))
         (set! self.cells (layout-cells next))
         (set! self.count (layout-count next)))))
   (void))
+;; Cold owner publication uses the exact native writer after object/slot-access
+;; checks the source revision and retracts any registered missing-slot evidence.
+;; Keep the explicit hash backend's existing operation for the control path.
+(def (%publish-slot-value! table (key : :symbol) value) => :void
+  (let (l (slot-values-layout table))
+    (if l (layout-store! l key value) (hash-put! table key value)))
+  (void))
+(def (require-detached-layout! (self :- layout)) => :void
+  (when self.state
+    (error "write an object slot through .put!"))
+  (void))
 ;; Reuse the compiler's HashTable interface for printers, reflection and clients.
 ;; Only computed cells participate; deletion/clear never evaluate a slot body.
 (bind-method! layout::t 'HashTable::ref layout-value)
-(bind-method! layout::t 'HashTable::set! layout-store!)
+(bind-method! layout::t 'HashTable::set!
+  (lambda (self key value) (slot-layout-put! self key value)))
 (bind-method! layout::t 'HashTable::update!
   (lambda (self key update default)
+    (require-detached-layout! self)
     (layout-store! self key (update (layout-value self key default)))))
 (bind-method! layout::t 'HashTable::delete!
   (lambda (self key)
+    (require-detached-layout! self)
     (let (index (slot-layout-index self key))
-      (when index (slot-layout-set! self index (layout-missing self))))))
+      (when index (write-layout-cell! self index (layout-missing self))))))
 (bind-method! layout::t 'HashTable::for-each
   (lambda (self proc)
     (for ((key (shape-names (layout-shape self))) (value (layout-cells self)))
@@ -349,6 +405,7 @@
   (lambda (self (size-hint #f)) (HashTable (make-slot-layout [] #f (layout-missing self)))))
 (bind-method! layout::t 'HashTable::clear!
   (lambda (self)
+    (require-detached-layout! self)
     (vector-fill! (layout-cells self) (layout-missing self))
     (set! (layout-count self) 0)))
 ;; Admit a symbolic name and return its offset for indexed callers and writes.
@@ -362,17 +419,23 @@
 ;; All indexed/named writes share this boundary. Check the current cell first;
 ;; only an empty/present transition changes occupancy. False and functions count.
 ;; The count is metadata, not another value store. Callers certify current indices.
-(def (slot-layout-set! (self : layout) (index : :fixnum) value)
+(def (write-layout-cell! (self :- layout) (index : :fixnum) value) => :void
   (def cells self.cells)
   (def old (vector-ref cells index))
   (def missing self.missing)
   (vector-set! cells index value)
   (unless (eq? (eq? old missing) (eq? value missing))
     (set! self.count
-      ((if (eq? old missing) 1+ 1-) self.count))))
+      ((if (eq? old missing) 1+ 1-) self.count)))
+  (void))
+(def (slot-layout-set! (self : layout) (index : :fixnum) value) => :void
+  (require-detached-layout! self)
+  (write-layout-cell! self index value))
 ;; Named writes use the SAME growth, key admission and occupancy protocol as
 ;; HashTable::set!, including keys absent from the original static descriptor.
-(defalias slot-layout-put! layout-store!)
+(def (slot-layout-put! (self : layout) (key : :symbol) value) => :void
+  (require-detached-layout! self)
+  (layout-store! self key value))
 ;; One value guard retains one receiver/version/layout, independent of offset capacity.
 (defstruct access-cache (name owner revision layout shape index))
 ;; An explicit two-shape site adds one immutable descriptor/offset, never cells.

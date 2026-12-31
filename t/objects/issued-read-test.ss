@@ -1,24 +1,33 @@
+;;; -*- Gerbil -*-
 ;;; Replay runtime-issued Slot reads and reject fabricated or stale records.
-(export issued-read-test test-cleanup!)
-(import (only-in :clan/poo/object/slot-layout make-slot-cache slot-cache-layout slot-layout-put!
-                 slot-value-storage slot-values-layout)
-        :std/iter :std/test :clan/poo/object :clan/poo/object/slot-observation
-        (only-in :clan/poo/benchmarks/workloads/representation-service replay-workflow)
-        (only-in :clan/poo/benchmarks/workloads/inherited-services read-key-workflow)
-        (only-in :clan/poo/object/read-route make-read-issuer %issued-read?)
-        (only-in :gerbil/runtime/gambit unbound-global-exception?)
-        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set! find-method bind-method! object-class
-                            class-slot-offset &class-type-slot-table) runtime.)
-        (only-in :gerbil/runtime/table symbolic-table-set!)
-        (only-in :gerbil/runtime/hash HashTable::interface)
-        (only-in :gerbil/expander current-expander-context make-top-context
+(import (only-in :gerbil/expander
+                 current-expander-context make-top-context
                  core-import-module module-context-export module-export-name eval-syntax)
+        (only-in :gerbil/runtime/gambit unbound-global-exception?)
+        (only-in :gerbil/runtime/hash HashTable::interface)
+        (prefix-in (only-in :gerbil/runtime/mop
+                            slot-ref slot-set! find-method bind-method! object-class
+                            class-slot-offset &class-type-slot-table)
+                   runtime.)
+        (only-in :gerbil/runtime/table symbolic-table-set!)
+        :std/iter
+        :std/test
         (only-in :std/error Error? Error-message contract-violation-error?)
-        (only-in :std/text/pregexp pregexp-match))
+        :clan/poo/object
+        :clan/poo/object/slot-observation
+        (only-in :clan/poo/object/read-route make-read-issuer %issued-read?)
+        (only-in :clan/poo/object/slot-layout
+                 make-slot-cache slot-cache-layout
+                 slot-values-layout slot-layout-index slot-layout-set! slot-layout-put!
+                 slot-value-storage)
+        (only-in :clan/poo/benchmarks/workloads/inherited-services read-key-workflow)
+        (only-in :clan/poo/benchmarks/workloads/representation-service replay-workflow))
+
+(export issued-read-test test-cleanup!)
 (def completed 0)
 (def (test-cleanup!)
-  (check-equal? completed 35)
-  (displayln "ISSUED-READ: 35 cases completed"))
+  (check-equal? completed 36)
+  (displayln "ISSUED-READ: 36 cases completed"))
 ;; White-box ownership check only. This private entry is NOT a public export;
 ;; Ordinary consumers use the public replay and protected checkpoint entries.
 (extern namespace: clan/poo/object call-with-issued-reads object-read-key
@@ -177,12 +186,12 @@
     (slot-layout-put! (slot-cache-layout site) 'value identity)
     (check (.ref/inline owner site) => #f)
     (check (object-read-current? record) => #t)
-    (hash-put! instance 'new-key identity)
+    (refuses "write an object slot through .put!" (cut hash-put! instance 'new-key identity))
     (check (object-read-current? record) => #t)
     (check (.ref/inline owner site) => #f)
-    (hash-put! instance 'value identity)
-    (check (object-read-current? record) => #f)
-    (check-eq? (.ref/inline owner site) identity)
+    (refuses "write an object slot through .put!" (cut hash-put! instance 'value identity))
+    (check (object-read-current? record) => #t)
+    (check (.ref/inline owner site) => #f)
     (.put! parent 'value 7)
     (check (object-%instance owner) => #f)
     (check (object-%layout owner) => #f)
@@ -300,7 +309,7 @@
     (check-equal? (memq 'prototype-instance? clos-type-names) #f)
     ;; Reject the retired project prefix across the complete public MOP surface.
     (for-each (lambda (name)
-                (check-equal? (pregexp-match "^poo-clos" (symbol->string name)) #f))
+                (check-equal? (string-prefix? "poo-clos" (symbol->string name)) #f))
               mop-names)
     (def route-names
       (parameterize ((current-expander-context (make-top-context)))
@@ -557,11 +566,17 @@
   (test-case "native replay refuses a changed metadata method before executing it"
     (.def Root port: 5432)
     (def roots (recorded (cut .get Root port)))
+    (def consumer (.o))
+    (with-slot-dependencies consumer (cut .get Root port))
+    (def revision (object-revision consumer))
     (def calls 0)
     (runtime.slot-set! (object-%reads Root) 'ref
       (lambda (_self _key _default) (set! calls (+ calls 1)) #f))
     (refuses "changed metadata ref"
       (cut replay-slot-reads! roots (lambda (_r _k) (void))))
+    ;; Raw Gerbil MOP replacement is an unregistered write. Revision equality
+    ;; must not authorize a registered consumer to bypass the native sweep.
+    (check-equal? (object-revision consumer) revision)
     (check-equal? calls 0)
     (set! completed (+ completed 1)))
   (test-case "callback edits of checker payload are refused in the final native sweep"
@@ -991,15 +1006,25 @@
     (def roots (append (recorded (cut .get First value)) (recorded (cut .get Last value))))
     (def last-read (car (filter (lambda (read) (eq? (slot-read-receiver read) Last))
                          (filter (lambda (read) (eq? (slot-read-key read) 'value)) roots))))
+    (def instance (object-%instance First))
+    (def layout (slot-values-layout instance))
+    (def offset (slot-layout-index layout 'value))
+    (refuses "write an object slot through .put!" (cut hash-put! instance 'value 3))
+    (refuses "write an object slot through .put!" (cut slot-layout-set! layout offset 3))
+    (refuses "write an object slot through .put!" (cut hash-remove! instance 'value))
+    (refuses "write an object slot through .put!" (cut hash-clear! instance))
+    (check-equal? (.get First value) 1)
+    ;; Preserve the low-level fault injection independently of public writes.
+    (def cells (runtime.slot-ref layout 'cells))
     (try
       (refuses "stale slot dependency"
         (lambda ()
           (call-with-current-slot-reads roots
             (lambda (_count)
-              (hash-put! (object-%instance First) 'value 3)
+              (vector-set! cells offset 3)
               (runtime.slot-set! last-read 'value 4)))))
       (finally
-        (hash-put! (object-%instance First) 'value 1)
+        (vector-set! cells offset 1)
         (runtime.slot-set! last-read 'value 2)))
     (call-with-current-slot-reads roots values)
     (set! completed (1+ completed)))
@@ -1036,6 +1061,36 @@
       (%call-with-recorded-slot-reads (lambda () (.get Lazy value))))
     (check-eq? present #f)
     (call-with-current-slot-reads after-fill void)
+    (set! completed (1+ completed)))
+  (test-case "slot population revokes only the registered miss closure"
+    (def source (.o x: #f y: 'y positive: 1))
+    (def group (.o anchor: 'group))
+    (def join (.o))
+    (def other (.o))
+    (def positive (.o))
+    (def omitted (.o))
+    (def retired (.o anchor: 'old))
+    (def misses
+      (recorded (lambda () (with-slot-dependencies group
+                  (lambda () (.ref/cached source 'x))))))
+    (with-slot-dependencies join (lambda () (.ref group 'anchor)))
+    (with-slot-dependencies other (lambda () (.ref/cached source 'y)))
+    (with-slot-dependencies positive (lambda () (.ref source 'positive)))
+    (with-slot-dependencies retired (lambda () (.ref/cached source 'x)))
+    (.put! retired 'anchor 'new)
+    (def protected (recorded (lambda () (.ref group 'anchor))))
+    (def owners (list source group join other positive omitted retired))
+    (def before (map object-revision owners))
+    (refuses "object mutation during read replay"
+      (lambda () (call-with-current-slot-reads protected
+                   (lambda (_) (.ref source 'x)))))
+    (check-equal? (map object-revision owners) before)
+    (check-eq? (.ref/cached source 'x (lambda () 'unfilled)) 'unfilled)
+    (check-eq? (.ref source 'x) #f)
+    (check-equal? (map - (map object-revision owners) before) '(0 1 1 0 0 0 0))
+    (refuses "stale slot dependency" (lambda () (call-with-current-slot-reads misses void)))
+    (check-eq? (.ref source 'x) #f)
+    (check-equal? (map - (map object-revision owners) before) '(0 1 1 0 0 0 0))
     (set! completed (1+ completed)))
   (test-case "symbolic field metadata cannot redirect a cold closure"
     (with-declared-field-fixture

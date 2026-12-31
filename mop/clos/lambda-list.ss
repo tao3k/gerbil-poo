@@ -7,7 +7,7 @@
 
 (import :clan/poo/object
         (only-in :std/list/list drop)
-        "funcs.ss")
+        ./funcs)
 
 (export clos-positional-supplied? clos-positional-argument
         clos-rest-arguments clos-key-argument

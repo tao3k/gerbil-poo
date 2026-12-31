@@ -4,6 +4,38 @@
 ;; Next version of poo, with multiple inheritance and a budding meta-object protocol.
 ;; See doc/poo.md for documentation
 
+(import
+  (prefix-in (only-in Runtime object?) @) ;; Rename it before we shadow it
+  (for-syntax :std/iter
+              (only-in :std/list/list push! delete-duplicates/hash)
+              (only-in :std/list/list-builder with-list-builder))
+  (only-in :gerbil/runtime/c3 c4-linearize*)
+  (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
+  (prefix-in (only-in :gerbil/runtime/mop object-class find-method) read-runtime.)
+  (only-in :gerbil/runtime/table
+           symbolic-hash raw-table-ref symbolic-table-ref
+           raw-table? raw-table-for-each &raw-table-count &raw-table-table)
+  :std/iter
+  :std/stxparam
+  (only-in :std/error deferror-class Exception)
+  (only-in :std/hash/misc hash->list/sort hash-ref/else hash-ensure-modify!)
+  (only-in :std/list/list flatten delete-duplicates/hash map-in-order)
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/string/symbol symbol<?)
+  (only-in :std/values first-value)
+  (only-in ./support/base λ let-id-rule defonce awhen %graph-table-seed)
+  (only-in ./support/object-syntax
+           parse-object-options
+           deduplicate-slot-identifiers prepare-shared-slot-specs
+           prepared-specs-need-slot-scope?
+           normalize-slot-specs normalize-slot-specs-for-match)
+  ./object/prototype-map
+  (only-in ./object/read-route standard-symbol-table-writes?
+           %issued-read? %read-issuance)
+  ./object/slot-layout
+  ./object/slot-observation
+  ./object/state)
+
 ;; Reexport renamed version of core things we shadow
 (export (except-out #t object-record-read object-read-query object-read-bootstrap
                     %call-with-fresh-slot-read-group %admitted-vector-read-fields!
@@ -24,37 +56,8 @@
                     %live-object-instance %live-object-layout
                     instantiate-for-demand! compile-slot-funs-for-demand!
                     current-constant-method? instantiate-with-preparation!
-                    prepare-slot-values publish-preparation! compile-slot-funs-with!) @object? @make-object)
-
-(import
-  (prefix-in (only-in Runtime object? make-object) @) ;; Rename them before we shadow them
-  (only-in ./support/object-syntax parse-object-options
-           deduplicate-slot-identifiers prepare-shared-slot-specs
-           prepared-specs-need-slot-scope?
-           normalize-slot-specs normalize-slot-specs-for-match)
-  (for-syntax :std/iter
-              (only-in :std/list/list push! delete-duplicates/hash)
-              (only-in :std/list/list-builder with-list-builder))
-  (only-in :std/error deferror-class Exception)
-  (only-in :std/hash/misc hash->list/sort hash-ref/else hash-ensure-modify!)
-  :std/iter
-  ./object/slot-observation
-  (prefix-in (only-in :gerbil/runtime/mop object-class find-method) read-runtime.)
-  (only-in ./object/read-route standard-symbol-table-writes?
-           %issued-read? %read-issuance)
-  ./object/state
-  ./object/prototype-map
-  ./object/slot-layout
-  (only-in :std/list/list-builder with-list-builder)
-  (only-in :std/list/list flatten delete-duplicates/hash map-in-order)
-  (only-in :std/string/symbol symbol<?)
-  :std/stxparam
-  (only-in :std/values first-value)
-  (only-in :gerbil/runtime/c3 c4-linearize*)
-  (only-in :gerbil/runtime/table symbolic-hash raw-table-ref symbolic-table-ref)
-  (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
-  (only-in :gerbil/runtime/table raw-table? raw-table-for-each &raw-table-count &raw-table-table)
-  (only-in ./support/base λ let-id-rule defonce awhen %graph-table-seed))
+                    prepare-slot-values publish-preparation! compile-slot-funs-with!)
+        @object?)
 
 (include "object/representation.ss")
 (include "object/construction.ss")

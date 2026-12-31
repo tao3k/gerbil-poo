@@ -14,8 +14,8 @@
 (import :clan/poo/object
         (only-in :std/list/list duplicates)
         (only-in :std/list/list every filter filter-map)
-        "types.ss" "objects.ss" "classes.ss" "lifecycle.ss"
-        "dispatch.ss")
+        ./types ./objects ./classes ./lifecycle
+        ./dispatch)
 
 (export clos-make-load-form clos-make-load-form-generic
         clos-make-load-form-saving-slots)

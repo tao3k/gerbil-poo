@@ -14,7 +14,7 @@
         (only-in :std/list/list delete-duplicates/hash)
         (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
         (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
-        "types.ss" "objects.ss" "funcs.ss")
+        ./types ./objects ./funcs)
 
 (extern namespace: clan/poo/object %ref-owned-list %publish-slot-edits! %owned-list-slot-spec
         %with-slot-edit-protection object-construction-current? %put-assigned-slot!

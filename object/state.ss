@@ -1,19 +1,38 @@
+;;; -*- Gerbil -*-
 ;;; Mutation ownership and transitive invalidation, independent of slot evaluation.
+(import :gerbil/runtime/hash
+        :std/iter
+        (only-in :std/hash/misc hash-ensure-ref))
+
 (export (rename-out object-state (object-state %object-state))
-        object-state::t object-state?
-        make-object-state object-state-revision object-state-sealed?
-        object-state-sealed?-set! depend-on-state! invalidate-state!
-        prepare-invalidation)
-(import (only-in :gerbil/runtime/hash HashTable))
+        object-state::t
+        object-state?
+        make-object-state
+        object-state-revision
+        object-state-sealed?
+        object-state-sealed?-set!
+        depend-on-state!
+        depend-on-slot-miss!
+        invalidate-state!
+        prepare-invalidation
+        prepare-slot-population)
+
 ;; Weak child keys prevent a retained prototype from keeping abandoned instances alive.
-(defstruct object-state (revision sealed? dependents) final: #t constructor: :init!)
+(defstruct object-state
+  ((revision :- :fixnum)
+   (sealed?  :- :boolean)
+   dependents
+   misses)
+  final: #t
+  constructor: :init!)
 ;; Allocate dependency storage lazily; leaf objects need no weak table.
 (defmethod {:init! object-state}
   (lambda (self)
     (using (self :- object-state)
       (set! self.revision 0)
       (set! self.sealed? #f)
-      (set! self.dependents #f))))
+      (set! self.dependents #f)
+      (set! self.misses #f))))
 ;; A filtered edge ignores only one direct assignment. Its payload never
 ;; holds the weak key. A second registration can widen the edge.
 (defstruct slot-excluded-edge (state slot) final: #t)
@@ -33,6 +52,32 @@
         (make-slot-excluded-edge child-state excluded-slot)
         child-state))))
 
+;; Whole-object edits still use the ordinary reverse edges. Population starts
+;; the same traversal at only the consumers of an observed miss of this slot.
+(def (depend-on-slot-miss! (parent :- object-state) (slot : :symbol) child (child-state :- object-state)) => :void
+  (unless parent.misses
+    (set! parent.misses (make-hash-table-eq)))
+  (let (bucket (hash-ensure-ref parent.misses slot
+                 (lambda () (HashTable (make-table test: eq? weak-keys: #t)))))
+    (hash-put! bucket child (cons child-state child-state.revision)))
+  (void))
+
+(def (prepare-slot-population (state :- object-state) (slot : :symbol) (check : :procedure) (clear : :procedure)) => (Maybe :procedure)
+  (let* ((misses state.misses)
+         (bucket (and misses (hash-get misses slot))))
+    (and bucket
+         (let* ((roots
+                  (for/fold (roots '()) (([owner . observed] bucket))
+                    (let (dependent (car observed))
+                      (using (dependent :- object-state)
+                        (if (= (cdr observed) dependent.revision)
+                          (cons (cons owner dependent) roots)
+                          roots)))))
+                (invalidate! (if (null? roots) void (prepare-invalidation roots check clear))))
+           (lambda ()
+             (hash-remove! misses slot)
+             (invalidate!))))))
+
 ;; A scoped visit is also an affected owner, but has not opened its whole row.
 (defstruct scoped-visit (state slot) final: #t)
 
@@ -40,6 +85,7 @@
 ;; Clear failures keep their original effects; this is not effect rollback.
 (def (clear-state! owner (state :- object-state) (clear : :procedure)) => :void
   (set! state.revision (+ 1 state.revision))
+  (set! state.misses #f)
   (clear owner)
   (void))
 ;; Root preflight precedes strategy selection: it may register a dependency.

@@ -1,17 +1,21 @@
+;;; -*- Gerbil -*-
 ;;; Persistent ordered prototype specifications: compact vectors and standard trees.
-(export (rename-out specifications (specifications %specifications))
-        specifications::t
-        prototype-map? prototype-map prototype-map-policy prototype-map-list prototype-map-keys
-        prototype-map-merge-first prototype-map-filter prototype-map-length prototype-map-ref prototype-map-for-each prototype-map-fold-key prototype-map-put prototype-map-remove)
-(import :std/struct/rbtree :std/iter
-        (only-in :gerbil/runtime/mop &class-type-constructor &class-type-methods
+(import (only-in :gerbil/runtime/mop &class-type-constructor &class-type-methods
+                 &class-type-precedence-list
                  class-type-metaclass? class-type-struct? class-type-field-count class-type-sealed?)
         (only-in :gerbil/runtime/table make-raw-table raw-table-for-each
                  raw-table? &raw-table-hash &raw-table-test &raw-table-lock
                  symbolic-hash symbolic-table-ref symbolic-table-set!)
-        (only-in ../support/base %compare-symbol-identity)
+        :std/iter
+        (only-in :std/list/list length<=n? delete-duplicates/hash foldr)
+        :std/struct/rbtree
         (only-in :std/vector/vector vector-filter vector-fold-right/index)
-        (only-in :std/list/list length<=n? delete-duplicates/hash foldr))
+        (only-in ../support/base %compare-symbol-identity))
+
+(export (rename-out specifications (specifications %specifications))
+        specifications::t
+        prototype-map? prototype-map prototype-map-policy prototype-map-list prototype-map-keys
+        prototype-map-merge-first prototype-map-filter prototype-map-length prototype-map-ref prototype-map-for-each prototype-map-fold-key prototype-map-put prototype-map-remove)
 
 ;; Entries retain contribution order, including repeated methods for one slot.
 ;; Names point to the first contribution, matching the public replacement protocol.
@@ -110,13 +114,21 @@
            (eq? (&class-type-constructor klass) (and init ':init!))
            (or (not init)
                (and (not (class-type-sealed? klass))
-                    (let (methods (&class-type-methods klass))
-                      (and (raw-table? methods) (eq? (&raw-table-hash methods) symbolic-hash)
-                           (eq? (&raw-table-test methods) eq?) (not (&raw-table-lock methods))
-                           (eq? (symbolic-table-ref methods ':init! #f) init))))))
+                    (let loop ((rest (cons klass (&class-type-precedence-list klass))))
+                      (and (pair? rest)
+                           (let (methods (&class-type-methods (car rest)))
+                             (cond
+                               ((not methods) (loop (cdr rest)))
+                               ((and (raw-table? methods)
+                                     (eq? (&raw-table-hash methods) symbolic-hash)
+                                     (eq? (&raw-table-test methods) eq?)
+                                     (not (&raw-table-lock methods)))
+                                (let (found (symbolic-table-ref methods ':init! #f))
+                                  (if found (eq? found init) (loop (cdr rest)))))
+                               (else #f))))))))
     #t #f))
 
-(extern namespace: std/struct/rbtree RBTree::t RBTree:::init! make-Tree Tree::t +empty+)
+(extern namespace: std/struct/rbtree RBTree::t RBTreeOf::template:::init! make-Tree Tree::t +empty+)
 
 ;; A complete black core holds capacity-1 rows. Place extra red leaves below
 ;; it from left to right. The stock RBTree owns subsequent persistent edits.
@@ -147,7 +159,7 @@
 (def (%bulk-generated-prototype-map (rows : :list))
   (and (not (length<=n? rows small-map-limit))
        (%stock-struct-construction? specifications::t 5)
-       (%stock-struct-construction? RBTree::t 2 RBTree:::init!)
+       (%stock-struct-construction? RBTree::t 2 RBTreeOf::template:::init!)
        (%stock-struct-construction? Tree::t 5)
        (let* ((ordered (list->vector rows))
               (count (vector-length ordered))

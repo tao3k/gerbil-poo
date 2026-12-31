@@ -9,8 +9,8 @@
         (only-in :clan/poo/mop/prototype element?)
         (only-in :clan/poo/type Union)
         (only-in :std/list/list find)
-        (only-in "funcs.ss" clos-copy-function-name clos-copy-function-names)
-        "types.ss" "objects.ss" "classes.ss" "lifecycle.ss" "dispatch.ss")
+        (only-in ./funcs clos-copy-function-name clos-copy-function-names)
+        ./types ./objects ./classes ./lifecycle ./dispatch)
 
 (export clos-class-name clos-set-class-name!
         clos-class-name-generic clos-set-class-name-generic

@@ -1,15 +1,19 @@
+;;; -*- Gerbil -*-
 ;; Simple polynomials as arrays of terms of a given field
 
-(export #t)
+(import :std/debug/DBG
+        :std/error
+        :std/iter
+        :std/number/misc
+        :std/values
+        (only-in :std/vector/vector subvector-reverse-for-each/index)
+        ../brace
+        ../mop/prototype
+        ../number
+        ../object
+        (except-in ../type Maybe))
 
-(import
-  :std/error
-  :std/iter
-  :std/number/misc
-  (only-in :std/vector/vector subvector-reverse-for-each/index)
-  :std/values
-  :std/debug/DBG
-  ../object ../mop/prototype ../brace ../number ../type)
+(export #t)
 
 (defrule (let0 (x init) body ...) (let ((x init)) body ... x))
 

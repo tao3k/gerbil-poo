@@ -1,9 +1,13 @@
+;;; -*- Gerbil -*-
 ;;; On-demand SCC receipts over the actual declared recursive validation catalog.
-(export partition changed-members)
 (import (only-in :std/list/list filter append-map delete-duplicates/hash)
-        ../object (prefix-in ./validation validation.)
-        (prefix-in ../graph/scc scc.) (prefix-in ../graph/schedule graph.)
-        (prefix-in ../graph/computation computation.))
+        (prefix-in ../graph/computation computation.)
+        (prefix-in ../graph/scc scc.)
+        (prefix-in ../graph/schedule graph.)
+        ../object
+        (prefix-in ./validation validation.))
+
+(export partition changed-members)
 
 ;; Reuse the existing checked SCC algorithm without invoking node builders,
 ;; validators, getters or the dummy computation evaluator. Ordinary revision does
@@ -40,8 +44,7 @@
     (for-each (lambda (node)
       (unless (scc.partition-group-of before node) (hash-put! changed node #t))) members))
     new-groups)
-  ;; Preserve the existing old/new union and Gerbil duplicate-removal order,
-  ;; without applying append to an unbounded number of components. Gerbil
-  ;; append-map reverses each mapped row; reverse restores the original members.
+  ;; Preserve the existing old/new union and Gerbil duplicate-removal order
+  ;; without applying append to an unbounded number of components.
   (filter (cut hash-key? changed <>)
-    (delete-duplicates/hash (append-map reverse (append old-groups new-groups)))))
+    (delete-duplicates/hash (append-map identity (append old-groups new-groups)))))

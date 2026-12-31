@@ -1,16 +1,22 @@
+;;; -*- Gerbil -*-
 ;;; Closed scalar metadata admission; ordinary methods retain their effects.
-(export shape-admission-test)
-(import :std/test :std/error :std/iter :clan/poo/object :clan/poo/object/slot-layout
-        (only-in :clan/poo/support/base %graph-table-seed %with-graph-table-seeds
-                 %with-application-table-seeds)
-        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set! object-class
-                           &class-type-interface &class-type-interface-set!
-                           &class-type-slot-table class-slot-offset) runtime.)
-        (only-in :gerbil/runtime/hash symbol-hash-table::t HashTable::interface)
+(import (only-in :gerbil/runtime/gambit default-random-source string->uninterned-symbol)
+        (only-in :gerbil/runtime/hash symbol-hash-table::t SymbolicTable::interface)
         (only-in :gerbil/runtime/interface &interface-descriptor-index prototype-table-table interface-instance-object)
+        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set! object-class
+                            &class-type-interface &class-type-interface-set!
+                            &class-type-slot-table class-slot-offset)
+                   runtime.)
         (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
-        (only-in :gerbil/runtime/gambit default-random-source
-                 string->uninterned-symbol))
+        :std/error
+        :std/iter
+        :std/test
+        :clan/poo/object
+        :clan/poo/object/slot-layout
+        (only-in :clan/poo/support/base %graph-table-seed %with-graph-table-seeds
+                 %with-application-table-seeds))
+
+(export shape-admission-test)
 (extern namespace: #f random-source-state-ref random-source-state-set!)
 (extern namespace: clan/poo/object/slot-layout scalar-shape-routes-current? ordinary-shape-for-names
   intern-ordered-shape shapes shape-names shape-indices)
@@ -19,7 +25,7 @@
 
 (def (prototype)
   (vector-ref (prototype-table-table (runtime.&class-type-interface symbol-hash-table::t))
-    (&interface-descriptor-index HashTable::interface)))
+    (&interface-descriptor-index SymbolicTable::interface)))
 (def (sample-state initial action)
   (def saved (random-source-state-ref default-random-source))
   (dynamic-wind

@@ -1,9 +1,13 @@
 ;;; Standard port and Reader/Writer admission, with FUN transfer/retry controls.
-(export io-test)
-(import :std/test :std/error :std/iter
+(import :std/error
+        (only-in :std/io/interface Reader Writer Closer)
+        :std/iter
+        :std/test
         (prefix-in :clan/poo/io io.)
         (only-in :clan/poo/object .o)
         (only-in :clan/poo/t/fixtures/byte-io copy-bytes-action))
+
+(export io-test)
 
 ;; Count only actual reads; the underlying standard port owns byte transport.
 (defstruct counted-reader (port calls) final: #t)
@@ -12,26 +16,36 @@
   (lambda (self bytes start end need)
     (set! (counted-reader-calls self) (1+ (counted-reader-calls self)))
     (def n (read-subu8vector bytes start end (counted-reader-port self) (max 1 need)))
-    (when (< n need) (raise-premature-end-of-input 'counted-reader)) n))
+    (when (< n need) (raise-premature-end-of-input 'counted-reader)) n)
+  interface: Reader)
 ;; The caller remains responsible for closing its standard interface.
-(defmethod {close counted-reader} (lambda (self) (close-input-port (counted-reader-port self))))
+(defmethod {close counted-reader}
+  (lambda (self) (close-input-port (counted-reader-port self)))
+  interface: Closer)
 ;; Count writes without adding a buffer, registry or transport implementation.
 (defstruct counted-writer (port calls) final: #t)
 ;; Official Writer operations write the complete span or propagate the port error.
 (defmethod {write counted-writer}
   (lambda (self bytes start end)
     (set! (counted-writer-calls self) (1+ (counted-writer-calls self)))
-    (write-subu8vector bytes start end (counted-writer-port self))))
+    (write-subu8vector bytes start end (counted-writer-port self)))
+  interface: Writer)
 ;; Closing is explicit, not an implicit consequence of the POO operation.
-(defmethod {close counted-writer} (lambda (self) (close-output-port (counted-writer-port self))))
+(defmethod {close counted-writer}
+  (lambda (self) (close-output-port (counted-writer-port self)))
+  interface: Closer)
 ;; A valid standard interface may raise any host cause, including false.
 (defstruct refusing-stream (cause) final: #t)
 ;; Preserve exact reader exception identity through the public operation.
-(defmethod {read refusing-stream} (lambda (self _bytes _start _end _need) (raise (refusing-stream-cause self))))
+(defmethod {read refusing-stream}
+  (lambda (self _bytes _start _end _need) (raise (refusing-stream-cause self)))
+  interface: Reader)
 ;; Preserve exact writer exception identity through the public operation.
-(defmethod {write refusing-stream} (lambda (self _bytes _start _end) (raise (refusing-stream-cause self))))
+(defmethod {write refusing-stream}
+  (lambda (self _bytes _start _end) (raise (refusing-stream-cause self)))
+  interface: Writer)
 ;; This fixture owns no external resource.
-(defmethod {close refusing-stream} (lambda (_) (void)))
+(defmethod {close refusing-stream} (lambda (_) (void)) interface: Closer)
 
 ;; Model a Writer that reports failure after a real partial output effect.
 (defstruct partial-writer (port cause) final: #t)
@@ -39,9 +53,12 @@
 (defmethod {write partial-writer}
   (lambda (self bytes start _end)
     (write-u8 (u8vector-ref bytes start) (partial-writer-port self))
-    (raise (partial-writer-cause self))))
+    (raise (partial-writer-cause self)))
+  interface: Writer)
 ;; The test owns closing, exactly as with the ordinary Writer endpoint.
-(defmethod {close partial-writer} (lambda (self) (close-output-port (partial-writer-port self))))
+(defmethod {close partial-writer}
+  (lambda (self) (close-output-port (partial-writer-port self)))
+  interface: Closer)
 
 (def io-test
   (test-suite "byte I/O"

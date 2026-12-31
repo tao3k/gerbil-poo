@@ -9,9 +9,9 @@
         (only-in :clan/poo/mop/prototype element?)
         (only-in :std/list/list filter filter-map find flatten1 length=? duplicates)
         (only-in :std/hash/misc hash-remove!)
-        "types.ss" "objects.ss" "method-combination.ss"
-        "funcs.ss"
-        (only-in "lambda-list.ss" clos-rest-arguments)
+        ./types ./objects ./method-combination
+        ./funcs
+        (only-in ./lambda-list clos-rest-arguments)
         (only-in :clan/poo/object/read-projection owned-read-open! owned-read-method! owned-read-hook-owner!))
 
 (export clos-compute-applicable-methods clos-call

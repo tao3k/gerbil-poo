@@ -1,12 +1,23 @@
+;;; -*- Gerbil -*-
 ;;; Downstream typed batch properties use the ordinary generator and FUN protocols.
-(export make-batch-domain generated-batches-test)
-(import (prefix-in ../../support/testing pbt.)
-        (only-in ../../debug property-debug-action)
+(import :std/error
+        :std/iter
+        :std/test
         (prefix-in :clan/poo/testing/property policy.)
+        (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property/replay corpus.)
-        (prefix-in ./collection-testing collection.)
-        :std/test :std/error :std/iter ../../object ../../mop ../../type ../../number ../../testing/type ../../testing/function ../../support/option
-        (prefix-in :clan/poo/testing/property/generator core.))
+        (only-in ../../debug property-debug-action)
+        ../../mop
+        ../../number
+        ../../object
+        ../../support/option
+        (prefix-in ../../support/testing pbt.)
+        ../../testing/function
+        ../../testing/type
+        ../../type
+        (prefix-in ./collection-testing collection.))
+
+(export make-batch-domain generated-batches-test)
 
 ;; Record construction owns nested Function wrapping; the property runner does
 ;; not invent a second record recognizer or procedure representation.
@@ -901,7 +912,10 @@
     (check-equal? calls 3)
     (check-eq? (.get report status) 'passed)
     (check-equal? (get-output-string output) "")
-    (check-exception (action (make-instance PropertyConfiguration size: (lambda (trial) trial))) Error?)
+    (def refused (action (make-instance PropertyConfiguration size: (lambda (trial) trial))))
+    (check-eq? (.get refused status) 'error)
+    (check-eq? (.get refused replayable?) #f)
+    (check (.get refused cause) ? Error?)
     (check-equal? calls 3))
   (test-case "sized weighted batches shrink through Reader FUN and replay"
     (defvalues (descriptor configuration) (make-batch-domain))

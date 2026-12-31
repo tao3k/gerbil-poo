@@ -1,17 +1,27 @@
+;;; -*- Gerbil -*-
 ;;; Automatic SCC condensation feeding existing whole-group closure and caching.
-(export graph-cache? graph-cache-partition graph-cache-values graph-cache-source
-        graph-cache-ref graph-cache-current! feedback-graph-action publish-feedback-graph publish-owned-feedback-graph
-        feedback-graph-revision-action publish-feedback-graph-revision
-        reconfigure-components feedback-component-revision-action)
-(import :std/iter (only-in :std/list/list filter append-map delete-duplicates/hash)
+(import :std/iter
+        (only-in :std/list/list filter append-map delete-duplicates/hash)
         (only-in :std/list/list-builder with-list-builder)
-        (only-in ./feedback/builder %component-member-builder? %with-member-fragment-seeds)
+        (prefix-in (only-in ../fun Observation.) fun.)
+        ../mop/lens-laws
+        ../mop/prototype
+        ../object
         (only-in ../object/slot-observation slot-read-observers-compatible? %slot-read-active?)
         (only-in ../support/base %graph-table-seed %with-graph-table-seeds %with-application-table-seeds)
-        ../object ../mop/prototype ../support/option ./feedback/cache ../mop/lens-laws
-        (prefix-in ./scc scc.) (prefix-in ./schedule graph.)
-        (prefix-in ./construction cache.) (prefix-in ./computation code.)
-        (prefix-in (only-in ../fun Observation.) fun.))
+        ../support/option
+        (prefix-in ./computation code.)
+        (prefix-in ./construction cache.)
+        (only-in ./feedback/builder %component-member-builder? %with-member-fragment-seeds)
+        ./feedback/cache
+        (prefix-in ./scc scc.)
+        (prefix-in ./schedule graph.))
+
+(export graph-cache? graph-cache-partition graph-cache-values graph-cache-source
+        graph-cache-ref graph-cache-current!
+        feedback-graph-action publish-feedback-graph publish-owned-feedback-graph
+        feedback-graph-revision-action publish-feedback-graph-revision
+        reconfigure-components feedback-component-revision-action)
 ;; Keep the frozen node source, admitted partition, builder identity and group DAG.
 (defstruct graph-cache (source partition build values owned group-keys guard stock-builder?) final: #t)
 (extern namespace: clan/poo/graph/construction %default-builder-current?)
@@ -87,9 +97,8 @@
 ;; providers. The ordered union determines the final deterministic SCC key order.
 ;; Descriptors/lists and callbacks obey the existing immutable-source discipline.
 (def (component-edits (fragments :- :list))
-  ;; Preserve contribution AND member order; Gerbil append-map reverses each
-  ;; mapped row, so reverse restores the former apply-append semantics.
-  (def (collect field) (append-map (lambda (part) (reverse (.ref part field))) fragments))
+  ;; Preserve contribution and member order via Gerbil v0.19.1 ordered append-map.
+  (def (collect field) (append-map (lambda (part) (.ref part field)) fragments))
   (def (bindings field)
     (map (lambda (entry) (if (pair? entry) (cons (car entry) (cdr entry)) entry)) (collect field)))
   (values (collect 'added) (collect 'removed) (bindings 'codes) (bindings 'bases)))

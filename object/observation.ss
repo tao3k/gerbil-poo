@@ -258,7 +258,7 @@
         ;; A warm signature already proves exact finite membership. On a miss,
         ;; reject improper/cyclic caller spines before allocation or traversal;
         ;; successful validation itself is never stored as a reusable verdict.
-        (using (roots :~ list?)
+        (using (roots : :list)
           (if (construction-current?)
             (let* ((owner (make-object slots:
                             (list (cons 'projection
@@ -286,7 +286,7 @@
     (def (with-projection roots (consume : :procedure) (retain? : :boolean) (fixed-result? : :boolean))
       ;; Fresh captures do not need a cache owner or weak entry.
       (def selected (without-observation
-        (lambda () (if retain? (obtain roots) (using (roots :~ list?) (build #f roots))))))
+        (lambda () (if retain? (obtain roots) (using (roots : :list) (build #f roots))))))
       (apply-projection selected consume fixed-result?))
     (values
       ;; Preserve the original private consumer protocol. Positions belong to
@@ -310,7 +310,7 @@
         (def selected
           (let (visit-index (and (%pure-read-sweep?) (%projection-read-visit-index)))
             (without-observation
-              (lambda () (using (roots :~ list?) (build #f roots visit-index))))))
+              (lambda () (using (roots : :list) (build #f roots visit-index))))))
         (without-observation
           (lambda ()
             (apply-projection selected
@@ -361,6 +361,13 @@
               (require-current-read-sweep! reads receivers positions current! #t)
               (for (([source . _] receivers))
                 (unless (eq? source self) (depend-on-object! self source)))
+              (for-each
+                (lambda (read)
+                  (let ((key (object-read-key read))
+                        (source (slot-read-receiver read)))
+                    (when (and (pair? key) (eq? (car key) 'cache-miss) (not (eq? source self)))
+                      (depend-on-slot-miss! (object-%state source) (cadr key) self (object-%state self)))))
+                reads)
               (if static-read? (bind-group reads receivers positions static-read?) (void)))
             #f #f))))))
 (def (with-slot-dependencies (self : object) (action : :procedure))

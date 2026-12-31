@@ -4,9 +4,9 @@
 ;;; Generic declarations share the existing kernel and method-bundle parameter.
 ;;; Class lifecycle, reflection and long-combination parsers are separate owners.
 (import :std/stxparam
-        (only-in "method-bundle-syntax.ss" %method-declaration-only)
-        "objects.ss" "dispatch.ss" "lambda-list.ss"
-        (for-syntax :gerbil/expander "declaration-ir-core.ss"
+        (only-in ./method-bundle-syntax %method-declaration-only)
+        ./objects ./dispatch ./lambda-list
+        (for-syntax :gerbil/expander ./declaration-ir-core
                     (only-in :std/list/list filter-map find iota)))
 (export .defgeneric .defmethod .generic-object
         (phi: +1 clos-generic-binding-identifier lower-optional-bindings lower-key-bindings))

@@ -1,31 +1,45 @@
+;;; -*- Gerbil -*-
 ;;; Record which SlotRead objects POO created and what they contained.
 ;;; To replay a read of 'port, the object checks its saved record and cached
-;;; value for 'port. This module checks the HashTable accessors first, so a
-;;; replaced lookup method cannot run during that comparison.
-(export require-read-route! make-read-issuer standard-symbol-table-writes? gc-table-route-current?
-        %issued-read? %read-issuance)
-(import (only-in ./slot-layout slot-value-storage make-slot-values) :std/error ./slot-observation
-  (prefix-in (only-in :gerbil/runtime/mop object? object-class make-class-slot-accessor
-                      class-slot-offset &class-type-slot-table &class-type-interface slot-ref slot-set!) read-runtime.)
-  (only-in :gerbil/runtime/table raw-table? &raw-table-table &raw-table-hash &raw-table-test &raw-table-lock &raw-table-seed
-           &raw-table-count
-           &raw-table-free raw-table-for-each
-           symbolic-table-ref symbolic-table-set! symbolic-hash gc-table-ref gc-table-set!
-           gc-table-delete! gc-table-length)
-  (only-in :gerbil/runtime/hash HashTable::interface gc-hash-table::t)
-  (only-in :gerbil/runtime/interface &interface-descriptor-type &interface-descriptor-index
-           interface-instance-object interface-subclass? prototype-table? prototype-table-table))
+;;; value for 'port. This module checks the HashTable/SymbolicTable accessors
+;;; first, so a replaced lookup method cannot run during that comparison.
+(import (only-in :gerbil/runtime/hash
+                 HashTable::interface SymbolicTable::interface gc-hash-table::t)
+        (only-in :gerbil/runtime/interface
+                 &interface-descriptor-type &interface-descriptor-index
+                 interface-instance-object interface-subclass? prototype-table? prototype-table-table)
+        (prefix-in (only-in :gerbil/runtime/mop
+                            object? object-class make-class-slot-accessor
+                            class-slot-offset &class-type-slot-table &class-type-interface
+                            slot-ref slot-set!)
+                   read-runtime.)
+        (only-in :gerbil/runtime/table
+                 raw-table? &raw-table-table &raw-table-hash &raw-table-test &raw-table-lock
+                 &raw-table-seed &raw-table-count &raw-table-free raw-table-for-each
+                 symbolic-table-ref symbolic-table-set! symbolic-hash
+                 gc-table-ref gc-table-set! gc-table-delete! gc-table-length)
+        :std/error
+        (only-in ./slot-layout slot-value-storage make-slot-values)
+        ./slot-observation)
+
+(export require-read-route!
+        make-read-issuer
+        standard-symbol-table-writes?
+        gc-table-route-current?
+        %issued-read?
+        %read-issuance)
+
 (extern namespace: clan/poo/object/slot-layout scalar-shape-routes-current?)
 
-;; The ordinary capture uses the symbolic writer and calls HashTable.length
+;; The ordinary capture uses the symbolic writer and calls SymbolicTable.length
 ;; before visiting owners. Skip that call only with Gerbil's stock delegate.
 (def %ordinal-index-routes-current?
-  (let* ((wrapper (&interface-descriptor-type HashTable::interface))
+  (let* ((wrapper (&interface-descriptor-type SymbolicTable::interface))
          (offset (read-runtime.class-slot-offset wrapper 'length))
          (field (read-runtime.make-class-slot-accessor wrapper 'length)))
     (lambda ()
       (and (scalar-shape-routes-current?)
-           (eq? (&interface-descriptor-type HashTable::interface) wrapper)
+           (eq? (&interface-descriptor-type SymbolicTable::interface) wrapper)
            (eqv? (read-runtime.class-slot-offset wrapper 'length) offset)
            (let (sample (make-hash-table-symbolic seed: 0))
              (and (eq? (read-runtime.object-class sample) wrapper)
@@ -72,7 +86,7 @@
          (set-offset (read-runtime.class-slot-offset wrapper 'set!))
          (backend-class (read-runtime.object-class (object-field sample))))
     (lambda (table)
-      (and (eq? wrapper (&interface-descriptor-type HashTable::interface))
+      (and (eq? wrapper (&interface-descriptor-type SymbolicTable::interface))
            (read-runtime.object? table)
            (eq? (read-runtime.object-class table) wrapper)
            ;; A shared class can keep its identity while its field map moves.
@@ -89,12 +103,12 @@
 ;; Existing-key replacements can rehash before lookup. Leave enough free
 ;; space for every proposed insertion before relying on enumeration order.
 (def %fixed-symbol-table-order?
-  (let* ((wrapper (&interface-descriptor-type HashTable::interface))
+  (let* ((wrapper (&interface-descriptor-type SymbolicTable::interface))
          (offset (read-runtime.class-slot-offset wrapper 'for-each))
          (field (read-runtime.make-class-slot-accessor wrapper 'for-each)))
     (lambda (table insertions)
       (and (standard-symbol-table-writes? table)
-           (eq? (&interface-descriptor-type HashTable::interface) wrapper)
+           (eq? (&interface-descriptor-type SymbolicTable::interface) wrapper)
            (eqv? (read-runtime.class-slot-offset wrapper 'for-each) offset)
            (eq? (field table) raw-table-for-each)
            (let* ((backend (interface-instance-object table))
@@ -163,8 +177,8 @@
 (def (gc-table-route-current? table) => :boolean
   (if (%gc-table-route-backend table) #t #f))
 
-;; Expected wrapper class, offsets and methods for hash-ref.
-(defstruct route (wrapper ref backend hash test object-field ref-field object-offset ref-offset) final: #t)
+;; Expected interface descriptor, wrapper class, offsets and methods for hash-ref.
+(defstruct route (interface wrapper ref backend hash test object-field ref-field object-offset ref-offset) final: #t)
 ;; A vector store also needs the symbol-to-cell index and the missing sentinel.
 (defstruct value-route (ref backend shape missing cells-field missing-field shape-field indices-field) final: #t)
 ;; KEY is the slot name or a structural query such as '(presence port).
@@ -187,21 +201,21 @@
             %prepared-vector-value %prepared-vector-values)
   (let ()
     ;; Pin the standard wrapper, primitive lookup and hash/test identities once.
-    (def (capture table) => route
+    (def (capture interface table) => route
       (def wrapper (read-runtime.object-class table))
       (def object-field (read-runtime.make-class-slot-accessor wrapper 'object))
       (def ref-field (read-runtime.make-class-slot-accessor wrapper 'ref))
       (def backend (object-field table))
-      (make-route wrapper (ref-field table) (read-runtime.object-class backend)
+      (make-route interface wrapper (ref-field table) (read-runtime.object-class backend)
         (&raw-table-hash backend) (&raw-table-test backend) object-field ref-field
         (read-runtime.class-slot-offset wrapper 'object)
         (read-runtime.class-slot-offset wrapper 'ref)))
     (def read-sample (make-hash-table))
-    (def reads-route (capture read-sample))
+    (def reads-route (capture HashTable::interface read-sample))
     (def read-set-offset (read-runtime.class-slot-offset (route-wrapper reads-route) 'set!))
     (def read-set-field (read-runtime.make-class-slot-accessor (route-wrapper reads-route) 'set!))
     (def read-set (read-set-field read-sample))
-    (def instance-route (capture (make-hash-table-symbolic)))
+    (def instance-route (capture SymbolicTable::interface (make-hash-table-symbolic)))
     (def vector-route
       (parameterize ((slot-value-storage 'vector))
         (let* ((table (make-slot-values [] #f [] absent-value))
@@ -221,7 +235,7 @@
        ((not (and (read-runtime.object? table)
                   (eq? (read-runtime.object-class table) expected.wrapper)))
         "foreign metadata wrapper")
-       ((not (eq? (&interface-descriptor-type HashTable::interface) expected.wrapper))
+       ((not (eq? (&interface-descriptor-type expected.interface) expected.wrapper))
         "changed HashTable interface")
        ((not (and (raw-table? (read-runtime.&class-type-slot-table expected.wrapper))
                   (eqv? (read-runtime.class-slot-offset expected.wrapper 'object)
@@ -257,7 +271,7 @@
                (eq? (read-runtime.object-class backend) (value-route-backend vector-route)))
         #t #f))
     (def (vector-refusal table backend)
-      (or (ref-refusal table instance-route (value-route-ref vector-route))
+      (or (ref-refusal table reads-route (value-route-ref vector-route))
           (and (not (and (vector? ((value-route-cells-field vector-route) backend))
                          (eq? ((value-route-missing-field vector-route) backend)
                               (value-route-missing vector-route))))
@@ -269,12 +283,19 @@
               "foreign vector shape"))))
     (def (check-instance table)
       (let (refused
-            (or (wrapper-refusal table instance-route)
-                (let (backend ((route-object-field instance-route) table))
-                  (if (vector-backend? backend)
-                    (vector-refusal table backend)
+            (cond
+             ((not (read-runtime.object? table)) "foreign metadata wrapper")
+             ((eq? (read-runtime.object-class table) (route-wrapper reads-route))
+              (or (wrapper-refusal table reads-route)
+                  (let (backend ((route-object-field reads-route) table))
+                    (if (vector-backend? backend)
+                      (vector-refusal table backend)
+                      "foreign metadata backend"))))
+             (else
+              (or (wrapper-refusal table instance-route)
+                  (let (backend ((route-object-field instance-route) table))
                     (or (ref-refusal table instance-route (route-ref instance-route))
-                        (backend-refusal backend instance-route))))))
+                        (backend-refusal backend instance-route)))))))
         (when refused (error refused))))
     (def (require-route! key reads instance (write-reads? : :boolean))
       (%require-read-key! key)
@@ -289,7 +310,7 @@
         (when instance (check-instance instance))))
     (def (standard-lookup? table) => :boolean
       (if (and (eq? (read-runtime.object-class table) (route-wrapper instance-route))
-               (eq? (&interface-descriptor-type HashTable::interface) (route-wrapper instance-route))
+               (eq? (&interface-descriptor-type SymbolicTable::interface) (route-wrapper instance-route))
                (= (read-runtime.class-slot-offset (route-wrapper instance-route) 'object)
                   (route-object-offset instance-route))
                (= (read-runtime.class-slot-offset (route-wrapper instance-route) 'ref)
@@ -305,7 +326,9 @@
     ;; their native backends for this closed sweep only. Hash-backed receivers
     ;; keep their ordinary lookup, and nothing is retained past the sweep.
     (def (admitted-vector-read-fields! reads instance (fields : :vector) (offset : :fixnum))
-      (let (backend (and instance ((route-object-field instance-route) instance)))
+      (let (backend (and instance
+                         (eq? (read-runtime.object-class instance) (route-wrapper reads-route))
+                         ((route-object-field reads-route) instance)))
         (and reads backend
              (eq? (read-runtime.object-class backend) (value-route-backend vector-route))
              (let* ((shape ((value-route-shape-field vector-route) backend))
@@ -325,9 +348,9 @@
                         (and (>= length 2) (even? length))))))
         #t #f))
     (def (prepared-vector-backend table)
-      (and (probe-directory? (read-runtime.&class-type-slot-table (route-wrapper instance-route)))
-           (not (wrapper-refusal table instance-route))
-           (let (backend ((route-object-field instance-route) table))
+      (and (probe-directory? (read-runtime.&class-type-slot-table (route-wrapper reads-route)))
+           (not (wrapper-refusal table reads-route))
+           (let (backend ((route-object-field reads-route) table))
              (and (vector-backend? backend) (not (vector-refusal table backend)) backend))))
     (def (prepared-vector-index backend)
       (let* ((shape ((value-route-shape-field vector-route) backend))

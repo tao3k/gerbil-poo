@@ -1,14 +1,20 @@
+;;; -*- Gerbil -*-
 ;;; Gerbil v0.19 typed-kernel, nullable contract, Record/ClassType/InterfaceType bridge,
 ;;; and subclassability checks.
-(export typed-kernel-test)
-(import :std/test :std/error
-        (only-in :gerbil/runtime/hash HashTable::interface)
-        :clan/poo/object :clan/poo/object/slot-layout
-        :clan/poo/object/prototype-map :clan/poo/object/state
-        :clan/poo/support/option :clan/poo/support/rationaldict
-        :clan/poo/type
+(import (only-in :gerbil/runtime/hash HashTable::interface)
+        :std/error
+        :std/test
         :clan/poo/number
+        :clan/poo/object
+        :clan/poo/object/prototype-map
+        :clan/poo/object/slot-layout
+        :clan/poo/object/state
+        :clan/poo/support/option
+        :clan/poo/support/rationaldict
+        :clan/poo/type
         (only-in :clan/poo/types/object-contract ObjectContract. diagnose))
+
+(export typed-kernel-test)
 
 ;; Downstream Yuanxu extends $computed-slot-spec for source-located slots.
 ;; Keep $computed-slot-spec non-final and verify subclassing stays valid.
@@ -101,7 +107,7 @@
       (check-eq? (type-gerbil-descriptor Keyword) keyword::t)
       (check-eq? (type-gerbil-descriptor Bytes) u8vector::t)
       (check-eq? (type-gerbil-descriptor Bool) boolean::t)
-      (check-eq? (type-gerbil-descriptor (List String)) list::t)
+      (check-equal? (type-gerbil-descriptor (List String)) (list 'list string::t))
       (check-eq? (type-gerbil-descriptor (Tuple String Bool)) vector::t)
       (check-eq? (type-gerbil-descriptor (Pair Symbol String)) pair::t)
       (check-eq? (type-gerbil-descriptor (Map Symbol -> String)) HashTable::interface)

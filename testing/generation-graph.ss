@@ -1,11 +1,29 @@
+;;; -*- Gerbil -*-
 ;;; Finite recursive Type graphs; scalar samplers are supplied by the caller.
-(export generator-sources compile-graph graph-nodes graph-sources graph-costs graph-stamps graph-sources-current? node-descriptor node-kind node-children node-sampler node-branches
-        generation-refusal? generation-refusal-kind refuse-generation)
-(import (only-in ../support/base require-value) :std/iter :std/error ../object
-        (only-in :clan/poo/testing/property/generator with-sources with-generation-check boolean-result)
-        (only-in ../mop/prototype Type validate)
+(import :std/error
+        :std/iter
         (only-in :std/list/list map-in-order delete-duplicates/hash)
-        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum.))
+        (only-in ../mop/prototype Type validate)
+        ../object
+        (only-in ../support/base require-value)
+        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum.)
+        (only-in ./property/generator with-sources with-generation-check boolean-result))
+
+(export generator-sources
+        compile-graph
+        graph-nodes
+        graph-sources
+        graph-costs
+        graph-stamps
+        graph-sources-current?
+        node-descriptor
+        node-kind
+        node-children
+        node-sampler
+        node-branches
+        generation-refusal?
+        generation-refusal-kind
+        refuse-generation)
 
 ;; Controlled resource refusal is distinct from a property exception or false result.
 (deferror-class GenerationRefusal () generation-refusal?)

@@ -9,8 +9,8 @@
         (only-in :std/hash/misc hash-ref/else)
         (only-in :clan/poo/mop/prototype element? raise-type-error)
         (only-in :std/list/list filter-map find)
-        "types.ss" "objects.ss" "classes.ss" "dispatch.ss"
-        "instance-state.ss" "funcs.ss")
+        ./types ./objects ./classes ./dispatch
+        ./instance-state ./funcs)
 
 (export ClosInstanceState ClosSlotCell clos-instance?
         clos-class-of clos-allocate-instance clos-make-instance

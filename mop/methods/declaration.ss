@@ -1,17 +1,29 @@
+;;; -*- Gerbil -*-
 ;;; Nonlocal method fragments use ordinary Slot metadata and inherited computation.
+(import :std/iter
+        (only-in :std/list/alist aremq)
+        (only-in :std/list/list foldr)
+        ../../object
+        ../../object/declaration
+        (only-in ../../object/reflection reflect-slots)
+        (only-in ../../types/optional-validation call-with-current-catalogs)
+        (prefix-in ../../types/parameters positional.)
+        (only-in ../../types/prototype-types
+                 instantiate/checked infer-prototype/checked infer-prototype-calls/checked
+                 bound-parameters/checked with-bound-parameters/checked)
+        (only-in ../../types/relation
+                 type-work bounded-type-data type-expression normalize-type compile-expression
+                 function-expression check-function-path copy-type refuse-type)
+        (prefix-in ../declarative-metadata metadata.)
+        ../prototype
+        (prefix-in ./combination combination.)
+        (prefix-in ./dispatch dispatch.)
+        (prefix-in ./extension extension.))
+
 (export MethodDeclaration. method-fragment standard-combination simple-combination
         forwarding-combination inner-combination simula-combination
         typed-method-fragment invoke-declared declared-snapshot
         instantiate-declared infer-declared infer-declared-calls instance-signature)
-(import :std/iter (only-in :std/list/list foldr) (only-in :std/list/alist aremq) ../../object ../prototype ../../object/declaration
-        (only-in ../../object/reflection reflect-slots)
-        (only-in ../../types/optional-validation call-with-current-catalogs)
-        (only-in ../../types/prototype-types instantiate/checked infer-prototype/checked infer-prototype-calls/checked bound-parameters/checked with-bound-parameters/checked)
-        (prefix-in ../../types/parameters positional.)
-        (only-in ../../types/relation type-work bounded-type-data type-expression normalize-type compile-expression function-expression check-function-path copy-type refuse-type)
-        (prefix-in ./dispatch dispatch.)
-        (prefix-in ./combination combination.)
-        (prefix-in ../declarative-metadata metadata.) (prefix-in ./extension extension.))
 ;; A private marker distinguishes method metadata from arbitrary user Slot fields.
 ;; Public descriptors remain extensible POO objects; no second declaration AST exists.
 (def method-marker (list 'method-fragment))
@@ -339,7 +351,7 @@
 ;; callbacks retain their own semantics and the process resource limits.
 (def (declare-instance (instance : object) build (work : :procedure))
   (call-with-current-catalogs work (lambda ()
-    (using (build :~ procedure?)
+    (using (build : :procedure)
       (def source (.get instance prototype))
       (instantiate-object! source)
       (parameterize ((active-object-constructions
@@ -382,7 +394,7 @@
 ;; Complete explicit binding precedes all declaration builders and installation.
 ;; Existing type refusal and declaration failure objects propagate unchanged.
 (def (instantiate-declared scheme arguments build (budget 8192))
-  (using (build :~ procedure?)
+  (using (build : :procedure)
     (def work (type-work budget))
     (call-with-current-catalogs work
       (lambda () (declare-instance (instantiate/checked scheme arguments work) build work)) #t)))
@@ -391,7 +403,7 @@
 ;; one complete instance. Both query and call inference share this publication
 ;; gate; errors, incomplete search and ambiguity cannot enter the builder.
 (def (infer-and-declare (infer : :procedure) scheme candidates requests build budget)
-  (using (build :~ procedure?)
+  (using (build : :procedure)
     (def work (type-work budget))
     (call-with-current-catalogs work (lambda ()
       (def report (infer scheme candidates requests work))
