@@ -333,7 +333,7 @@
 ;; A suspended standard coroutine restores its earlier dynamic bindings. This
 ;; private cursor relays only the incoming numeric allowance, never source hooks,
 ;; reports or caller continuations. There is one relay per bind child iterator.
-(defstruct delay-cursor (iterator allowance started?) final: #t)
+(defstruct delay-cursor ((iterator :- Iterator) allowance (started? :- :boolean)) final: #t)
 ;; First entry installs the relay which the standard continuation retains.
 (def current-delay-cursor (make-parameter #f))
 ;; False is unbounded and zero is exhausted; the same meet serves all entries.
@@ -357,6 +357,7 @@
           (set! (delay-cursor-started? self) #t)
           (parameterize ((current-delay-cursor self))
             (begin0 (children.next!) (set! (delay-cursor-allowance self) #f)))))))))
+(seal-class! delay-cursor::t)
 ;; Every callback-bearing sample coroutine shares one incoming-allowance entry.
 ;; Composition must pass the caller limit before any outer continuation restores
 ;; its saved scope. Pure structural deletion uses the standard coroutine directly.

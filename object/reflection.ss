@@ -27,7 +27,7 @@
 ;; Receiver-local metadata uses the existing persistent map and invalidation
 ;; boundary. No process registry or additional namespace is introduced. Private
 ;; maps never escape; descriptor contents remain registered mutable sources.
-(defstruct declaration-index (all visible) final: #t)
+(defstruct declaration-index ((all :- %specifications) visible) final: #t)
 ;; Metadata callbacks/observers can invalidate an owner. Refuse the old query
 ;; before publishing a visibility map or returning a stale reflected result.
 (def (require-declaration-revision (self : object) (revision : :integer))

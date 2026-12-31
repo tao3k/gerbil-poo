@@ -102,12 +102,12 @@
 
 (def (pure-bucket-hit? bucket candidate rev) => :boolean
   (if (hash-table? bucket)
-    (if (eq? (hash-get bucket candidate) rev) #t #f)
+    (eq? (hash-get bucket candidate) rev)
     (let loop ((rest bucket))
       (and (pair? rest)
            (let (entry (car rest))
              (if (eq? (car entry) candidate)
-               (if (eq? (cdr entry) rev) #t #f)
+               (eq? (cdr entry) rev)
                (loop (cdr rest))))))))
 
 (def (pure-bucket-put bucket (count :- :fixnum) candidate rev)
@@ -780,4 +780,4 @@
     sentinel))
 
 (def (%stock-clos-validators-current?) => :boolean
-  (if (eq? (object-revision stock-clos-validators-sentinel) 0) #t #f))
+  (eq? (object-revision stock-clos-validators-sentinel) 0))

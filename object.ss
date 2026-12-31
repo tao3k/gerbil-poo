@@ -52,7 +52,7 @@
                     %with-slot-edit-protection %publish-slot-edits!
                     %put-assigned-slot! %depend-on-object-except-slot!
                     %owned-list-slot-spec %ref-owned-list define-slot-ref
-                    %slot-ref-fast-object %slot-ref-slow %ref-owned-list/object
+                    %slot-ref-fast-object %slot-ref-slow %ref-owned-list/object %ref-inline-body
                     %fast-present-slot-ref %fast-present-slot-ref/borrow
                     define-fast-present-slot-ref
                     instance-storage-info instance-native-table

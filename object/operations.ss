@@ -37,11 +37,22 @@
 
 ;; Structural presence admits its Symbol before bootstrap, observation or MOP
 ;; preparation, just like ordinary reads. Absence is a successful false result.
-(def (.slot? self (slot : :symbol))
-  (if (bootstrap-anchor self slot)
-    (begin (object-read-bootstrap self slot (bootstrap-anchor self slot)) #t)
-    (object-read-query self (list 'presence slot)
-      (cut object-slot-present? self slot) presence: slot)))
+(def {O} (.slot? (self : O) (slot : :symbol)) => :boolean
+  (let (anchor (bootstrap-anchor self slot))
+    (if anchor
+      (begin (object-read-bootstrap self slot anchor) #t)
+      (if (object-read-query self (list 'presence slot)
+            (cut object-slot-present? self slot) presence: slot)
+        #t #f))))
+(defspecializer {T} (.slot?/object (self : object) (slot : :symbol))
+  for: .slot?
+  => :boolean
+  (let (anchor (and self.%bootstrap (bootstrap-anchor self slot)))
+    (if anchor
+      (begin (object-read-bootstrap self slot anchor) #t)
+      (if (object-read-query self (list 'presence slot)
+            (cut object-slot-present? self slot) presence: slot)
+        #t #f))))
 
 (extern namespace: clan/poo/object/read-route %standard-symbol-table-lookup?)
 

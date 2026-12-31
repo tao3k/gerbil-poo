@@ -94,7 +94,7 @@
   (check-function-path path work)
   ;; A private false marker detects free Type parameters without unfolding Mu.
   (def (dependent? term) => :boolean
-    (if (not (equal? term (substitute-type term (map (lambda (name) (cons name #f)) variables) work))) #t #f))
+    (not (equal? term (substitute-type term (map (lambda (name) (cons name #f)) variables) work))))
   (let walk ((term expression) (remaining path))
     (work)
     (cond
@@ -622,7 +622,7 @@
 
 ;; Private graph edges retain ordered origin Types, including exact marker Types.
 ;; States are standard equal?-hashed lists (position, keys, raw offset, rest mode).
-(defstruct raw-edge (next origins) final: #t)
+(defstruct raw-edge (next (origins :- :list)) final: #t)
 
 ;; Explore a finite directed graph with the arrow/target protocol used by
 ;; std/struct/dag. Unlike walk-dag, this worklist admits cycles: an explored node

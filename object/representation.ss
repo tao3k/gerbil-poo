@@ -78,7 +78,7 @@
   (prototype-map-ref self.%slots name default))
 
 (def (object-direct-slot-declared? (self : object) name) => :boolean
-  (if (not (eq? (prototype-map-ref self.%declarations name absent-value) absent-value)) #t #f))
+  (not (eq? (prototype-map-ref self.%declarations name absent-value) absent-value)))
 
 (def (object-slot-assigned? (self : object) (name : :symbol)) => :boolean
   (let (overrides self.%overrides)

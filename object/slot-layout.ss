@@ -173,7 +173,7 @@
                       (loop (cdr rest) (fx+ index 1))))))))))))
 ;; Full and revised directories share the same symbolic order.
 (def (shape-name<? (left : :symbol) (right : :symbol)) => :boolean
-  (if (fx< (%compare-symbol-identity left right) 0) #t #f))
+  (fx< (%compare-symbol-identity left right) 0))
 ;; Fresh unrelated name sets still use the standard complete sort.
 (def (intern-shape (names : :list) members) => shape
   (intern-ordered-shape (list-sort shape-name<? names) members))
@@ -214,7 +214,7 @@
   (if (fx<= width 60)
     (let loop ((rest names) (seen 0) (remaining width))
       (if (null? rest)
-        (if (fx= remaining 0) #t #f)
+        (fx= remaining 0)
         (let* ((name (car rest))
                (index (and (symbol? name)
                            (if raw (symbolic-table-ref raw name #f) (hash-get indices name)))))

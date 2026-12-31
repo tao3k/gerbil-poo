@@ -1,4 +1,6 @@
-(defstruct %mapped-iterator (source transform guard) final: #t)
+(defstruct %mapped-iterator
+  ((source :- Iterator) (transform :- :procedure) (guard :- (Maybe :procedure)))
+  final: #t)
 ;; Pull through the standard Iterator exactly once; preserve EOF without mapping it.
 (def (%mapped-next (source :- Iterator) (transform :- :procedure))
   (def value (source.next!))
@@ -10,6 +12,7 @@
         (using (guard self.guard :- :procedure)
           (guard (lambda () (%mapped-next self.source self.transform))))
         (%mapped-next self.source self.transform))))))
+(seal-class! %mapped-iterator::t)
 
 ;; Optional guards cover the complete pull, even EOF. Ordinary iterator mapping
 ;; keeps its original unguarded path and allocates no per-pull guard thunk.

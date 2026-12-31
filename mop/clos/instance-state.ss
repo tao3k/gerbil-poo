@@ -36,7 +36,7 @@
   (.ref class-value 'generation))
 
 (def (instance-allocated-slot? (slot : object)) => :boolean
-  (if (eq? (.ref slot 'allocation) 'instance) #t #f))
+  (eq? (.ref slot 'allocation) 'instance))
 
 (def (effective-slot-identity (slot : object))
   (.ref slot 'identity))

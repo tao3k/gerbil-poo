@@ -29,7 +29,7 @@
 (def (rationaldict-remove (dict : rationaldict) (key : :real)) => rationaldict
   (rationaldict (rbtree-remove dict.tree key)))
 (def (rationaldict-has-key? (dict : rationaldict) (key : :real)) => :boolean
-  (if (not (eq? absent (rbtree-ref dict.tree key absent))) #t #f))
+  (not (eq? absent (rbtree-ref dict.tree key absent))))
 (def (rationaldict-keys (dict : rationaldict)) => :list
   (rbtree-foldr (lambda (key _value acc) (cons key acc)) '() dict.tree))
 (def (rationaldict-values (dict : rationaldict)) => :list

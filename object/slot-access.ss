@@ -189,62 +189,72 @@
 ;; Sites retain offsets, never values. Observed/bootstrap reads use ordinary .ref;
 ;; live layouts certify preparation and are discarded by supported edits.
 ;; Failures bind no guard; absent names never become certified indices.
-(def (.ref/inline self (cache : %slot-access-cache))
-  (def slot cache.name)
-  (if (and (current-read-scope) (%slot-read-active?)) (.ref self slot)
-    (let (prepared (object-%layout self))
-      (using (self :- object)
-        (if (and (not prepared) (bootstrap-anchor self slot)) (.ref self slot)
-          (let (l (or prepared (%live-object-layout self previous: cache.layout)))
-            (if (not l) (.ref self slot)
-              (using ((l :- %slot-layout) (st self.%state :- %object-state))
-                (let* ((revision st.revision)
-                       (cidx cache.index)
-                       (lstate l.state)
-                       (live-rev? (or (not lstate)
-                                      (and (eq? revision l.revision)
-                                           (or (eq? lstate st)
-                                               (using (lstate :- %object-state)
-                                                 (eq? revision lstate.revision))))))
-                       (hit (and cidx
-                                 (eq? self cache.owner)
-                                 (eq? revision cache.revision)
-                                 (eq? l cache.layout)
-                                 (eq? cache.shape l.shape)
-                                 live-rev?
-                                 cidx)))
-                  (if hit
-                    (let (stored (##vector-ref l.cells hit))
-                      (if (not (eq? stored absent-value))
-                        (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
-                          (%owned-list-value stored) stored)
-                        ;; Evicted cell shares ordinary cycle-aware demand.
-                        (let* ((s l.shape)
-                               (value (.ref self slot)))
-                          (unless (%slot-cache-hit? cache self revision l)
-                            (slot-cache-bind! cache self revision l
-                              (if (eq? s l.shape) hit (slot-layout-index l slot))))
-                          value)))
-                    (let* ((index (slot-cache-index cache l))
-                           (stored (if index (##vector-ref l.cells index) absent-value)))
-                      (if (not (eq? stored absent-value))
-                        (let (value (if (and (##structure? stored)
-                                             (eq? (##structure-type stored) owned-list::t))
-                                      (%owned-list-value stored) stored))
-                          ;; No callback ran; index and layout revision are already verified.
-                          (if live-rev?
-                            (%slot-cache-rebind-verified! cache self revision l index)
-                            (slot-cache-bind! cache self revision l index))
-                          value)
-                        ;; Cold site or evicted cell shares ordinary cycle-aware demand.
-                        ;; Only successful demand publishes the final-shape access guard.
-                        (let* ((s l.shape)
-                               (value (.ref self slot)))
-                          ;; Recheck after callbacks: a shared site may have rebound to another owner.
-                          (unless (%slot-cache-hit? cache self revision l)
-                            (slot-cache-bind! cache self revision l
-                              (if (eq? s l.shape) index (slot-layout-index l slot))))
-                          value)))))))))))))
+(defrule (%ref-inline-body receiver site)
+  (using ((obj receiver :- object) (cache site :- %slot-access-cache))
+    (let ((slot cache.name)
+          (prepared obj.%layout))
+      (if (and (not prepared) (bootstrap-anchor obj slot)) (.ref obj slot)
+        (let (l (or prepared (%live-object-layout obj previous: cache.layout)))
+          (if (not l) (.ref obj slot)
+            (using ((l :- %slot-layout) (st obj.%state :- %object-state))
+              (let* ((revision st.revision)
+                     (cidx cache.index)
+                     (lstate l.state)
+                     (live-rev? (or (not lstate)
+                                    (and (eq? revision l.revision)
+                                         (or (eq? lstate st)
+                                             (using (lstate :- %object-state)
+                                               (eq? revision lstate.revision))))))
+                     (hit (and cidx
+                               (eq? obj cache.owner)
+                               (eq? revision cache.revision)
+                               (eq? l cache.layout)
+                               (eq? cache.shape l.shape)
+                               live-rev?
+                               cidx)))
+                (if hit
+                  (let (stored (##vector-ref l.cells hit))
+                    (if (not (eq? stored absent-value))
+                      (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                        (%owned-list-value stored) stored)
+                      ;; Evicted cell shares ordinary cycle-aware demand.
+                      (let* ((s l.shape)
+                             (value (.ref obj slot)))
+                        (unless (%slot-cache-hit? cache obj revision l)
+                          (slot-cache-bind! cache obj revision l
+                            (if (eq? s l.shape) hit (slot-layout-index l slot))))
+                        value)))
+                  (let* ((index (slot-cache-index cache l))
+                         (stored (if index (##vector-ref l.cells index) absent-value)))
+                    (if (not (eq? stored absent-value))
+                      (let (value (if (and (##structure? stored)
+                                           (eq? (##structure-type stored) owned-list::t))
+                                    (%owned-list-value stored) stored))
+                        ;; No callback ran; index and layout revision are already verified.
+                        (if live-rev?
+                          (%slot-cache-rebind-verified! cache obj revision l index)
+                          (slot-cache-bind! cache obj revision l index))
+                        value)
+                      ;; Cold site or evicted cell shares ordinary cycle-aware demand.
+                      ;; Only successful demand publishes the final-shape access guard.
+                      (let* ((s l.shape)
+                             (value (.ref obj slot)))
+                        ;; Recheck after callbacks: a shared site may have rebound to another owner.
+                        (unless (%slot-cache-hit? cache obj revision l)
+                          (slot-cache-bind! cache obj revision l
+                            (if (eq? s l.shape) index (slot-layout-index l slot))))
+                        value))))))))))))
+(def {O} (.ref/inline (self : O) (cache : %slot-access-cache))
+  (if (and (current-read-scope) (%slot-read-active?)) (.ref self cache.name)
+    (begin
+      ;; Checked object admission preserves contract violation on non-object receivers.
+      (object-%layout self)
+      (%ref-inline-body self cache))))
+(defspecializer {T} (.ref/inline/object (self : object) (cache : %slot-access-cache))
+  for: .ref/inline
+  => :t
+  (if (and (current-read-scope) (%slot-read-active?)) (.ref self cache.name)
+    (%ref-inline-body self cache)))
 ;; Read an already stored vector cell through the stock HashTable route.
 ;; A cold cell or an unsupported table returns absent-value. A stored #f
 ;; remains a value. This probe does not instantiate, demand, or issue a read.
