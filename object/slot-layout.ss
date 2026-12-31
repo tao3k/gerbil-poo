@@ -120,14 +120,14 @@
                           (eq? (sym-ref-field prototype) symbolic-table-ref)
                           (eq? (sym-set-field prototype) symbolic-table-set!)))))))))))
 ;; A shape owns the immutable name-to-index mapping. Cells always belong to one receiver.
-(defstruct shape (indices names raw-indices) final: #t)
+(defstruct shape (indices (names :- :list) raw-indices (width :- :fixnum)) final: #t)
 (def (raw-symbol-index indices)
   (and (interface-instance? indices)
        (let (raw (interface-instance-object indices))
          (and (raw-table? raw) raw))))
 ;; Object-backed cells belong to one revision of the existing invalidation state.
 ;; Standalone layouts and HashTable copies have no receiver revision.
-(defstruct layout (shape cells missing count state revision) final: #t)
+(defstruct layout ((shape :- shape) (cells :- :vector) missing (count :- :fixnum) state revision) final: #t)
 ;; Expose shape identity without exposing its mutable implementation fields.
 (defalias slot-layout-shape layout-shape)
 ;; Intern an already canonical identity order through the one existing weak table.
@@ -142,13 +142,17 @@
       cached
       (let ((indices (or members (if seed (make-hash-table-symbolic seed: seed)
                                     (make-hash-table-symbolic)))))
-        (for ((name keys) (index (in-range (length keys)))) (hash-put! indices name index))
-        (let (fresh (make-shape indices keys (raw-symbol-index indices)))
-          (hash-put! shapes keys fresh)
-          fresh)))))
+        (let loop ((rest keys) (index 0))
+          (if (null? rest)
+            (let (fresh (make-shape indices keys (raw-symbol-index indices) index))
+              (hash-put! shapes keys fresh)
+              fresh)
+            (begin
+              (hash-put! indices (car rest) index)
+              (loop (cdr rest) (fx+ index 1)))))))))
 ;; Full and revised directories share the same symbolic order.
 (def (shape-name<? (left : :symbol) (right : :symbol)) => :boolean
-  (if (negative? (%compare-symbol-identity left right)) #t #f))
+  (if (fx< (%compare-symbol-identity left right) 0) #t #f))
 ;; Fresh unrelated name sets still use the standard complete sort.
 (def (intern-shape (names : :list) members) => shape
   (intern-ordered-shape (list-sort shape-name<? names) members))
@@ -172,23 +176,47 @@
   (def successor (find (lambda (name) (not (shape-name<? name key))) keys))
   (def at (if successor (hash-ref previous.indices successor) (length keys)))
   (intern-ordered-shape (append (take keys at) (cons key (drop keys at))) members))
-;; Check exact identity coverage through the old index. One byte per offset
-;; counts unique arrivals even when names are reordered or repeated. An unknown
-;; key falls back to ordinary admission. A contraction cannot allocate old-width
-;; scratch space if its entire request is smaller than the old shape.
+;; Check exact identity coverage through the old index. For shapes up to 60
+;; slots, an unboxed fixnum bitmask avoids heap allocation and pre-scanning.
+;; Larger shapes retain the bounded u8vector scratch buffer.
 (def (same-shape-names? (names : :list) (hint :- shape)) => :boolean
   (def indices hint.indices)
-  (def width (hash-length indices))
-  (if (and (<= width (length names))
-           (let (seen (make-u8vector width 0))
-             (let loop ((names names) (remaining width))
-               (if (null? names) (zero? remaining)
-                 (let* ((name (car names)) (index (and (symbol? name) (hash-get indices name))))
-                   (and index
-                     (if (zero? (u8vector-ref seen index))
-                       (begin (u8vector-set! seen index 1) (loop (cdr names) (1- remaining)))
-                       (loop (cdr names) remaining))))))))
-    #t #f))
+  (def width hint.width)
+  (def raw
+    (let (r hint.raw-indices)
+      (and r
+           (##structure? indices)
+           (eq? (##structure-type indices) %symbolic-table-wrapper-class)
+           (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
+                symbolic-table-ref)
+           r)))
+  (if (fx<= width 60)
+    (let loop ((rest names) (seen 0) (remaining width))
+      (if (null? rest)
+        (if (fx= remaining 0) #t #f)
+        (let* ((name (car rest))
+               (index (and (symbol? name)
+                           (if raw (symbolic-table-ref raw name #f) (hash-get indices name)))))
+          (if index
+            (using (index :- :fixnum)
+              (let (bit (fxarithmetic-shift-left 1 index))
+                (if (fx= (fxand seen bit) 0)
+                  (loop (cdr rest) (fxior seen bit) (fx- remaining 1))
+                  (loop (cdr rest) seen remaining))))
+            #f))))
+    (if (and (fx<= width (length names))
+             (let (seen (make-u8vector width 0))
+               (let loop ((rest names) (remaining width))
+                 (if (null? rest) (fx= remaining 0)
+                   (let* ((name (car rest))
+                          (index (and (symbol? name)
+                                      (if raw (symbolic-table-ref raw name #f) (hash-get indices name)))))
+                     (and index
+                          (using (index :- :fixnum)
+                            (if (fx= (u8vector-ref seen index) 0)
+                              (begin (u8vector-set! seen index 1) (loop (cdr rest) (fx- remaining 1)))
+                              (loop (cdr rest) remaining)))))))))
+      #t #f)))
 
 ;; Admit every key before symbolic hashing. The private deduplication table
 ;; already owns exactly the new identities and can be filled with offsets.
@@ -214,24 +242,25 @@
       (intern-ordered-shape (if scalar? owned (list-sort shape-name<? owned)) #f seed))
     (ordinary-shape-for-names names hint)))
 (def (ordinary-shape-for-names (names : :list) (hint :? shape)) => shape
-  (def seed (and (%graph-table-seed) (scalar-shape-routes-current?) (%graph-table-seed)))
+  (def raw-seed (%graph-table-seed))
+  (def seed (and raw-seed (scalar-shape-routes-current?) raw-seed))
   (def members (make-hash-table-symbolic seed: seed))
   (def unique (delete-duplicates/hash names table: members
     key: admit-shape-name))
   (if (not hint) (intern-shape unique members)
     (using (hint :- shape)
-      (let ((width (length unique)) (prior-width (hash-length hint.indices)))
+      (let ((width (length unique)) (prior-width hint.width))
         ;; Bound filtering by the old/new width ratio. Large contractions sort
         ;; the small new request without scanning the obsolete directory.
-        (if (or (zero? prior-width) (> prior-width (* 2 width))) (intern-shape unique members)
+        (if (or (fx= prior-width 0) (fx> prior-width (fx* 2 width))) (intern-shape unique members)
           (let (added (filter (lambda (name) (not (hash-key? hint.indices name))) unique))
             (cond
               ((null? added)
-               (if (= width prior-width) hint
+               (if (fx= width prior-width) hint
                  (intern-ordered-shape
                    (filter (cut hash-key? members <>) hint.names) members)))
               ;; Cardinality and one unknown certify the cheaper single insert.
-              ((and (= width (1+ prior-width)) (null? (cdr added)))
+              ((and (fx= width (fx+ prior-width 1)) (null? (cdr added)))
                (extend-shape hint (car added) members))
               (else
                (intern-ordered-shape
@@ -246,16 +275,18 @@
   (def hint (and previous (slot-layout-shape previous)))
   (def canonical
     (if (and hint (same-shape-names? names hint)) hint (shape-for-names names hint)))
-  (def keys (shape-names canonical))
   ;; Fill the final vector through the same presence boundary as ordinary writes.
   ;; No intermediate value list, list-to-vector copy or second count scan exists.
   ;; A refused seed leaves this unpublished receiver local to this constructor.
-  (def result (make-layout canonical (make-vector (length keys) missing) missing 0
-    state (and state (object-state-revision state))))
-  (when initial
-    (for ((name keys) (index (in-range (length keys))))
-      (write-layout-cell! result index (hash-ref initial name missing))))
-  result)
+  (using (canonical :- shape)
+    (def result (make-layout canonical (make-vector canonical.width missing) missing 0
+      state (and state (object-state-revision state))))
+    (when initial
+      (let loop ((rest canonical.names) (index 0))
+        (unless (null? rest)
+          (write-layout-cell! result index (hash-ref initial (car rest) missing))
+          (loop (cdr rest) (fx+ index 1)))))
+    result))
 ;; Explicit backend qualification uses the same evaluator and resource limits.
 ;; The default owns all computed values in one vector; hash is a measured control.
 (def slot-value-storage (make-parameter 'vector))
@@ -285,7 +316,10 @@
                      ;; primitives, without introducing an earlier refusal.
                      (if (pair? entry) (cons (car entry) (cdr entry)) entry)) entries)
                    entries)))
-    (def keys (append names (if initial (hash-keys initial) []) (map car entries)))
+    (def keys
+      (if (and (not initial) (null? entries))
+        names
+        (append names (if initial (hash-keys initial) []) (map car entries))))
     (def values
       (case (slot-value-storage)
         ((vector) (HashTable (make-slot-layout
@@ -351,20 +385,24 @@
 (def (layout-store! (self :- layout) (key : :symbol) value) => :void
   (let (index (slot-layout-index self key))
     (if index (write-layout-cell! self index value)
-      (let* ((canonical (extend-shape self.shape key))
-             (at (hash-ref (shape-indices canonical) key))
-             (old self.cells)
-             (cells (make-vector (1+ (vector-length old)) self.missing))
-             (next (make-layout canonical cells self.missing self.count #f #f)))
-        ;; The admitted key is absent. Canonical order inserts exactly one cell;
-        ;; standard bulk copies preserve false, functions and uncomputed cells.
-        ;; Finish the private candidate before replacing the authoritative store.
-        (vector-copy! cells 0 old 0 at)
-        (vector-copy! cells (1+ at) old at (vector-length old))
-        (write-layout-cell! next at value)
-        (set! self.shape (layout-shape next))
-        (set! self.cells (layout-cells next))
-        (set! self.count (layout-count next)))))
+      (let (canonical (extend-shape self.shape key))
+        (using (canonical :- shape)
+          (let* ((at (hash-ref canonical.indices key))
+                 (old self.cells)
+                 (old-len (vector-length old))
+                 (missing self.missing)
+                 (cells (make-vector (fx+ old-len 1) missing)))
+            ;; The admitted key is absent. Canonical order inserts exactly one cell;
+            ;; standard bulk copies preserve false, functions and uncomputed cells.
+            ;; Finish the private candidate before replacing the authoritative store.
+            (using (at :- :fixnum)
+              (vector-copy! cells 0 old 0 at)
+              (vector-copy! cells (fx+ at 1) old at old-len)
+              (vector-set! cells at value))
+            (set! self.shape canonical)
+            (set! self.cells cells)
+            (unless (eq? value missing)
+              (set! self.count (fx+ self.count 1))))))))
   (void))
 ;; Cold owner publication uses the exact native writer after object/slot-access
 ;; checks the source revision and retracts any registered missing-slot evidence.
@@ -426,7 +464,7 @@
   (vector-set! cells index value)
   (unless (eq? (eq? old missing) (eq? value missing))
     (set! self.count
-      ((if (eq? old missing) 1+ 1-) self.count)))
+      (if (eq? old missing) (fx+ self.count 1) (fx- self.count 1))))
   (void))
 (def (slot-layout-set! (self : layout) (index : :fixnum) value) => :void
   (require-detached-layout! self)
@@ -454,7 +492,8 @@
            (let* ((cloned-indices (hash-copy directory.indices))
                   (cloned-shape (make-shape cloned-indices
                                             (list-copy directory.names)
-                                            (raw-symbol-index cloned-indices))))
+                                            (raw-symbol-index cloned-indices)
+                                            directory.width)))
              (make-layout cloned-shape (vector-map %owned-list-value live.cells)
                           live.missing live.count #f #f))))))
 (def (slot-cache-layout (site : access-cache)) => (Maybe layout)
@@ -472,14 +511,14 @@
   (let (state self.state)
     (if (or (not state)
             (using (state :- %object-state)
-              (and (eqv? revision self.revision)
-                   (eqv? revision state.revision))))
+              (and (eq? revision self.revision)
+                   (eq? revision state.revision))))
       #t #f)))
 ;; A matching caller stamp alone cannot authorize a retired value layout.
 ;; Offset hints still share immutable shapes without claiming live cells.
 (def (%slot-cache-hit? (cache :- access-cache) owner revision (l :- layout))
   (let (idx cache.index)
-    (and idx (eq? owner cache.owner) (eqv? revision cache.revision)
+    (and idx (eq? owner cache.owner) (eq? revision cache.revision)
          (eq? l cache.layout)
          (eq? cache.shape l.shape)
          (layout-revision-current? l revision)
@@ -515,6 +554,16 @@
         (when (eq? value l.missing)
           (error "empty slot cache cell"))
         value))))
+(def (%slot-cache-rebind-verified! (cache :- access-cache) owner revision (l :- layout) index) => :void
+  (def current-shape l.shape)
+  (when (and index cache.index (two-shape-cache? cache)
+             (not (eq? current-shape cache.shape)))
+    (using (cache :- two-shape-cache)
+      (set! cache.previous-shape cache.shape)
+      (set! cache.previous-index cache.index)))
+  (set! cache.owner owner) (set! cache.revision revision)
+  (set! cache.layout l) (set! cache.shape current-shape) (set! cache.index index)
+  (void))
 ;; Admit a binding only for the site's name in a live layout revision.
 ;; Refusal preserves both entries; false clears the primary guard without a hit.
 (def (slot-cache-bind! (cache : access-cache) owner revision (l : layout) index)
@@ -523,12 +572,4 @@
     (error "stale slot cache revision"))
   (when (and index (not (eqv? index (slot-cache-index cache l))))
     (error "invalid slot cache offset" cache.name index))
-  ;; Successful indexed demand alone changes offset history. Missing offsets
-  ;; clear the primary value guard but cannot replace a certified second entry.
-  (when (and index cache.index (two-shape-cache? cache)
-             (not (eq? current-shape cache.shape)))
-    (using (cache :- two-shape-cache)
-      (set! cache.previous-shape cache.shape)
-      (set! cache.previous-index cache.index)))
-  (set! cache.owner owner) (set! cache.revision revision)
-  (set! cache.layout l) (set! cache.shape current-shape) (set! cache.index index))
+  (%slot-cache-rebind-verified! cache owner revision l index))

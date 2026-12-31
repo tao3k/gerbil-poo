@@ -1,10 +1,10 @@
 ;;; Small control-plane primitives owned by gerbil-poo.
 
-(export #t)
-
 (import
   (only-in :std/error deferror-class defraise/context contract-violation-error?)
   (only-in :std/func rcompose))
+
+(export #t)
 
 (defalias λ lambda)
 (defrule (lambda-match clauses ...) (match <> clauses ...))
@@ -55,12 +55,17 @@
 
 ;; A stored symbol hash is stable even when a caller changes the string
 ;; supplied to an uninterned symbol. Resolve collisions by exact identity.
-(def (%compare-symbol-identity (left : :symbol) (right : :symbol))
+(def (%compare-symbol-identity (left : :symbol) (right : :symbol)) => :fixnum
   (if (eq? left right) 0
-    (let (hash-order (- (symbol-hash left) (symbol-hash right)))
-      (if (zero? hash-order)
-        (- (object->serial-number left) (object->serial-number right))
-        hash-order))))
+    (let ((hl (symbol-hash left))
+          (hr (symbol-hash right)))
+      (cond
+        ((fx< hl hr) -1)
+        ((fx> hl hr) 1)
+        (else
+         (let ((sl (object->serial-number left))
+               (sr (object->serial-number right)))
+           (if (< sl sr) -1 (if (> sl sr) 1 0))))))))
 
 (defrules let-id-rule ()
   ((_ ((id val) ...) body ...)
@@ -77,7 +82,10 @@
   ((_ x f1 fs ...) (set! x ((rcompose f1 fs ...) x)))
   ((_ x) (void)))
 
-(def (number-comparer (x : :real) (y : :real)) => :fixnum (if (= x y) 0 (if (< x y) -1 1)))
+(def (number-comparer (x : :real) (y : :real)) => :fixnum
+  (if (and (fixnum? x) (fixnum? y))
+    (if (fx< x y) -1 (if (fx> x y) 1 0))
+    (if (= x y) 0 (if (< x y) -1 1))))
 
 ;; Preserve the caller's POO refusal policy while using Gerbil's core guard.
 ;; The predicate runs once outside translation; only the local using failure is

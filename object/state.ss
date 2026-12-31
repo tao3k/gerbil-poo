@@ -70,7 +70,7 @@
                   (for/fold (roots '()) (([owner . observed] bucket))
                     (let (dependent (car observed))
                       (using (dependent :- object-state)
-                        (if (= (cdr observed) dependent.revision)
+                        (if (fx= (cdr observed) dependent.revision)
                           (cons (cons owner dependent) roots)
                           roots)))))
                 (invalidate! (if (null? roots) void (prepare-invalidation roots check clear))))
@@ -84,7 +84,7 @@
 ;; One admitted owner advances once before its existing cache-clear callback.
 ;; Clear failures keep their original effects; this is not effect rollback.
 (def (clear-state! owner (state :- object-state) (clear : :procedure)) => :void
-  (set! state.revision (+ 1 state.revision))
+  (set! state.revision (fx+ 1 state.revision))
   (set! state.misses #f)
   (clear owner)
   (void))

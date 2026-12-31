@@ -82,6 +82,22 @@
            (let (order (list self))
              (set! (object-%precedence-list self) order)
              order))
+      ;; Single-parent fast path: C4([self], [super]) = (cons self L[super])
+      ;; when super already owns its precedence list, no cycle is present,
+      ;; and no protocol object exists anywhere in the chain.
+      (and (null? heads)
+           (let (supers (object-%supers self))
+             (and (pair? supers) (null? (cdr supers))
+                  (let* ((super (car supers))
+                         (super-cpl (and (object? super) (object-%precedence-list super))))
+                    (and super-cpl
+                         (not (object-%protocol self))
+                         (not (memq self super-cpl))
+                         (not (ormap object-%protocol super-cpl))
+                         (%gc-scratch-routes-current?)
+                         (let (order (cons self super-cpl))
+                           (set! (object-%precedence-list self) order)
+                           order))))))
       (let ()
       (def active (make-hash-table-eq))
       (for-each (lambda (head) (hash-put! active head #t)) heads)
@@ -127,21 +143,23 @@
           (for-each (lambda (define-slot) (define-slot scratch)) definitions)
           (cons (object-%slots scratch) (object-%defaults scratch)))))))
 (extern namespace: clan/poo/object/prototype-map specifications-entries)
-(extern namespace: clan/poo/object/read-route %fixed-symbol-table-order?)
+(extern namespace: clan/poo/object/read-route %fixed-symbol-table-order? %standard-symbol-table-for-each?)
 
 (def (plain-root-slot-entries (self : object))
   (def precedence self.%precedence-list)
   (and (not self.%protocol)
        (pair? precedence) (eq? (car precedence) self) (null? (cdr precedence))
-       (zero? (prototype-map-length self.%defaults))
-       (zero? (prototype-map-length self.%declarations))
+       (fx= (prototype-map-length self.%defaults) 0)
+       (fx= (prototype-map-length self.%declarations) 0)
        (let (entries (specifications-entries self.%slots))
-         (and (vector? entries) (<= (vector-length entries) 4)
-              (let loop ((index 0))
-                (if (= index (vector-length entries)) entries
-                  (let (spec (cdr (vector-ref entries index)))
-                    (and (or ($constant-slot-spec? spec) ($self-slot-spec? spec))
-                         (loop (1+ index))))))))))
+         (and (vector? entries)
+              (let (len (vector-length entries))
+                (and (fx<= len 4)
+                     (let loop ((index 0))
+                       (if (fx= index len) entries
+                         (let (spec (cdr (vector-ref entries index)))
+                           (and (or ($constant-slot-spec? spec) ($self-slot-spec? spec))
+                                (loop (fx+ index 1))))))))))))
 
 (defrule (compile-slot-funs-with! self (table entries) compile-direct)
   ;; support/base.ss binds the private graph seed. Ordinary preparation uses
@@ -174,10 +192,12 @@
 ;; Incremental scratch visibility remains local to each catalog; nothing pending
 ;; escapes or survives a failed build. Direct specifications still override declarations.
 (def (assemble-slot-funs! (self : object) (h :~ hash-table?))
-  (def prepared (map-in-order (lambda (super) (cons super (prepare-declaration-specifications super)))
-                             (reverse self.%precedence-list)))
-  (def sources (map-in-order (lambda (entry)
-    (cons (car entry) (and (cdr entry) ((cdr entry))))) prepared))
+  (def rev-prec (reverse self.%precedence-list))
+  (def any-declarations?
+    (let loop ((rest rev-prec))
+      (and (pair? rest)
+           (or (fx> (prototype-map-length (object-%declarations (car rest))) 0)
+               (loop (cdr rest))))))
   ;; The same consumers handle normalized declarations and persistent maps;
   ;; no private entry pair escapes and no direct-map snapshot is materialized.
   (def (default! slot value) (hash-put! h slot (list ($constant-slot-spec value))))
@@ -187,28 +207,49 @@
     (unless (or discards? ($computed-slot-spec? spec)) (apply-slot-spec self spec #f))
     (if discards? (hash-put! h slot (list spec))
       (hash-ensure-modify! h slot (lambda () []) (cut cons spec <>))))
-  (for (([super . declarations] sources))
-    (when declarations (prototype-map-for-each (cdr declarations) default!))
-    (prototype-map-for-each (object-%defaults super) default!))
-  (for (([super . declarations] sources))
-    (when declarations (prototype-map-for-each (car declarations) contribution!))
-    (prototype-map-for-each (object-%slots super) contribution!))
+  (if any-declarations?
+    (let* ((prepared (map-in-order (lambda (super) (cons super (prepare-declaration-specifications super)))
+                                   rev-prec))
+           (sources (map-in-order (lambda (entry)
+                                    (cons (car entry) (and (cdr entry) ((cdr entry)))))
+                                  prepared)))
+      (for (([super . declarations] sources))
+        (when declarations (prototype-map-for-each (cdr declarations) default!))
+        (prototype-map-for-each (object-%defaults super) default!))
+      (for (([super . declarations] sources))
+        (when declarations (prototype-map-for-each (car declarations) contribution!))
+        (prototype-map-for-each (object-%slots super) contribution!)))
+    (begin
+      (for-each (lambda (super)
+                  (prototype-map-for-each (object-%defaults super) default!))
+                rev-prec)
+      (for-each (lambda (super)
+                  (prototype-map-for-each (object-%slots super) contribution!))
+                rev-prec)))
   ;; Compile every surviving chain BEFORE invoking any user hook. A hook cannot
   ;; change the payload capture time of another field's SlotSpec.
-  (for (([slot . specs] (hash->list h)))
-    (hash-put! h slot (compile-slot-specs self slot specs)))
-  ;; A standard symbolic-table write cannot install a protocol between slots.
-  ;; In that case one check for an inherited protocol suffices. A custom writer
-  ;; or an installed protocol requires a fresh hook lookup on each iteration.
-  (def entries (hash->list h))
-  (def skip-hook-lookup? (and (pair? entries) (pair? (cdr entries)) (standard-symbol-table-writes? h)
-                    (not (object-protocol self))))
-  (for (([slot . standard] entries))
-    ;; Pinned hook definitions are the terminating base of self-description.
-    (def compiled (if (or skip-hook-lookup? (bootstrap-anchor self slot)) standard
-      (invoke-object-hook self 'compute-slot (lambda () standard) slot)))
-    (unless (procedure? compiled) (error "compute-slot must return a thunk" slot))
-    (hash-put! h slot compiled)))
+  ;; When the table uses standard symbolic writes & enumeration and no protocol
+  ;; is installed, compile and validate in a single pass without redundant re-writes.
+  (def standard-no-hook?
+    (and (%standard-symbol-table-for-each? h) (not (object-protocol self))))
+  (if standard-no-hook?
+    (for (([slot . specs] (hash->list h)))
+      (let (compiled (compile-slot-specs self slot specs))
+        (unless (procedure? compiled) (error "compute-slot must return a thunk" slot))
+        (hash-put! h slot compiled)))
+    (let ()
+      (for (([slot . specs] (hash->list h)))
+        (hash-put! h slot (compile-slot-specs self slot specs)))
+      (def entries (hash->list h))
+      (def skip-hook-lookup?
+        (and (pair? entries) (pair? (cdr entries)) (standard-symbol-table-writes? h)
+             (not (object-protocol self))))
+      (for (([slot . standard] entries))
+        ;; Pinned hook definitions are the terminating base of self-description.
+        (def compiled (if (or skip-hook-lookup? (bootstrap-anchor self slot)) standard
+          (invoke-object-hook self 'compute-slot (lambda () standard) slot)))
+        (unless (procedure? compiled) (error "compute-slot must return a thunk" slot))
+        (hash-put! h slot compiled)))))
 
 ;; SUPER-SLOTS contains one ordered list of names per prototype, most specific
 ;; first. Visit the lists least specific first and keep the first occurrence

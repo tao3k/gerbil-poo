@@ -98,7 +98,7 @@
   (let loop ((rest arguments) (position 0) (entries '()))
     (if (null? rest)
       (list->hash-table-eq entries)
-      (loop (cddr rest) (+ position 1)
+      (loop (cddr rest) (fx+ position 1)
             (cons (cons (car rest) (cons position (cadr rest))) entries)))))
 
 ;; A slot can name several initargs; call order decides which value wins.
@@ -108,7 +108,7 @@
      (lambda (name)
        (let (entry (hash-get index name))
          (when (and entry
-                    (or (not selected) (< (car entry) (car selected))))
+                    (or (not selected) (fx< (car entry) (car selected))))
            (set! selected entry))))
      names)
     (if selected (values #t (cdr selected)) (values #f #f))))
@@ -131,7 +131,7 @@
   (let loop ((remaining values) (position 0))
     (unless (null? remaining)
       (table-set! positions (car remaining) position)
-      (loop (cdr remaining) (1+ position))))
+      (loop (cdr remaining) (fx+ position 1))))
   (lambda (value) (table-ref positions value #f)))
 
 ;; Both live C4 distances and the published candidate order use this
@@ -150,17 +150,20 @@
 
 ;; One bounded vector pass proves that values are exactly 0..size-1.
 (def (clos-natural-permutation? entries (size : :fixnum)) => :boolean
-  (if (and (list? entries) (= (length entries) size)
+  (if (and (list? entries) (fx= (length entries) size)
            (let (seen (make-vector size #f))
              (let loop ((rest entries))
                (cond
                 ((null? rest) #t)
-                ((or (not (exact-integer? (car rest)))
-                     (< (car rest) 0) (>= (car rest) size)
-                     (vector-ref seen (car rest))) #f)
                 (else
-                 (vector-set! seen (car rest) #t)
-                 (loop (cdr rest)))))))
+                 (let (n (car rest))
+                   (if (or (not (fixnum? n))
+                           (fx< n 0) (fx>= n size)
+                           (vector-ref seen n))
+                     #f
+                     (begin
+                       (vector-set! seen n #t)
+                       (loop (cdr rest))))))))))
     #t #f))
 
 ;; Preserve the first invalid supplied key for stable diagnostics.

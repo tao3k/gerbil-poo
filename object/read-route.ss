@@ -102,20 +102,24 @@
 
 ;; Existing-key replacements can rehash before lookup. Leave enough free
 ;; space for every proposed insertion before relying on enumeration order.
-(def %fixed-symbol-table-order?
+(defvalues (%standard-symbol-table-for-each? %fixed-symbol-table-order?)
   (let* ((wrapper (&interface-descriptor-type SymbolicTable::interface))
          (offset (read-runtime.class-slot-offset wrapper 'for-each))
          (field (read-runtime.make-class-slot-accessor wrapper 'for-each)))
-    (lambda (table insertions)
+    (def (stock-for-each? table)
       (and (standard-symbol-table-writes? table)
            (eq? (&interface-descriptor-type SymbolicTable::interface) wrapper)
            (eqv? (read-runtime.class-slot-offset wrapper 'for-each) offset)
-           (eq? (field table) raw-table-for-each)
-           (let* ((backend (interface-instance-object table))
-                  (buckets (&raw-table-table backend))
-                  (free (&raw-table-free backend)))
-             (and (vector? buckets) (fixnum? free)
-                  (>= (- free insertions) (quotient (vector-length buckets) 4))))))))
+           (eq? (field table) raw-table-for-each)))
+    (values
+      stock-for-each?
+      (lambda (table insertions)
+        (and (stock-for-each? table)
+             (let* ((backend (interface-instance-object table))
+                    (buckets (&raw-table-table backend))
+                    (free (&raw-table-free backend)))
+               (and (vector? buckets) (fixnum? free)
+                    (>= (- free insertions) (quotient (vector-length buckets) 4)))))))))
 
 ;; Callback-free identity-table operations for a private owned key domain.
 ;; This only checks the LIVE route. The owner must separately retain native

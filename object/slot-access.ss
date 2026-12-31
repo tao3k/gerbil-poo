@@ -9,7 +9,8 @@
     #t #f))
 
 (extern namespace: clan/poo/object/slot-observation current-read-scope owned-list::t)
-(extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref %slot-cache-hit?
+(extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref
+        %slot-cache-hit? %slot-cache-rebind-verified!
         %hashtable-wrapper-class %hashtable-ref-offset
         %symbolic-table-wrapper-class %symbolic-table-ref-offset
         layout-value %publish-slot-value!)
@@ -77,7 +78,7 @@
                           (compute-slot-value self slot
                             (hash-ref/else (object-%slot-funs self) slot
                               (cut cut no-applicable-method self slot)))))))
-                  (unless (and (= revision (object-revision self)) (eq? instance (object-%instance self)))
+                  (unless (and (fx= revision (object-revision self)) (eq? instance (object-%instance self)))
                     (error "object changed during slot computation" slot))
                   (def revoke!
                     (prepare-slot-population (object-%state self) slot
@@ -120,25 +121,54 @@
         (if (and (not prepared) (bootstrap-anchor self slot)) (.ref self slot)
           (let (l (or prepared (%live-object-layout self previous: cache.layout)))
             (if (not l) (.ref self slot)
-              (using (l :- %slot-layout)
-                (let* ((revision (object-revision self))
-                       (hit (%slot-cache-hit? cache self revision l))
-                       (index (or hit (slot-cache-index cache l)))
-                       (stored (if index (##vector-ref l.cells index) absent-value)))
-                  (if (and hit (not (eq? stored absent-value)))
-                    (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
-                      (%owned-list-value stored) stored)
-                    ;; Cold sites and evicted cells share ordinary cycle-aware demand.
-                    ;; Only successful demand publishes the final-shape access guard.
-                    (let* ((s l.shape)
-                           (value (if (eq? stored absent-value) (.ref self slot)
-                                    (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
-                                      (%owned-list-value stored) stored)))
-                           (same-shape? (eq? s l.shape)))
-                      ;; Recheck after callbacks: a shared site may have rebound to another owner.
-                      (unless (%slot-cache-hit? cache self revision l)
-                        (slot-cache-bind! cache self revision l
-                          (if same-shape? index (slot-layout-index l slot)))) value)))))))))))
+              (using ((l :- %slot-layout) (st self.%state :- %object-state))
+                (let* ((revision st.revision)
+                       (cidx cache.index)
+                       (lstate l.state)
+                       (live-rev? (or (not lstate)
+                                      (and (eq? revision l.revision)
+                                           (or (eq? lstate st)
+                                               (using (lstate :- %object-state)
+                                                 (eq? revision lstate.revision))))))
+                       (hit (and cidx
+                                 (eq? self cache.owner)
+                                 (eq? revision cache.revision)
+                                 (eq? l cache.layout)
+                                 (eq? cache.shape l.shape)
+                                 live-rev?
+                                 cidx)))
+                  (if hit
+                    (let (stored (##vector-ref l.cells hit))
+                      (if (not (eq? stored absent-value))
+                        (if (and (##structure? stored) (eq? (##structure-type stored) owned-list::t))
+                          (%owned-list-value stored) stored)
+                        ;; Evicted cell shares ordinary cycle-aware demand.
+                        (let* ((s l.shape)
+                               (value (.ref self slot)))
+                          (unless (%slot-cache-hit? cache self revision l)
+                            (slot-cache-bind! cache self revision l
+                              (if (eq? s l.shape) hit (slot-layout-index l slot))))
+                          value)))
+                    (let* ((index (slot-cache-index cache l))
+                           (stored (if index (##vector-ref l.cells index) absent-value)))
+                      (if (not (eq? stored absent-value))
+                        (let (value (if (and (##structure? stored)
+                                             (eq? (##structure-type stored) owned-list::t))
+                                      (%owned-list-value stored) stored))
+                          ;; No callback ran; index and layout revision are already verified.
+                          (if live-rev?
+                            (%slot-cache-rebind-verified! cache self revision l index)
+                            (slot-cache-bind! cache self revision l index))
+                          value)
+                        ;; Cold site or evicted cell shares ordinary cycle-aware demand.
+                        ;; Only successful demand publishes the final-shape access guard.
+                        (let* ((s l.shape)
+                               (value (.ref self slot)))
+                          ;; Recheck after callbacks: a shared site may have rebound to another owner.
+                          (unless (%slot-cache-hit? cache self revision l)
+                            (slot-cache-bind! cache self revision l
+                              (if (eq? s l.shape) index (slot-layout-index l slot))))
+                          value)))))))))))))
 ;; Read an already stored vector cell through the stock HashTable route.
 ;; A cold cell or an unsupported table returns absent-value. A stored #f
 ;; remains a value. This probe does not instantiate, demand, or issue a read.

@@ -27,7 +27,7 @@
 (def (object-issued-read-current? read) => :boolean
   (def self (slot-read-receiver read))
   (def key (object-read-key read))
-  (if (and (= (slot-read-revision read) (object-revision self))
+  (if (and (eq? (slot-read-revision read) (object-revision self))
            (cond
              ((and (pair? key) (eq? (car key) 'bootstrap))
               (let (anchor (bootstrap-anchor self (cadr key)))
@@ -97,7 +97,7 @@
   (def (value-at name)
     (let (index (symbolic-table-ref (##vector-ref fields (##fx+ offset 1)) name #f))
       (if index (vector-ref (##vector-ref fields (##fx+ offset 2)) index) missing)))
-  (if (and (= (slot-read-revision read) (##vector-ref fields (##fx+ offset 5)))
+  (if (and (eq? (slot-read-revision read) (##vector-ref fields (##fx+ offset 5)))
            (eq? (record-instance-field read) (##vector-ref fields (##fx+ offset 4)))
            (if (and (pair? key) (eq? (car key) 'cache-miss))
              (eq? (value-at (cadr key)) missing)

@@ -1,12 +1,16 @@
 ;;; Persistent rational-key dictionary backed by Gerbil V19's red-black tree.
 
+(import :std/iter
+        :std/struct/rbtree
+        (only-in ./base number-comparer))
+
 (export rationaldict? empty-rationaldict rationaldict-empty?
         rationaldict-ref rationaldict-put rationaldict-remove
         rationaldict-has-key? rationaldict-keys rationaldict-values
         list->rationaldict rationaldict->list rationaldict-fold rationaldict-foldr rationaldict=?
         rationaldict-min-key rationaldict-max-key rationaldict-iter)
 
-(import :std/iter :std/struct/rbtree (only-in ./base number-comparer))
+(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-key +empty+)
 
 (defstruct rationaldict (tree) transparent: #t final: #t)
 ;; Standard RBTree requires a fixnum comparison result, even for rational/bignum
@@ -27,9 +31,9 @@
 (def (rationaldict-has-key? (dict : rationaldict) (key : :real)) => :boolean
   (if (not (eq? absent (rbtree-ref dict.tree key absent))) #t #f))
 (def (rationaldict-keys (dict : rationaldict)) => :list
-  (for/collect ((key (in-rbtree-keys dict.tree))) key))
+  (rbtree-foldr (lambda (key _value acc) (cons key acc)) '() dict.tree))
 (def (rationaldict-values (dict : rationaldict)) => :list
-  (for/collect ((value (in-rbtree-values dict.tree))) value))
+  (rbtree-foldr (lambda (_key value acc) (cons value acc)) '() dict.tree))
 (def (list->rationaldict (entries : :list)) => rationaldict
   ;; V19 owns the transient construction path; only the completed tree escapes.
   (rationaldict (list->rbtree number-comparer entries)))
@@ -62,10 +66,14 @@
            (else #f))))
     #t #f))
 (def (rationaldict-min-key (dict : rationaldict) (default #f))
-  (let/cc return
-    (rbtree-for-each (lambda (key _value) (return key)) dict.tree)
-    default))
+  (let (root (RBTree-root dict.tree))
+    (if (eq? root +empty+) default
+      (let loop ((node root))
+        (let (left (Tree-left node))
+          (if (eq? left +empty+) (Tree-key node) (loop left)))))))
 (def (rationaldict-max-key (dict : rationaldict) (default #f))
-  (let/cc return
-    (rbtree-for-eachr (lambda (key _value) (return key)) dict.tree)
-    default))
+  (let (root (RBTree-root dict.tree))
+    (if (eq? root +empty+) default
+      (let loop ((node root))
+        (let (right (Tree-right node))
+          (if (eq? right +empty+) (Tree-key node) (loop right)))))))

@@ -71,25 +71,36 @@
                #'(let ((constant-id constant-value) ...)
                    init-form)))))))))
 
-(defrule (object/defaults (default-slot default-value) ...)
-  (list (cons 'default-slot default-value) ...))
+(defsyntax (object/defaults-map stx)
+  (syntax-case stx ()
+    ((_) #'%empty-compact-prototype-map)
+    ((_ (default-slot default-value) ...)
+     (if (<= (length (syntax->list #'(default-slot ...))) 8)
+       #'(%make-compact-prototype-map (vector (cons 'default-slot default-value) ...))
+       #'(prototype-map (list (cons 'default-slot default-value) ...) policy: 'compact)))))
+
+(defsyntax (object/slots-map stx)
+  (syntax-case stx ()
+    ((_) #'%empty-compact-prototype-map)
+    ((_ (slot expr) ...)
+     (if (<= (length (syntax->list #'(slot ...))) 8)
+       #'(%make-compact-prototype-map (vector (cons 'slot expr) ...))
+       #'(prototype-map (list (cons 'slot expr) ...) policy: 'compact)))))
 
 (defrule (object/init self super slots ((default-slot default-value) ...) (slot slotspec ...) ...)
   (make-object
    supers: super
-   slots: (prototype-map
-            (%with-shared-slot-bindings slots (slot-self)
-              (list (cons 'slot (object/slot-spec %with-shared-slots slot-self self slots slot slotspec ...)) ...))
-            policy: 'compact)
-   defaults: (prototype-map (object/defaults (default-slot default-value) ...) policy: 'compact)))
+   slots: (%with-shared-slot-bindings slots (slot-self)
+            (object/slots-map
+              (slot (object/slot-spec %with-shared-slots slot-self self slots slot slotspec ...)) ...))
+   defaults: (object/defaults-map (default-slot default-value) ...)))
 
 (defrule (object/init/no-scope self super ((default-slot default-value) ...) (slot slotspec ...) ...)
   (make-object
    supers: super
-   slots: (prototype-map
-            (list (cons 'slot (object/slot-spec/no-scope self slot slotspec ...)) ...)
-            policy: 'compact)
-   defaults: (prototype-map (object/defaults (default-slot default-value) ...) policy: 'compact)))
+   slots: (object/slots-map
+            (slot (object/slot-spec/no-scope self slot slotspec ...)) ...)
+   defaults: (object/defaults-map (default-slot default-value) ...)))
 
 (defrules object/slot-spec (=> =>.+ lexical-slot-value literal-slot-value)
   ((_ scope slot-self self slots slot lexical-slot-value value)

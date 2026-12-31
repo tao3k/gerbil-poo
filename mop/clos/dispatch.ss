@@ -41,11 +41,12 @@
         %with-slot-read-registration-interval %without-slot-read-registration-interval
         %revoke-slot-read-registration-interval!)
 
-;;; Runtime memq preserves identity comparison; length difference yields its
-;;; position in the finite C4 precedence list without a project-local walker.
+;;; Single-pass identity lookup in the finite C4 precedence list.
 (def (identity-index target (items : :list)) => (Maybe :fixnum)
-  (let (tail (memq target items))
-    (and tail (fx- (length items) (length tail)))))
+  (let loop ((rest items) (index 0))
+    (and (pair? rest)
+         (if (eq? (car rest) target) index
+           (loop (cdr rest) (fx+ index 1))))))
 
 ;; Read the canonical C4 order only for the duration of this scalar query.
 (def (prototype-precedence-position target (argument : object)) => (Maybe :fixnum)
@@ -53,18 +54,16 @@
     (or (object-%precedence-list argument)
         (compute-object-precedence! argument))))
 
-(def (clos-instance-state-bearing? value) => :boolean
-  (if (and (object? value)
-           (.slot? value '%clos-state)
-           (element? ClosInstanceState (.ref value '%clos-state)))
-    #t #f))
-
 ;;; Logical class precedence follows the identity-preserved class generation;
 ;;; POO prototypes remain the sole source of its C4 order.
 (def (argument-clos-class argument) => (Maybe object)
-  (let (cls (and (clos-instance-state-bearing? argument)
-                 (.ref (.ref argument '%clos-state) 'class)))
-    (and cls (using (cls :- object) cls))))
+  (if (and (object? argument) (.slot? argument '%clos-state))
+    (let (state (.ref argument '%clos-state))
+      (if (element? ClosInstanceState state)
+        (let (cls (.ref state 'class))
+          (and cls (using (cls :- object) cls)))
+        #f))
+    #f))
 
 (def (class-target-distance target argument) => (Maybe :fixnum)
   (and (object? argument)

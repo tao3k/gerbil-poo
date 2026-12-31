@@ -16,6 +16,14 @@
    %declaration-index ;; lazy effective/visible catalog; cleared with every source revision
    %bootstrap) ;; explicit constant hook anchors; only the self-hosted root uses them : (Listof Symbol) ; definition order for all slot keys
   final: #t constructor: :init!)
+(extern namespace: clan/poo/object/prototype-map empty-tree)
+(def (normalize-supers supers) => :list
+  (cond
+    ((null? supers) '())
+    ((and (pair? supers) (object? (car supers)) (null? (cdr supers)))
+     (list (car supers)))
+    (else (flatten supers))))
+
 (defmethod {:init! object}
   (lambda (self ;; : (Object A)
       supers: (supers '()) ;; : (Listof Objects) ;; Actually, can be a pair-tree of Object's and nulls.
@@ -23,9 +31,9 @@
       defaults: (defaults '())
       protocol: (protocol #f) declarations: (declarations '()) bootstrap: (bootstrap #f)) ;; : (Listof (Pair Symbol ?))
     (using (self :- object)
-      (set! self.%supers (flatten supers))
-      (set! self.%slots (prototype-map slots))
-      (set! self.%defaults (prototype-map defaults))
+      (set! self.%supers (normalize-supers supers))
+      (set! self.%slots (if (null? slots) empty-tree (prototype-map slots)))
+      (set! self.%defaults (if (null? defaults) empty-tree (prototype-map defaults)))
       (set! self.%instance #f)
       (set! self.%reads #f)
       (set! self.%layout #f)
@@ -35,13 +43,14 @@
       (set! self.%state (make-object-state))
       (set! self.%protocol protocol)
       (set! self.%overrides #f)
-      (set! self.%declarations (prototype-map declarations))
+      (set! self.%declarations (if (null? declarations) empty-tree (prototype-map declarations)))
       (set! self.%declaration-index #f)
       (set! self.%bootstrap bootstrap)
       ;; The finite direct catalog is a source at construction, including clones.
       ;; Register all descriptors before any C3/definition hook can evaluate one.
-      (prototype-map-for-each self.%declarations
-        (lambda (_name descriptor) (depend-on-object! self descriptor)))
+      (unless (fx= (prototype-map-length self.%declarations) 0)
+        (prototype-map-for-each self.%declarations
+          (lambda (_name descriptor) (depend-on-object! self descriptor))))
       (for-each (cut depend-on-object! self <>) self.%supers)
       (when protocol (depend-on-object! self protocol)))))
 
@@ -89,7 +98,7 @@
 (def (%depend-on-object-except-slot! (self :- object) (source :- object) slot)
   (depend-on-state! source.%state self self.%state slot))
 ;; Read-only revision identity for source-bound external caches.
-(def (object-revision self)
+(def (object-revision self) => :fixnum
   (using (state (object-%state self) :- %object-state)
     state.revision))
 ;; SOURCES is an ordered list of POO objects. REVISIONS is the list captured
@@ -101,7 +110,7 @@
         (cond
           ((null? sources) (null? revisions))
           ((null? revisions) #f)
-          (else (and (equal? (car revisions) (object-revision (car sources)))
+          (else (and (eq? (car revisions) (object-revision (car sources)))
                      (loop (cdr sources) (cdr revisions))))))
     #t #f))
 ;; Active construction is separate from slot computation: no partial method table
