@@ -1,6 +1,7 @@
 ;;; Reuse the strict source-bound paired driver, including EOF and failure admission.
+(import (prefix-in ./metadata-paired-suite paired.) ./recursive-cases)
+
 (export main read-study)
-(import (prefix-in "metadata-paired-suite.ss" paired.) "recursive-cases.ss")
 ;; Execute the fixed recursive descriptor; dynamic scope cannot leak into metadata.
 (def (main binary timeout output)
   (paired.with-study specification (lambda () (paired.main binary timeout output))))

@@ -5,8 +5,8 @@
 
 ;;; Functional argument binding helpers for hygienically lowered CLOS methods.
 
-(import :clan/poo/object
-        (only-in :std/list/list drop)
+(import (only-in :std/list/list drop)
+        :clan/poo/object
         ./funcs)
 
 (export clos-positional-supplied? clos-positional-argument

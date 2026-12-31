@@ -1,5 +1,4 @@
 ;;; ProtectedDispatch: independently installed document/channel extensions.
-(export make-dispatch invoice report card bank path protected watches release-family)
 (import :std/iter
         (only-in ../../object .o .@ .mix)
         (only-in ../../number IntegerRange)
@@ -9,6 +8,8 @@
                    register) multimethod.)
         (runtime: :clan/poo/mop/methods/extension)
         (prefix-in (only-in ../../mop/methods/extension call check shape) dispatch-extension.))
+
+(export make-dispatch invoice report card bank path protected watches release-family)
 (def document (.o))
 (def financial (.o (:: @ document)))
 (def sensitive (.o (:: @ document)))

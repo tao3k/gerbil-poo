@@ -1,8 +1,12 @@
 ;;; POO-only replay comparison on one authenticated projection and read set.
 ;;; The standard compiler and Just test-file own preparation and execution.
+(import :std/test
+        :std/iter
+        (only-in :std/list/list take)
+        :clan/poo/object
+        :clan/poo/object/slot-observation)
+
 (export read-replay-test)
-(import :std/test :std/iter :clan/poo/object :clan/poo/object/slot-observation
-        (only-in :std/list/list take))
 (extern namespace: clan/poo/object call-with-issued-reads active-read-replays)
 
 ;; Conservative per-record checkpoint on the SAME current topology index.

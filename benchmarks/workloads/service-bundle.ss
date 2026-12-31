@@ -1,5 +1,4 @@
 ;;; ServiceBundle: C4 method combination, negative watches and joint metadata.
-(export Policy. model declarations admit cache-admit start revise)
 (import :std/iter
         (only-in :std/values first-value)
         ../../object
@@ -25,6 +24,8 @@
         (runtime: :clan/poo/benchmarks/workloads/cyclic-access)
         (prefix-in (only-in ./cyclic-access config equations) access.)
         (prefix-in ./service-metadata service.))
+
+(export Policy. model declarations admit cache-admit start revise)
 (define-type (Policy. @ [] capacity price invoice)
   reserve-shift: 0 cancel-shift: "" broken-reserve: #f forbidden-cancel: #f
   forbidden-quote: #f cancelled-extension: #f ceiling: 1000 cache-limit: 8)

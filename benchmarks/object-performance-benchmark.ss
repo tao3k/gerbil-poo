@@ -1,10 +1,10 @@
-(export main)
-
 (import
   :gerbil/runtime/gambit
   :std/format
   :std/iter
   :clan/poo/object)
+
+(export main)
 
 (def slot-count 64)
 (def hot-repetitions 1000000)

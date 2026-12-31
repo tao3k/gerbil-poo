@@ -1,5 +1,4 @@
 ;;; Shared quota and cross-service feedback, with automatic merge/split grouping.
-(export keys source revise build-group report publish)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -17,6 +16,8 @@
         (prefix-in (only-in ../../graph/computation both make-success map need pure) code.)
         (runtime: :clan/poo/benchmarks/workloads/closed-declarations)
         (prefix-in (only-in ./closed-declarations vector-focus) product.))
+
+(export keys source revise build-group report publish)
 ;; Stable finite support maps service names onto a non-record vector carrier.
 (def keys '(quota left right settlement stable))
 ;; Each slot denotes a COMPLETE equation; nested lens updates preserve other slots.

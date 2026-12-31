@@ -1,8 +1,13 @@
 ;;; Executable counterpart of Object.Multimethod and its sparse MethodIndex.
-(import (only-in :std/list/alist arem) (only-in ../../support/base require-value) :std/iter (only-in :std/list/list-builder with-list-builder)
+(import (only-in :std/list/alist arem)
+        :std/iter
+        (only-in :std/list/list-builder with-list-builder)
+        (only-in ../../support/base require-value)
         (only-in ../prototype Type Any validate define-type raise-type-error)
-        (prefix-in ../../types/function-signature signature.) ../../object
-        (only-in ../../object compute-precedence-list!) (only-in ../../type Unit)
+        (prefix-in ../../types/function-signature signature.)
+        ../../object
+        (only-in ../../object compute-precedence-list!)
+        (only-in ../../type Unit)
         (prefix-in ./combination combination.))
 
 (export make make-function function-signature standard simple forwarding-standard inner simula multimethod? prototype any register contribute register-when erase

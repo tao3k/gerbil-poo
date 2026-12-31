@@ -5,12 +5,16 @@
 
 ;;; Read-only class and instance reflection over POO metaobjects.
 
-(import :clan/poo/object
+(import (only-in :std/list/list find)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
         (only-in :clan/poo/type Union)
-        (only-in :std/list/list find)
         (only-in ./funcs clos-copy-function-name clos-copy-function-names)
-        ./types ./objects ./classes ./lifecycle ./dispatch)
+        ./types
+        ./objects
+        ./classes
+        ./lifecycle
+        ./dispatch)
 
 (export clos-class-name clos-set-class-name!
         clos-class-name-generic clos-set-class-name-generic

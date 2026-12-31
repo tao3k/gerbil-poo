@@ -1,6 +1,10 @@
 ;;; Bounded rank-one prototype polymorphism and finite-candidate inference.
-(import (only-in ../support/base require-value) :std/error (only-in :std/list/list delete-duplicates/hash take drop map-in-order)
-        ../object ./relation (only-in ../mop/prototype Type validate)
+(import :std/error
+        (only-in :std/list/list delete-duplicates/hash take drop map-in-order)
+        (only-in ../support/base require-value)
+        ../object
+        ./relation
+        (only-in ../mop/prototype Type validate)
         (only-in ./optional-validation call-with-current-catalogs)
         (prefix-in ./parameters positional.)
         (prefix-in ./function-signature signature.))

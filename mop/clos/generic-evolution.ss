@@ -5,11 +5,12 @@
 
 ;;; Generic-function creation and binding-owned configuration evolution.
 
-(import :clan/poo/object
+(import (only-in :std/list/list map-in-order)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/list/list map-in-order)
         (only-in ./funcs clos-function-name?)
-        ./types ./objects)
+        ./types
+        ./objects)
 
 (export clos-ensure-generic-function
         clos-reinitialize-generic-function!)

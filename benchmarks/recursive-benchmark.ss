@@ -1,10 +1,9 @@
 ;;; Native matched controls: same full setup, different explicit memo lifetimes.
-(export main workload)
 (import :std/iter
         (only-in :std/values first-value)
         :clan/poo/object
-        (only-in "closure-measure.ss" run-child)
-        (prefix-in "recursive-cases.ss" study.)
+        (only-in ./closure-measure run-child)
+        (prefix-in ./recursive-cases study.)
         (runtime: :clan/poo/recursive/evaluation)
         (prefix-in (only-in :clan/poo/recursive/evaluation value-result) recursive.)
         (runtime: :clan/poo/recursive/cache)
@@ -18,6 +17,8 @@
                    config rebase-attested revise-attested start-attested) access.)
         (runtime: :clan/poo/graph/cyclic-publication)
         (prefix-in (only-in :clan/poo/graph/cyclic-publication version-view) publication.))
+
+(export main workload)
 ;; Each control constructs both programs/sessions/publication in identical order.
 ;; Completed errors/output refusals are expected observations, never timing failures.
 (def (workload scenario)

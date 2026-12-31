@@ -1,7 +1,8 @@
 ;;; Optional pure revision comparison study; no default workload or observer.
-(export revision-stream-test)
 (import :std/test :std/iter :clan/poo/object
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics))
+
+(export revision-stream-test)
 (def (original-current? sources versions)
   (equal? versions (map object-revision sources)))
 (def revision-stream-test

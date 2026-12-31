@@ -1,4 +1,3 @@
-(export main workload)
 (import :std/iter
         :clan/poo/object
         (runtime: :clan/poo/benchmarks/workloads/generalized-checkout)
@@ -7,9 +6,11 @@
                    prepare-nested-unfused) checkout.)
         (runtime: :clan/poo/mop/generalized-prototype)
         (prefix-in (only-in :clan/poo/mop/generalized-prototype approximate bind-observer observe prepared-protocol step) gp.)
-        (prefix-in "focused-cases.ss" study.)
-        (only-in "closure-measure.ss" run-child)
+        (prefix-in ./focused-cases study.)
+        (only-in ./closure-measure run-child)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export main workload)
 ;; Lift the real public result oracle through native FUN map, then bind its seed.
 (def (checked-action action seed fields expected)
   (def checked ((.@ fun.Observation. .map)

@@ -1,9 +1,10 @@
-(export Pane InspectorPane Accessible ResizeEvent SelectSection render-pane handle-pane-event)
 (import (only-in :clan/poo/object .get)
         (only-in :clan/poo/number Integer IntegerRange)
         (only-in :clan/poo/type String Symbol)
         (only-in :clan/poo/mop .defclass .defgeneric .defmethod
                  call-next-method clos-reinitialize-instance))
+
+(export Pane InspectorPane Accessible ResizeEvent SelectSection render-pane handle-pane-event)
 
 (def Width (IntegerRange min: 20 max: 400))
 

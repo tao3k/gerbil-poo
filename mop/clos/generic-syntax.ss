@@ -3,11 +3,13 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Generic declarations share the existing kernel and method-bundle parameter.
 ;;; Class lifecycle, reflection and long-combination parsers are separate owners.
-(import :std/stxparam
+(import (for-syntax :gerbil/expander ./declaration-ir-core
+                    (only-in :std/list/list filter-map find iota))
+        :std/stxparam
         (only-in ./method-bundle-syntax %method-declaration-only)
-        ./objects ./dispatch ./lambda-list
-        (for-syntax :gerbil/expander ./declaration-ir-core
-                    (only-in :std/list/list filter-map find iota)))
+        ./objects
+        ./dispatch
+        ./lambda-list)
 (export .defgeneric .defmethod .generic-object
         (phi: +1 clos-generic-binding-identifier lower-optional-bindings lower-key-bindings))
 

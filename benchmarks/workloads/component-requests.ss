@@ -1,5 +1,4 @@
 ;;; Competing staged services share an authoritative component publication.
-(export start stage policies build-group value submit-current!)
 (import ../../object
         ../../mop
         ../../brace
@@ -10,6 +9,8 @@
         (runtime: :clan/poo/benchmarks/workloads/component-membership)
         (prefix-in (only-in ./component-membership publish) initial.)
         (prefix-in ./component-rounds service.))
+
+(export start stage policies build-group value submit-current!)
 ;; Both services have independent current approval metadata.
 (def (policies) [(.o (allowed #t) (limit 30)) (.o (allowed #t) (limit 30))])
 ;; Existing complete source equations and lawful fixed lenses close every SCC.

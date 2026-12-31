@@ -1,16 +1,18 @@
 ;;; Slot layout, projection and lookup workloads.
-(export +map-phases+ +names-phases+ +chain-phases+
-        map-workload names-workload chain-workload offset-workload
-        cycle-report-workload cycle-workflow seeding-workload slot-workload)
-(import :std/iter :clan/poo/object
+(import (only-in :gerbil/runtime/loader load-module)
+        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
+        :std/iter
+        :clan/poo/object
         :clan/poo/object/prototype-map
         (only-in :clan/poo/io module-action)
         (only-in :clan/poo/object/slot-layout slot-value-storage make-slot-cache
                  make-slot-layout slot-layout-index slot-layout-ref)
         (only-in :clan/poo/object/slot-observation call-with-slot-read-observer slot-read-key)
-        (only-in :gerbil/runtime/loader load-module)
-        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
         (prefix-in :clan/poo/benchmarks/workloads/representation-service service.))
+
+(export +map-phases+ +names-phases+ +chain-phases+
+        map-workload names-workload chain-workload offset-workload
+        cycle-report-workload cycle-workflow seeding-workload slot-workload)
 
 ;; Compare indexed deletion against the supported complete-specification rebuild.
 ;; Construction and snapshot observation are charged in the cold/full paths.

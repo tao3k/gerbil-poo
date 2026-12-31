@@ -1,7 +1,8 @@
 ;;; Focused entry for the existing complete object-scale workload.
-(export object-scale-test point-index-test functional-construction-test)
 (import :std/test (only-in :clan/poo/benchmarks/object-scale-benchmark
                            main point-index-study functional-construction-study))
+
+(export object-scale-test point-index-test functional-construction-test)
 
 (def functional-construction-test
   (test-suite "functional prototype construction"

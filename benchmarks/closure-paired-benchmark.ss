@@ -1,7 +1,8 @@
 ;;; Balanced same-process controls. One vector per sample, no JSON dictionaries.
+(import :gerbil/runtime/gambit :std/iter :clan/poo/graph/closure ./closure-cases ./closure-measure
+        (only-in ./closure-scale-benchmark workload))
+
 (export main)
-(import :gerbil/runtime/gambit :std/iter :clan/poo/graph/closure "closure-cases.ss" "closure-measure.ss"
-        (only-in "closure-scale-benchmark.ss" workload))
 (def (main family size-text width-text)
   (def size (string->number size-text))
   (def width (string->number width-text))

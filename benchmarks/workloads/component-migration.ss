@@ -1,5 +1,4 @@
 ;;; Replace endpoints in two SCCs while migrating their shared input atomically.
-(export source contributions reconfigure revision-action admit value report build-group)
 (import ../../object
         ../../mop
         ../../brace
@@ -9,6 +8,8 @@
         (runtime: :clan/poo/benchmarks/workloads/service-revisions)
         (prefix-in (only-in ./service-revisions recipe) recipes.)
         (prefix-in ./component-membership service.))
+
+(export source contributions reconfigure revision-action admit value report build-group)
 ;; Reuse the original compact source and the existing stable lens/closure family.
 (def source service.source)
 ;; The fixed carrier and current-owner observations are shared with prior examples.

@@ -1,6 +1,6 @@
 ;;; Prototypes, in the most universal sense.
-(import (only-in ../support/base undefined)
-        (only-in :std/list/list reduce-right))
+(import (only-in :std/list/list reduce-right)
+        (only-in ../support/base undefined))
 
 (export #t)
 

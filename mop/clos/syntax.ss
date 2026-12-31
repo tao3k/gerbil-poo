@@ -5,15 +5,18 @@
 
 ;;; Thin hygienic declaration surface for the POO CLOS kernel.
 
-(import :std/stxparam
+(import (for-syntax :gerbil/expander
+                    ./declaration-ir
+                    (only-in :std/list/list filter-map find iota))
+        :std/stxparam
         (only-in ./generic-syntax .defgeneric .defmethod .generic-object
                  clos-generic-binding-identifier lower-optional-bindings lower-key-bindings)
         (only-in ./method-bundle-syntax .defmethod-bundle %method-declaration-only)
-        ./objects ./classes ./lifecycle ./dispatch
-        ./lambda-list
-        (for-syntax :gerbil/expander
-                    ./declaration-ir
-                    (only-in :std/list/list filter-map find iota)))
+        ./objects
+        ./classes
+        ./lifecycle
+        ./dispatch
+        ./lambda-list)
 
 (export .defclass .defgeneric .defmethod .defmethod-bundle .generic-object
         .define-method-combination

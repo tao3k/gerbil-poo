@@ -3,10 +3,21 @@
 ;;; http://www.eecs.usma.edu/webs/people/okasaki/ml98maps.ps
 
 (import
+  :std/format
+  :std/iter
+  :std/number/misc
+  :std/values
   (only-in ./object/slot-observation slot-read-observers-compatible? %slot-read-active?)
-  :std/format :std/iter :std/number/misc :std/values
-  ./support/base ./support/option
-  ./object ./mop/prototype ./brace ./number ./type ./fun ./io ./table)
+  ./support/base
+  ./support/option
+  ./object
+  ./mop/prototype
+  ./brace
+  ./number
+  ./type
+  ./fun
+  ./io
+  ./table)
 
 (export (except-out #t uint-trie-shape-height uint-trie-unit-shape-height
                        stock-uint-trie-shape? stock-uint-trie-unit-element?))

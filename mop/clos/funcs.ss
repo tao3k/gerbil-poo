@@ -5,8 +5,8 @@
 
 ;;; Reusable name checks, list traversal and indexing for CLOS.
 
-(import (only-in :std/list/plist plist?)
-        (only-in :gerbil/runtime/hash list->hash-table-eq))
+(import (only-in :gerbil/runtime/hash list->hash-table-eq)
+        (only-in :std/list/plist plist?))
 
 (export clos-qualifier? clos-normalize-qualifier clos-short-qualifier
         clos-setf-name? clos-function-name? clos-function-name-list?

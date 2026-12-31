@@ -1,9 +1,10 @@
 ;;; Finite recursive object graph closure over the existing Type and Slot protocols.
-(import (only-in ../graph/schedule affected-owners)
-        (only-in :std/list/list delete-duplicates/hash filter)
+(import (only-in :std/list/list delete-duplicates/hash filter)
         (only-in :std/hash/misc hash-ensure-ref)
+        (only-in ../graph/schedule affected-owners)
         (only-in ../graph/scc capture-reachability-procedure)
-        ../object (only-in ../mop/prototype Type. Type validate raise-type-error)
+        ../object
+        (only-in ../mop/prototype Type. Type validate raise-type-error)
         (only-in ../types/value-diagnostics diagnose-structure)
         (only-in ../types/validation-rebinding prepare-rebinding force-rebinding with-deferred-validation))
 

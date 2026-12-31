@@ -1,5 +1,4 @@
 ;;; Add/remove feedback bridges with shared invalidation and joint service approval.
-(export keys compact-keys source code-edits reconfigure build-group value report admit publish revision-action)
 (import ../../object
         ../../mop
         ../../brace
@@ -11,6 +10,8 @@
         (runtime: :clan/poo/graph/schedule)
         (prefix-in (only-in ../../graph/schedule reconfigure) graph.)
         (prefix-in ./service-revisions service.))
+
+(export keys compact-keys source code-edits reconfigure build-group value report admit publish revision-action)
 ;; Explicit lens universe is reused; only supported components may be observed.
 (def keys service.keys)
 ;; Initially two endpoint components have no support and must not have receipts.

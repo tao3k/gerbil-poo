@@ -1,6 +1,7 @@
 ;;; Focused confirmation complements, never replaces, the complete paired suite.
-(export cold-query-test)
 (import :std/test (only-in :clan/poo/benchmarks/collection-paired-benchmark run-cold-query-study))
+
+(export cold-query-test)
 ;; The existing sampler owns AB/BA, A/A, B/B, forced-GC and first-call accounting.
 (def cold-query-test
   (test-suite "cold declaration query and complete publication tails"

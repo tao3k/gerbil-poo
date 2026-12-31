@@ -1,9 +1,10 @@
 ;;; Opt-in 10M-owner study. Run each exported suite in a fresh Gerbil process.
-(export graph-capacity-chain-test graph-capacity-ring-test graph-capacity-mixed-test)
 (import :std/test :clan/poo/object
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/scc scc.)
         (only-in ./closure-measure measure qualified-metrics))
+
+(export graph-capacity-chain-test graph-capacity-ring-test graph-capacity-mixed-test)
 
 (def owner-count 10000000)
 (def query-count 100000)

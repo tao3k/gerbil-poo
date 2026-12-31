@@ -5,16 +5,18 @@
 
 ;;; POO CLOS classes and direct/effective slot projection.
 
-(import :clan/poo/object
+(import (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
+        (only-in :std/hash/misc hash-ref/else hash-remove!)
+        (only-in :std/list/list delete-duplicates/hash)
+        (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element? Type raise-type-error)
         (only-in :clan/poo/type And)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
                  %slot-read-active?)
-        (only-in :std/hash/misc hash-ref/else hash-remove!)
-        (only-in :std/list/list delete-duplicates/hash)
-        (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
-        (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
-        ./types ./objects ./funcs)
+        ./types
+        ./objects
+        ./funcs)
 
 (extern namespace: clan/poo/object %ref-owned-list %publish-slot-edits! %owned-list-slot-spec
         %with-slot-edit-protection object-construction-current? %put-assigned-slot!

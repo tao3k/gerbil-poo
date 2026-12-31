@@ -1,8 +1,9 @@
 ;;; Multi-round SCC merge/split with component replacement and shared migration.
-(export source build-group value report contributions admit revision-action)
 (import (only-in :std/list/list filter) ../../object ../../mop ../../brace ../../graph/feedback ../../mop/lens-laws
         (prefix-in ../../graph/component/revision revision.)
         (prefix-in ./component-membership membership.) (prefix-in ./component-migration migration.))
+
+(export source build-group value report contributions admit revision-action)
 ;; Initial compact publication and the fixed lawful lens family are reused.
 (def source membership.source)
 ;; Whole feedback groups use the existing source-driven lens/closure builder.

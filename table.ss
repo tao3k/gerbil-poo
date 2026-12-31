@@ -1,8 +1,6 @@
 ;;; Common declarations and methods for tables
 
 (import
-  (only-in ./types/variant-validation validate-bindings rebuild-bindings)
-  (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
   (only-in :gerbil/runtime/thread with-lock)
   :std/interface
   :std/iter
@@ -11,6 +9,8 @@
   (only-in :std/list/alist acons)
   (only-in :std/func compose)
   (only-in :std/number/misc uint?)
+  (only-in ./types/variant-validation validate-bindings rebuild-bindings)
+  (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
   (only-in ./support/option some some? option-ref option-get/default map/option some-value)
   (only-in ./brace @method @@method)
   (only-in ./io marshal)

@@ -1,5 +1,4 @@
 ;;; Simultaneous SCC regrouping, shared quota migration and joint service revision.
-(export keys recipe source revise build-group report admit publish revision-action)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -16,6 +15,8 @@
         (prefix-in (only-in ../../graph/computation both make-success map need pure) code.)
         (runtime: :clan/poo/benchmarks/workloads/closed-declarations)
         (prefix-in (only-in ./closed-declarations vector-focus) product.))
+
+(export keys recipe source revise build-group report admit publish revision-action)
 ;; Stable support includes two quota sources, six service endpoints and a monitor.
 (def keys '(quota spare shared a b c d e f monitor settlement stable))
 ;; Refuse unknown names so a migration never aliases a different storage position.

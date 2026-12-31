@@ -1,14 +1,14 @@
 ;;; -*- Gerbil -*-
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
-(import :clan/poo/mop
-        (only-in :clan/poo/object .o .mix compute-precedence-list!)
-        (only-in :clan/poo/mop/clos/objects require-clos-generic make-invocation-frame)
-        (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics write-datum)
-        (only-in :gerbil/runtime/c3 c4-linearize)
+(import (only-in :gerbil/runtime/c3 c4-linearize)
         :std/iter
         (only-in :std/list/list append-map length=?)
-        (only-in :std/test test-suite test-case check-equal?))
+        (only-in :std/test test-suite test-case check-equal?)
+        :clan/poo/mop
+        (only-in :clan/poo/object .o .mix compute-precedence-list!)
+        (only-in :clan/poo/mop/clos/objects require-clos-generic make-invocation-frame)
+        (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics write-datum))
 (export mop-lifecycle-test)
 
 (extern namespace: clan/poo/mop/clos/dispatch

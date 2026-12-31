@@ -1,7 +1,4 @@
-(export main)
-
 ;; Runtime A/B for iterator mapping; compilation time is outside the measurement.
-
 (import
   :gerbil/runtime/gambit
   :std/iter
@@ -10,6 +7,8 @@
   :clan/poo/type
   :clan/poo/table
   :clan/poo/trie)
+
+(export main)
 
 (def (coroutine-map transform source)
   (in-coroutine

@@ -1,6 +1,7 @@
 ;;; Per-name recovery decisions compose with the existing scoped supervisor.
-(export call-with-rejoining-coordinators rejoin-after rejoin-checked)
 (import (prefix-in ./joint-coordination coordination.))
+
+(export call-with-rejoining-coordinators rejoin-after rejoin-checked)
 ;; recover receives a completed name and its original outcome thunk. It handles
 ;; that outcome and returns an operation to run as a fresh instance, or #f.
 ;; Decisions are private to each name and consumed once by live supervision.

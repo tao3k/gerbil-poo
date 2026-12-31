@@ -1,6 +1,5 @@
 ;;; Shared contract preparation in a cross-service atomic publication.
 ;;; Generalized-prototype future work: immutable closed inputs, Gerbil mixins.
-(export configured-source repeated-source selection-prices source independent-source selected-source cached-source model selected-model cached-model workflow-model cached-workflow-model expanded-generics expanded-cached-model expanded-cached-workflow-model budgeted-source budgeted-model budgeted-workflow-model shared-checks-source shared-checks-model shared-checks-workflow-model shared-checks-cached-model shared-checks-cached-workflow-model specialized-construct expanded-model expanded-workflow-model project-direct cancellation shared-input prepare-shared project-shared construct)
 (import ../../object
         (runtime: :clan/poo/mop/contract-family)
         (prefix-in (only-in ../../mop/contract-family PreparationCosts. SelectionCache.
@@ -15,6 +14,8 @@
         (prefix-in ./construction-workflow workflow.)
         (prefix-in ./service-metadata service.)
         (prefix-in ./service-bundle bundle.))
+
+(export configured-source repeated-source selection-prices source independent-source selected-source cached-source model selected-model cached-model workflow-model cached-workflow-model expanded-generics expanded-cached-model expanded-cached-workflow-model budgeted-source budgeted-model budgeted-workflow-model shared-checks-source shared-checks-model shared-checks-workflow-model shared-checks-cached-model shared-checks-cached-workflow-model specialized-construct expanded-model expanded-workflow-model project-direct cancellation shared-input prepare-shared project-shared construct)
 ;; Close only over the current invoice; accept an event containing the consenting
 ;; customer and that invoice. Input/output shape checks are supplied by the template.
 (def (cancellation-meaning invoice)

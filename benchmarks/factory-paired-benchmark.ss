@@ -1,6 +1,7 @@
 ;;; Fresh-process factory/publication phases; no approval or result is cached.
-(export main compare)
-(import (only-in :clan/poo/type Function) :clan/poo/object
+(import :std/iter
+        (only-in :clan/poo/type Function)
+        :clan/poo/object
         :clan/poo/mop
         :clan/poo/types/prototype-types
         (runtime: :clan/poo/mop/declarative-metadata)
@@ -11,8 +12,9 @@
                    SignatureServiceType catalog-service-action
                    descriptor-service-action infer-descriptor-service
                    infer-signature-service signature-service-declarations) service.)
-        :std/iter
-        "closure-benchmark-support.ss")
+        ./closure-benchmark-support)
+
+(export main compare)
 ;; Both installed implementations initialize the same semantic cases and prefix.
 ;; Artifact roots select baseline/candidate externally; the workload is identical.
 (def (workload scenario)

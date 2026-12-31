@@ -1,18 +1,20 @@
 ;;; Optional cold Graph phase study; absent from default build and CI.
-(export cold-topology-test cold-inverse-test cold-capacity-test cold-owned-phases-test
-        cold-symbol-normalization-test cold-forward-implicit-test)
-(import :std/test :std/iter
+(import (only-in :gerbil/runtime/interface interface-instance-object)
+        (only-in :gerbil/runtime/mop object-class slot-ref)
+        (only-in :gerbil/runtime/gambit default-random-source)
+        :std/test
+        :std/iter
         (only-in :std/error UnboundKeyError?)
         (only-in :std/list/list delete-duplicates/hash)
         (only-in :std/list/list-builder with-list-builder)
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics)
-        (only-in :gerbil/runtime/interface interface-instance-object)
-        (only-in :gerbil/runtime/mop object-class slot-ref)
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/computation code.)
         (only-in :clan/poo/object .@)
-        (only-in :clan/poo/support/index %index)
-        (only-in :gerbil/runtime/gambit default-random-source))
+        (only-in :clan/poo/support/index %index))
+
+(export cold-topology-test cold-inverse-test cold-capacity-test cold-owned-phases-test
+        cold-symbol-normalization-test cold-forward-implicit-test)
 (extern namespace: #f random-source-state-ref random-source-state-set!)
 (extern namespace: clan/poo/graph/schedule
   keys! index-keys table check-edit-targets capture-program-batch capture-program

@@ -1,5 +1,3 @@
-(export main)
-
 (import
   :gerbil/runtime/gambit
   :std/iter
@@ -8,6 +6,8 @@
   :clan/poo/type
   :clan/poo/table/rationaldict
   :clan/poo/trie)
+
+(export main)
 
 (def RationalTable (RationalDict String))
 (def TrieTable (SimpleTrie UInt UInt))

@@ -1,7 +1,8 @@
 ;;; Fixed cases and columns; no duplicated field dictionaries or JSON versions.
+(import :gerbil/runtime/gambit :std/iter :clan/poo/graph/closure ./closure-measure ./closure-cases
+        (only-in ./closure-scale-benchmark workload))
+
 (export main)
-(import :gerbil/runtime/gambit :std/iter :clan/poo/graph/closure "closure-measure.ss" "closure-cases.ss"
-        (only-in "closure-scale-benchmark.ss" workload))
 (def phases '(compile-append compile-cold compile-auto prepare prepare-cached solve refresh construct))
 (def (main output)
   (def rows [])

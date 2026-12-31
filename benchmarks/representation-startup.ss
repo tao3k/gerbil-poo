@@ -1,15 +1,20 @@
 ;;; Fresh-process downstream entry qualification through standard Gerbil commands.
-(export main representation-startup-test check-study check-observation-test object-import-test object-import-study)
-(import :std/test :std/iter :std/misc/process
-        (only-in :clan/poo/io module-action)
-        (only-in :gerbil/runtime/loader load-module list-modules)
-        (only-in :std/error Error? contract-violation-error?) (only-in :std/number/misc uint?)
+(import (only-in :gerbil/runtime/loader load-module list-modules)
+        :std/test
+        :std/iter
+        :std/misc/process
+        (only-in :std/error Error? contract-violation-error?)
+        (only-in :std/number/misc uint?)
         (only-in :std/test/base test-run! test-result-error? TestResultError? TestResultError
           TestResultErrors? TestResultErrors TestHarness TestModule TestConfig TestSuite)
         (only-in :std/list/list drop-right append-map)
         (only-in :std/misc/ports read-all-as-string)
-        (only-in :std/crypto/digest sha256) (only-in :std/encoding/hex hex-encode)
-        (only-in "closure-measure.ss" measure measure-pair median monotonic-seconds monotonic-ticks monotonic-frequency))
+        (only-in :std/crypto/digest sha256)
+        (only-in :std/encoding/hex hex-encode)
+        (only-in :clan/poo/io module-action)
+        (only-in ./closure-measure measure measure-pair median monotonic-seconds monotonic-ticks monotonic-frequency))
+
+(export main representation-startup-test check-study check-observation-test object-import-test object-import-study)
 
 ;; Exact tick intervals partition the complete public command. Readiness and
 ;; post-report windows include pipe/shell/reaping costs, not just dyld or GC.

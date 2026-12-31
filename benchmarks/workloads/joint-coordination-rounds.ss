@@ -1,6 +1,4 @@
 ;;; Continuing cross-service revisions, independent of supervision policy.
-(export coordinate-revisions observation observation? make-observation
-        observation-receipt observation-snapshot observation-failure)
 (import ../../object
         ../../mop
         ../../brace
@@ -9,6 +7,9 @@
         (prefix-in ./joint-workers workers.)
         (runtime: :clan/poo/graph/construction)
         (prefix-in (only-in ../../graph/construction Builder.) cache.))
+
+(export coordinate-revisions observation observation? make-observation
+        observation-receipt observation-snapshot observation-failure)
 ;; Never reconstruct the independent shared dependency while revising SCCs.
 (def builder (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
 ;; Preserve receipt identity, whole snapshots and explicit refusal reasons.

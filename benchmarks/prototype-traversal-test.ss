@@ -1,6 +1,7 @@
 ;;; Standard test entry for ordered private traversal and persistent composition.
-(export prototype-traversal-test)
 (import :std/test (only-in :clan/poo/benchmarks/collection-paired-benchmark run-traversal-study))
+
+(export prototype-traversal-test)
 ;; All result/effect oracles, control orders and collection regimes remain enabled.
 (def prototype-traversal-test
   (test-suite "persistent map traversal and composition costs"

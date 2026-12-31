@@ -1,6 +1,7 @@
 ;;; Structural Function admission below the Type bootstrap; validators are injected.
-(import (only-in ../support/base require-value) (only-in :std/list/list map-in-order delete-duplicates/hash)
+(import (only-in :std/list/list map-in-order delete-duplicates/hash)
         (only-in :std/list/plist alist->plist)
+        (only-in ../support/base require-value)
         (only-in ../object .get replay-slot-reads!)
         (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!))
 

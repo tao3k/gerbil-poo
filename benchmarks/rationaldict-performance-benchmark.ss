@@ -1,11 +1,11 @@
-(export main)
-
 (import
   :gerbil/runtime/gambit
   :std/iter
   :clan/poo/object
   :clan/poo/table/rationaldict
   :clan/poo/type)
+
+(export main)
 
 (def T (RationalDict String))
 (def entry-count 4096)

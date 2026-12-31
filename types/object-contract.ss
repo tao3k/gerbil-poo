@@ -1,6 +1,7 @@
 ;;; Structural value contracts over the existing POO Type protocol.
 ;;; No configuration domain, module publication or admission context belongs here.
-(import (only-in ../support/base require-value) (only-in :std/list/list foldl append-map filter-map)
+(import (only-in :std/list/list foldl append-map filter-map)
+        (only-in ../support/base require-value)
         (only-in ./value-diagnostics diagnose-structure)
         (only-in ./validation-rebinding rebind-validation finish-validation)
         (prefix-in (only-in ../fun Observation.) fun.)

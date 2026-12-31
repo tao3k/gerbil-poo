@@ -8,9 +8,10 @@
 ;;; This leaf is pure with the exception of typed admission failures.  Method
 ;;; invocation and effective-method ownership remain in dispatch.ss.
 
-(import :clan/poo/object
-        (only-in :std/list/list find filter-map)
-        ./types ./objects
+(import (only-in :std/list/list find filter-map)
+        :clan/poo/object
+        ./types
+        ./objects
         (only-in ./funcs clos-normalize-qualifier))
 
 (export clos-methods-with-qualifier

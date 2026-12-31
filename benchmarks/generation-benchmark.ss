@@ -1,9 +1,10 @@
 ;;; Matched callback/tree strategies with AB/BA and identical-strategy controls.
-(export main)
 (import :std/iter ../object ../mop ../type ../number ../testing/type
         (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property property.)
         (only-in ./closure-measure measure measure-pair))
+
+(export main)
 
 ;; This finite injective product admits both value-only and provenance shrinking.
 ;; Fixed draws give both strategies identical values and shrink frontiers/seeds.

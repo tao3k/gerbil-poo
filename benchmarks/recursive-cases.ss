@@ -1,9 +1,10 @@
 ;;; Fixed recursive study descriptor for the shared strict native paired harness.
-(export specification scenarios strategies repetitions workload-sources)
 (import (only-in :std/list/list delete-duplicates/hash)
         :clan/poo/object
         (runtime: :clan/poo/benchmarks/metadata-paired-cases)
-        (prefix-in (only-in "metadata-paired-cases.ss" sources) metadata.))
+        (prefix-in (only-in ./metadata-paired-cases sources) metadata.))
+
+(export specification scenarios strategies repetitions workload-sources)
 ;; Keep complete calls, source failures, cyclic revocation and current re-admission separate.
 (def scenarios '(attestation catalog source-error output-refusal batch-resume publication))
 ;; Fresh recomputation is the control; A/A duplicates have the exact same semantics.

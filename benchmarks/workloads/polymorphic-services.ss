@@ -1,15 +1,4 @@
 ;;; Explicit bounded Self/Super polymorphism through existing FUN and contracts.
-(export infer-tagged-worker-service infer-callback-directory-service infer-availability-service infer-plugin-service infer-retired-route-service infer-worker-service infer-measurement-service infer-handler-batch-service infer-single-handler-service infer-optional-handler-service infer-decision-service)
-(export RetiredKeywordServiceType infer-retired-keyword-service)
-(export TokenCallbackServiceType infer-token-callback-service)
-(export shared-service-calls observed-conversion-declarations signature-request-action infer-function-contract-service)
-(export MetadataServiceType infer-metadata-service metadata-service-request)
-(export infer-observed-descriptor-service)
-(export infer-observed-descriptor-calls)
-(export finalizing-service-declarations)
-(export infer-schema-service infer-type-value-service DescriptorServiceType infer-descriptor-service descriptor-service-action EmptyCallbackServiceType infer-empty-callback-service empty-callback-action scalar-union-service-type infer-scalar-service scalar-service-action BooleanServiceType infer-boolean-service boolean-service-action UnsignedUnionServiceType UnboundedUnionServiceType UnionServiceType EnumServiceType RangeServiceType infer-range-service TextServiceType infer-text-service text-service-action OptionalRoutingServiceType infer-optional-routing-service infer-signature-alias-service RecordServiceView infer-record-view-service CorrelatedRestCallback LiteralRestCallback RestCallbackServiceType LiteralCallbackServiceType infer-correlated-rest-service infer-literal-rest-service KeywordValueCallback infer-keyword-value-service KeywordPrefixCallback infer-keyword-prefix-service PositionalCallbackServiceType KeywordCallbackServiceType infer-positional-callback-service infer-keyword-callback-service CoveredServiceType infer-covered-service infer-shared-catalog-service catalog-service-action CatalogServiceType infer-catalog-service RecordServiceType record-service record-service-class infer-record-service record-service-action RoutingServiceType route-service routing-declarations infer-routing-service routing-service-action SharedServiceType report-service recover-service shared-service-declarations
-        infer-shared-service shared-service-action invoke-signature-service invoke-report-service SignatureServiceType
-        signature-service-declarations instantiate-signature-service infer-signature-service signature-service-action convert conversion-declarations instantiate-conversion infer-conversion conversion-action FunctionPrototypeType Service ServiceType service-action publish-service)
 (import (only-in :std/list/list delete-duplicates/hash)
         (only-in ../../types/function-signature encode-arguments)
         (only-in ../../type Record validate Function Object CaseFunction Bool Any)
@@ -33,6 +22,18 @@
         (prefix-in (only-in ../../mop/methods/combination after around before
                    prepare-standard primary standard-contribution?) combination.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export infer-tagged-worker-service infer-callback-directory-service infer-availability-service infer-plugin-service infer-retired-route-service infer-worker-service infer-measurement-service infer-handler-batch-service infer-single-handler-service infer-optional-handler-service infer-decision-service
+        RetiredKeywordServiceType infer-retired-keyword-service
+        TokenCallbackServiceType infer-token-callback-service
+        shared-service-calls observed-conversion-declarations signature-request-action infer-function-contract-service
+        MetadataServiceType infer-metadata-service metadata-service-request
+        infer-observed-descriptor-service
+        infer-observed-descriptor-calls
+        finalizing-service-declarations
+        infer-schema-service infer-type-value-service DescriptorServiceType infer-descriptor-service descriptor-service-action EmptyCallbackServiceType infer-empty-callback-service empty-callback-action scalar-union-service-type infer-scalar-service scalar-service-action BooleanServiceType infer-boolean-service boolean-service-action UnsignedUnionServiceType UnboundedUnionServiceType UnionServiceType EnumServiceType RangeServiceType infer-range-service TextServiceType infer-text-service text-service-action OptionalRoutingServiceType infer-optional-routing-service infer-signature-alias-service RecordServiceView infer-record-view-service CorrelatedRestCallback LiteralRestCallback RestCallbackServiceType LiteralCallbackServiceType infer-correlated-rest-service infer-literal-rest-service KeywordValueCallback infer-keyword-value-service KeywordPrefixCallback infer-keyword-prefix-service PositionalCallbackServiceType KeywordCallbackServiceType infer-positional-callback-service infer-keyword-callback-service CoveredServiceType infer-covered-service infer-shared-catalog-service catalog-service-action CatalogServiceType infer-catalog-service RecordServiceType record-service record-service-class infer-record-service record-service-action RoutingServiceType route-service routing-declarations infer-routing-service routing-service-action SharedServiceType report-service recover-service shared-service-declarations
+        infer-shared-service shared-service-action invoke-signature-service invoke-report-service SignatureServiceType
+        signature-service-declarations instantiate-signature-service infer-signature-service signature-service-action convert conversion-declarations instantiate-conversion infer-conversion conversion-action FunctionPrototypeType Service ServiceType service-action publish-service)
 
 ;; Ordinary prototype parameters remain Type descriptors. Computed inherited
 ;; methods bind to the specialized receiver, with no new metaclass or registry.

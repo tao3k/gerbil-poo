@@ -1,9 +1,10 @@
-(export support-agent-test)
 (import (only-in :std/test test-suite test-case check check-equal? check-exception)
-        (only-in :clan/poo/object .o .get .call seal-object!)
         (only-in :std/error Error? Error-message)
+        (only-in :clan/poo/object .o .get .call seal-object!)
         (only-in :clan/poo/graph/computation success-value error?)
-        "../../support-agent/triage.ss")
+        ../../support-agent/triage)
+
+(export support-agent-test)
 
 (def (ticket id sensitive-request?)
   (.o question: "How do I update my delivery address?"

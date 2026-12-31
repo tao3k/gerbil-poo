@@ -5,10 +5,12 @@
 
 ;;; Transaction-shaped class generation and dependent-class evolution.
 
-(import :clan/poo/object
+(import (only-in :std/list/list filter-map)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/list/list filter-map)
-        ./types ./objects ./classes)
+        ./types
+        ./objects
+        ./classes)
 
 (export clos-redefine-class clos-make-instances-obsolete)
 

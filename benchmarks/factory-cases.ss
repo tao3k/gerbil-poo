@@ -1,9 +1,10 @@
 ;;; Qualified versus statically item-only raw method representation.
-(export specification scenarios repetitions sources)
 (import (only-in :std/list/list delete-duplicates/hash)
         :clan/poo/object
         (runtime: :clan/poo/benchmarks/metadata-paired-cases)
-        (prefix-in (only-in "metadata-paired-cases.ss" sources) metadata.))
+        (prefix-in (only-in ./metadata-paired-cases sources) metadata.))
+
+(export specification scenarios repetitions sources)
 ;; Keep fresh factory, raw construction, warm dependency cooking and cache phases distinct.
 (def scenarios '(factory factory-history preparation binding construction cooking
   item-construct item-cold item-warm revision factory-allocation construction-allocation cooking-allocation))

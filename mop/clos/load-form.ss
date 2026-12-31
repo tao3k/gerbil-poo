@@ -11,10 +11,13 @@
 ;;; raw data DSL: a creation form is a thunk, and an initialization form is a
 ;;; procedure accepting an optional reference resolver.
 
-(import :clan/poo/object
-        (only-in :std/list/list duplicates)
+(import (only-in :std/list/list duplicates)
         (only-in :std/list/list every filter filter-map)
-        ./types ./objects ./classes ./lifecycle
+        :clan/poo/object
+        ./types
+        ./objects
+        ./classes
+        ./lifecycle
         ./dispatch)
 
 (export clos-make-load-form clos-make-load-form-generic

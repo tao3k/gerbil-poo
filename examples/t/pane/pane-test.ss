@@ -1,11 +1,13 @@
-(export pane-test)
-(import (only-in :clan/poo/object .get)
+(import (only-in :std/test test-suite test-case check check-equal? check-exception)
+        (only-in :clan/poo/object .get)
         (only-in :clan/poo/mop clos-compose-method-bundle clos-make-instance
                  clos-reinitialize-instance clos-remove-method clos-change-class
                  clos-class-of clos-class-precedence-list clos-shared-initialize-generic)
-        (only-in :std/test test-suite test-case check check-equal? check-exception)
         (only-in :clan/poo/type TypeError?)
-        "../../pane/pane.ss" "../../pane/theme.ss")
+        ../../pane/pane
+        ../../pane/theme)
+
+(export pane-test)
 
 (def pane-test
   (test-suite "Extend and migrate a pane across modules"

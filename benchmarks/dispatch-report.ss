@@ -1,6 +1,7 @@
+(import :std/iter ./closure-measure
+        (only-in ./dispatch-benchmark sources phases widths rounds phase-repetitions))
+
 (export main read-study)
-(import :std/iter "closure-measure.ss"
-        (only-in "dispatch-benchmark.ss" sources phases widths rounds phase-repetitions))
 (def (read-study path (check-current? #t))
   (def data (read-datum path))
   (unless (and (pair? data) (eq? (car data) 'dispatch-benchmarks)) (error "dispatch benchmark header"))

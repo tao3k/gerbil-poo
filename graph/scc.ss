@@ -2,15 +2,15 @@
 ;;; Partition computation keys by mutual reachability over their declared reads.
 ;;; Explicit feedback construction and recursive topology consume these groups;
 ;;; this does not load namespaces or make ordinary cyclic slot access valid.
-(import :std/iter
-        (only-in :std/error raise-unbound-key)
-        (only-in :gerbil/runtime/interface interface-instance-object)
+(import (only-in :gerbil/runtime/interface interface-instance-object)
         (only-in :gerbil/runtime/hash symbol-hash-table? gc-hash-table::t)
         (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set! raw-table-new
                  &raw-table-table &raw-table-table-set! &raw-table-count &raw-table-count-set!
                  &raw-table-free &raw-table-free-set! make-gc-table gc-table-ref gc-table-set! gc-table-for-each
                  &gc-table-gcht &gc-table-gcht-set!)
         (only-in :gerbil/runtime/thread with-lock)
+        :std/iter
+        (only-in :std/error raise-unbound-key)
         (only-in :std/list/list delete-duplicates/hash foldl)
         (only-in :std/list/list-builder with-list-builder)
         (only-in ../support/base %graph-table-seed)

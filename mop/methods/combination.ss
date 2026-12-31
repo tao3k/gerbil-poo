@@ -1,6 +1,10 @@
 ;;; Appendix B method combination; executable counterpart of Object.MethodCombination.
-(import (only-in ../../support/base require-value) :std/iter (only-in :std/list/list foldr) ../../object
-        (only-in ../prototype define-type Type. element?) ../../support/option)
+(import :std/iter
+        (only-in :std/list/list foldr)
+        (only-in ../../support/base require-value)
+        ../../object
+        (only-in ../prototype define-type Type. element?)
+        ../../support/option)
 
 (export ForwardContribution ForwardContribution. forward-primary forward-before forward-after forward-around
         forward-contribution? forward-effective inner-chain SimulaBody SimulaBody. simula-body simula-body? simula-effective

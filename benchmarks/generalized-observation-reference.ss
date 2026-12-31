@@ -1,5 +1,4 @@
 ;;; Test-only control for the pre-optimization b14c15d finite-observation algorithm.
-(export prepare observe step eager-cook eager-service profile)
 (import :clan/poo/object
         (runtime: :clan/poo/mop/generalized-prototype)
         (prefix-in (only-in :clan/poo/mop/generalized-prototype assemble bind-observer cook-fields
@@ -10,6 +9,8 @@
         (prefix-in (only-in :clan/poo/benchmarks/workloads/generalized-checkout base declarations
                    nested-base nested-declarations nested-protocol nested-root
                    protocol root) checkout.))
+
+(export prepare observe step eager-cook eager-service profile)
 ;; Keep the original three-field prepared representation private to the control.
 (defstruct snapshot (protocol fragments program) final: #t)
 ;; Match the preceding eager preparation of both method groups before slot selection.

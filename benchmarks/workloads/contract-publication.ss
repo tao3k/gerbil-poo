@@ -1,10 +1,11 @@
 ;;; Strengthened structural contracts and exact invocation binding through FUN.
-(export CapacityContract publication-action evidence-view)
 (import ../../object
         ../../types/object-contract
         (runtime: :clan/poo/mop/declarative-metadata)
         (prefix-in (only-in ../../mop/declarative-metadata bind-evidence publish) metadata.)
         (prefix-in ./object-contracts service.))
+
+(export CapacityContract publication-action evidence-view)
 
 ;; Keep all five service fields and both original relations, then add a local
 ;; policy phase. This is explicit strengthening, not subtype inference.

@@ -1,6 +1,8 @@
 ;;; Same-binary original-algorithm controls for continuation preparation.
-(export main)
-(import (only-in :clan/poo/support/base require-value)
+(import :std/iter
+        (only-in :std/list/list foldr)
+        (only-in :std/func compose1)
+        (only-in :clan/poo/support/base require-value)
         :clan/poo/object
         :clan/poo/mop
         :clan/poo/mop/methods/declaration
@@ -9,15 +11,14 @@
                    make-reporting-family typed-summary-action) service.)
         (prefix-in :clan/poo/mop/generalized-prototype gp.)
         (only-in :clan/poo/object/reflection read-slot)
-        :std/iter
-        (only-in :std/list/list foldr)
-        (only-in :std/func compose1)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in :clan/poo/mop/methods/combination Contribution.
                    compile-simula-context contribution prepare-inner simula-body
                    standard-contribution?) combination.)
-        "combination-cases.ss"
-        (only-in "closure-measure.ss" run-child))
+        ./combination-cases
+        (only-in ./closure-measure run-child))
+
+(export main)
 ;; Rejected candidate: lift to unary continuation builders and use std compose1.
 ;; This remains a study control, not another runtime strategy or public namespace.
 (def (composed-inner methods terminal)

@@ -1,5 +1,4 @@
 ;;; JSON input, persistent lens revision and checked FUN execution on one value.
-(export ServiceContract decode-service revise-action)
 (import ../../object
         ../../mop
         ../../brace
@@ -9,6 +8,8 @@
         ../../types/object-contract
         (runtime: :clan/poo/fun)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export ServiceContract decode-service revise-action)
 ;; Reuse the Type recognizer protocol for the finite port domain.
 (define-type (Port @ Type.)
   .element?: (lambda (value) (and (exact-integer? value) (<= 1 value 65535))))

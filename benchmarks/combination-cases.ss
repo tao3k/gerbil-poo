@@ -1,8 +1,9 @@
 ;;; Preparation and invocation use the same binary and fixed control prefix.
-(export specification scenarios repetitions)
 (import :clan/poo/object
         (runtime: :clan/poo/benchmarks/metadata-paired-cases)
-        (prefix-in (only-in "metadata-paired-cases.ss" sources) base.))
+        (prefix-in (only-in ./metadata-paired-cases sources) base.))
+
+(export specification scenarios repetitions)
 ;; Keep construction and reused calls distinct; both include a result oracle.
 (def scenarios '(registration-admission registration-construction registration-family registration-complete
   prepare-inner call-inner prepare-simula call-simula generic-allocation generic-hot generic-workflow generic-construction generic-factory-allocation generic-construction-allocation generic-transport generic-hot-conditioned generic-workflow-conditioned generic-construction-conditioned generic-factory generic-account generic-workflow-allocation))

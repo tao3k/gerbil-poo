@@ -1,6 +1,4 @@
 ;;; A diamond checkout composes inheritance, two lenses, effective methods and FUN.
-(export protocol base root declarations prepare-checkout total report nested-protocol nested-base nested-root nested-declarations prepare-nested prepare-nested-unfused nested-report
-        envelope-base envelope-root envelope-declarations prepare-envelope envelope-report bind-envelope-report prepare-envelope-items bind-envelope-items-report)
 (import (only-in ../../type define-type) ../../object
         (only-in ../../mop Lens lens-of-get-set slot-lens)
         (runtime: :clan/poo/mop/generalized-prototype)
@@ -9,6 +7,9 @@
         (prefix-in (only-in ../../mop/methods/combination item prepare-simple
                    prepare-simple-items sum) combination.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export protocol base root declarations prepare-checkout total report nested-protocol nested-base nested-root nested-declarations prepare-nested prepare-nested-unfused nested-report
+        envelope-base envelope-root envelope-declarations prepare-envelope envelope-report bind-envelope-report prepare-envelope-items bind-envelope-items-report)
 ;; Raw fields are price contributions, rebate contributions and an untouched audit.
 (def base (list [] [] 'audit))
 ;; Replace one nested method list while preserving the other list and audit frame.

@@ -1,7 +1,11 @@
 ;;; Checked finite type syntax, row binders and explicit recursive approximants.
-(import :std/error (only-in ./optional-validation catalog-type? catalog-current! call-with-current-catalogs)
-        (only-in :std/number/misc uint-of-length? sint-of-length? positive-integer?) (only-in :std/list/list delete-duplicates/hash map-in-order)
-        (only-in :std/list/alist plist->alist) (only-in :std/list/plist alist->plist) (only-in ../support/base require-value))
+(import :std/error
+        (only-in :std/number/misc uint-of-length? sint-of-length? positive-integer?)
+        (only-in :std/list/list delete-duplicates/hash map-in-order)
+        (only-in :std/list/alist plist->alist)
+        (only-in :std/list/plist alist->plist)
+        (only-in ./optional-validation catalog-type? catalog-current! call-with-current-catalogs)
+        (only-in ../support/base require-value))
 
 (export descriptor-alias descriptor-width fixed-integer-bounds range-bounds scalar-recognizer type-constructor? type-refusal? type-refusal-kind refuse-type bounded-type-data type-work
         type-expression substitute-type guarded-body? copy-type capture-type-data literal-type-value? function-options call-with-function-types map-function-types function-input-types map-sum-types map-type-children canonical-type)

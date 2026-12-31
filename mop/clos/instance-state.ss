@@ -5,11 +5,14 @@
 
 ;;; POO CLOS instance state and generation migration values.
 
-(import :clan/poo/object
-        (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/hash/misc hash-ref/else)
+(import (only-in :std/hash/misc hash-ref/else)
         (only-in :std/list/list filter find foldl)
-        ./types ./objects ./classes ./funcs)
+        :clan/poo/object
+        (only-in :clan/poo/mop/prototype element?)
+        ./types
+        ./objects
+        ./classes
+        ./funcs)
 
 (export clos-instance?
         make-slot-cell instance-state-value class-generation

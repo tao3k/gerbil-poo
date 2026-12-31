@@ -1,5 +1,4 @@
 ;;; Comparable non-record raw state, controlled dependency closure and callable cooking.
-(export base vector-focus cook rate-focus fee-focus reserve-focus checks prepare-service report)
 (import (only-in :gerbil/runtime/gambit vector-copy)
         ../../object
         ../../mop
@@ -11,6 +10,8 @@
         (prefix-in (only-in ../../mop/methods/combination around prepare-standard primary) combination.)
         (runtime: :clan/poo/mop/generalized-prototype)
         (prefix-in (only-in ../../mop/generalized-prototype cook-fields) gp.))
+
+(export base vector-focus cook rate-focus fee-focus reserve-focus checks prepare-service report)
 ;; Custom vector getters/setters use functional copying; their product analogues
 ;; have universal Lean laws, while Gerbil checks cover supplied immutable points.
 (def (vector-focus index)

@@ -1,10 +1,11 @@
 ;;; Shared POO foundation with standard on-demand business-module initialization.
-(export main)
 (import (only-in :gerbil/runtime/loader list-modules)
+        (runtime: :std/crypto/digest)
         (only-in :clan/poo/io module-action)
         (runtime: :clan/poo/fun)
-        (runtime: :clan/poo/types/object-contract)
-        (runtime: :std/crypto/digest))
+        (runtime: :clan/poo/types/object-contract))
+
+(export main)
 ;; Link the common observation and value-admission foundation. Business modules remain ordinary compiled
 ;; plugins: the same module and explicit binding can be called by gxi or this exe.
 ;; No import-time enumeration, custom search path or entry registry is installed.

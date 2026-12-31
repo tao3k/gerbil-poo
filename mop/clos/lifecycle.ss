@@ -5,12 +5,16 @@
 
 ;;; Standard CLOS instance allocation, initialization, and slot access.
 
-(import :clan/poo/object
-        (only-in :std/hash/misc hash-ref/else)
-        (only-in :clan/poo/mop/prototype element? raise-type-error)
+(import (only-in :std/hash/misc hash-ref/else)
         (only-in :std/list/list filter-map find)
-        ./types ./objects ./classes ./dispatch
-        ./instance-state ./funcs)
+        :clan/poo/object
+        (only-in :clan/poo/mop/prototype element? raise-type-error)
+        ./types
+        ./objects
+        ./classes
+        ./dispatch
+        ./instance-state
+        ./funcs)
 
 (export ClosInstanceState ClosSlotCell clos-instance?
         clos-class-of clos-allocate-instance clos-make-instance

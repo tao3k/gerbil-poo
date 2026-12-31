@@ -1,9 +1,9 @@
 ;;; Persistent structural snapshots shared by source and Graph preparation.
-(import (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put!
+(import (only-in :gerbil/runtime/table symbolic-hash)
+        (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put!
                  rbtree-remove! rbtree-for-each)
         (only-in :std/error raise-unbound-key)
         (only-in :std/list/list-builder with-list-builder)
-        (only-in :gerbil/runtime/table symbolic-hash)
         (only-in ./base %compare-symbol-identity))
 
 (export %index %index-project %index-ref %index-fork %index-write! %index-retire!

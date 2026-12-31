@@ -1,5 +1,4 @@
 ;;; Optional complete publication benchmark through the public Graph API.
-(export owned-publication-test)
 (import :std/test :std/iter
         (only-in :clan/poo/mop/prototype .lens)
         (only-in :clan/poo/graph/feedback/builder component-group-builder)
@@ -10,6 +9,8 @@
         (prefix-in :clan/poo/graph/scc scc.)
         (prefix-in :clan/poo/graph/computation code.)
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics))
+
+(export owned-publication-test)
 
 ;; Source declaration and result checks are outside the publication window.
 (def owned-publication-test

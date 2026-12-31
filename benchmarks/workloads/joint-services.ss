@@ -1,5 +1,4 @@
 ;;; Consistent multi-service deployment with atomic shared policy replacement.
-(export start stage stage-current value policy)
 (import ../../object
         ../../mop
         ../../brace
@@ -9,6 +8,8 @@
         (runtime: :clan/poo/benchmarks/workloads/component-membership)
         (prefix-in (only-in ./component-membership publish) initial.)
         (prefix-in ./component-rounds service.))
+
+(export start stage stage-current value policy)
 ;; Immutable-in-practice Gerbil approval objects are replaced, never edited in place.
 (def (policy ceiling (permit #t)) (.o (limit ceiling) (allowed permit)))
 ;; Observe an endpoint from ONE captured joint snapshot.

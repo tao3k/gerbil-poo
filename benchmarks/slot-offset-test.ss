@@ -1,6 +1,7 @@
 ;;; Focused paired performance unit uses the standard test runner and producer.
-(export slot-offset-test shape-growth-test)
 (import :std/test (only-in :clan/poo/benchmarks/collection-paired-benchmark run-offset-study run-values-study run-shape-study))
+
+(export slot-offset-test shape-growth-test)
 ;; Fixed prepare/hot/switch/churn/workflow matrix, including every paired control.
 (def slot-offset-test
   (test-suite "bounded descriptor offset costs"

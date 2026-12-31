@@ -1,5 +1,4 @@
 ;;; Asymmetric component lifecycles share one atomic approval/head bundle.
-(export Change. start stage-current value joint-approved?)
 (import (only-in ../../type define-type) ../../object
         ../../mop
         ../../brace
@@ -10,6 +9,8 @@
         (runtime: :clan/poo/benchmarks/workloads/component-membership)
         (prefix-in (only-in ./component-membership publish) initial.)
         (prefix-in ./component-rounds service.))
+
+(export Change. start stage-current value joint-approved?)
 ;; Each endpoint contributes an existing lifecycle phase and optional source edits.
 ;; This is ordinary POO metadata, not a new graph/closure representation.
 (define-type (Change. @ [] phase) inputs: [])

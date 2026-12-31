@@ -1,6 +1,9 @@
 ;;; DeclarativeMetadata: declarations and contracts use the existing POO MOP.
-(import (only-in ../support/base require-value) :std/iter (only-in :std/func compose)
-        ../object (only-in ./prototype define-type .defgeneric Type Type. validate element?)
+(import :std/iter
+        (only-in :std/func compose)
+        (only-in ../support/base require-value)
+        ../object
+        (only-in ./prototype define-type .defgeneric Type Type. validate element?)
         (prefix-in ./methods/extension dispatch-extension.))
 
 (export Declaration Declaration. Formula Formula. Predicate Predicate. Contract Contract.
