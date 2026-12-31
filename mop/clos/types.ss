@@ -70,8 +70,16 @@
 ;; observer-free, hook-free pre-invocation phase of a single clos-call when
 ;; all core CLOS type declarations retain their initial stock revisions.
 ;; Revoked permanently before any protocol hook, builder, or method body runs.
+;; Uses inline fields for singleton slots (generic, effective) and small alists
+;; that upgrade lazily to eq-hash-tables above 8 entries (0 HashTable allocs on
+;; the common path).
 (defstruct pure-dispatch-cache
-  ((active? :- :boolean) generics methods classes states effectives)
+  ((active? :- :boolean)
+   generic-obj generic-rev
+   effective-obj effective-rev
+   methods (methods-count :- :fixnum)
+   classes (classes-count :- :fixnum)
+   states (states-count :- :fixnum))
   final: #t)
 
 (def %clos-pure-dispatch-cache (make-parameter #f))
@@ -83,9 +91,7 @@
     #t #f))
 
 (def (%start-pure-dispatch-cache) => pure-dispatch-cache
-  (make-pure-dispatch-cache #t
-    (make-hash-table-eq) (make-hash-table-eq) (make-hash-table-eq)
-    (make-hash-table-eq) (make-hash-table-eq)))
+  (make-pure-dispatch-cache #t #f #f #f #f '() 0 '() 0 '() 0))
 
 (def (%revoke-pure-dispatch-cache!) => :void
   (let (cache (%clos-pure-dispatch-cache))
@@ -94,15 +100,41 @@
         (set! cache.active? #f))))
   (void))
 
-(defrule (pure-dispatch-cached-check? candidate bucket-ref body)
+(def (pure-bucket-hit? bucket candidate rev) => :boolean
+  (if (hash-table? bucket)
+    (if (eq? (hash-get bucket candidate) rev) #t #f)
+    (let loop ((rest bucket))
+      (and (pair? rest)
+           (let (entry (car rest))
+             (if (eq? (car entry) candidate)
+               (if (eq? (cdr entry) rev) #t #f)
+               (loop (cdr rest))))))))
+
+(def (pure-bucket-put bucket (count :- :fixnum) candidate rev)
+  (cond
+    ((hash-table? bucket)
+     (hash-put! bucket candidate rev)
+     (values bucket count))
+    ((fx>= count 8)
+     (let (tbl (make-hash-table-eq))
+       (let loop ((rest bucket))
+         (unless (null? rest)
+           (let (entry (car rest))
+             (hash-put! tbl (car entry) (cdr entry)))
+           (loop (cdr rest))))
+       (hash-put! tbl candidate rev)
+       (values tbl (fx+ count 1))))
+    (else
+     (values (cons (cons candidate rev) bucket) (fx+ count 1)))))
+
+(defrule (pure-dispatch-singleton-check? candidate obj-ref rev-ref obj-set! rev-set! body)
   (let (cache (%clos-pure-dispatch-cache))
     (if (and cache (object? candidate)
              (using (cache :- pure-dispatch-cache) cache.active?)
              (%quiet-clos-dispatch?)
              (%stock-clos-validators-current?))
-      (let* ((bucket (bucket-ref cache))
-             (rev (object-revision candidate)))
-        (if (eq? (hash-get bucket candidate) rev)
+      (let (rev (object-revision candidate))
+        (if (and (eq? candidate (obj-ref cache)) (eq? rev (rev-ref cache)))
           #t
           (let (ok body)
             (when (and ok
@@ -110,7 +142,30 @@
                        (%quiet-clos-dispatch?)
                        (%stock-clos-validators-current?)
                        (eq? (object-revision candidate) rev))
-              (hash-put! bucket candidate rev))
+              (obj-set! cache candidate)
+              (rev-set! cache rev))
+            ok)))
+      body)))
+
+(defrule (pure-dispatch-bucket-check? candidate bucket-ref count-ref bucket-set! count-set! body)
+  (let (cache (%clos-pure-dispatch-cache))
+    (if (and cache (object? candidate)
+             (using (cache :- pure-dispatch-cache) cache.active?)
+             (%quiet-clos-dispatch?)
+             (%stock-clos-validators-current?))
+      (let (rev (object-revision candidate))
+        (if (pure-bucket-hit? (bucket-ref cache) candidate rev)
+          #t
+          (let (ok body)
+            (when (and ok
+                       (using (cache :- pure-dispatch-cache) cache.active?)
+                       (%quiet-clos-dispatch?)
+                       (%stock-clos-validators-current?)
+                       (eq? (object-revision candidate) rev))
+              (let-values (((next-bucket next-count)
+                            (pure-bucket-put (bucket-ref cache) (count-ref cache) candidate rev)))
+                (bucket-set! cache next-bucket)
+                (count-set! cache next-count)))
             ok)))
       body)))
 
@@ -209,7 +264,9 @@
   .element?: clos-specializer-element?)
 
 (def (clos-method-element? candidate)
-  (pure-dispatch-cached-check? candidate pure-dispatch-cache-methods
+  (pure-dispatch-bucket-check? candidate
+    pure-dispatch-cache-methods pure-dispatch-cache-methods-count
+    pure-dispatch-cache-methods-set! pure-dispatch-cache-methods-count-set!
     (and (prototype-instance? (.ref ClosMethod 'proto) candidate)
          (required-slots? candidate
            (identity clos-function-name?)
@@ -310,7 +367,9 @@
   .element?: clos-method-bundle-element?)
 
 (def (clos-generic-function-element? candidate)
-  (pure-dispatch-cached-check? candidate pure-dispatch-cache-generics
+  (pure-dispatch-singleton-check? candidate
+    pure-dispatch-cache-generic-obj pure-dispatch-cache-generic-rev
+    pure-dispatch-cache-generic-obj-set! pure-dispatch-cache-generic-rev-set!
     (and (prototype-instance? (.ref ClosGenericFunction 'proto) candidate)
          (closed-required-slots? candidate
            (identity clos-function-name? owned-list) (required natural?) (rest? boolean?)
@@ -346,7 +405,9 @@
   .element?: clos-generic-binding-element?)
 
 (def (clos-effective-method-element? candidate)
-  (pure-dispatch-cached-check? candidate pure-dispatch-cache-effectives
+  (pure-dispatch-singleton-check? candidate
+    pure-dispatch-cache-effective-obj pure-dispatch-cache-effective-rev
+    pure-dispatch-cache-effective-obj-set! pure-dispatch-cache-effective-rev-set!
     (and (prototype-instance? (.ref ClosEffectiveMethod 'proto) candidate)
          (required-slots? candidate
            (generic (cut element? ClosGenericFunction <>))
@@ -570,7 +631,9 @@
     (required-slots? candidate (direct-slots direct-slot-definitions?))))
 
 (def (clos-class-element? candidate)
-  (pure-dispatch-cached-check? candidate pure-dispatch-cache-classes
+  (pure-dispatch-bucket-check? candidate
+    pure-dispatch-cache-classes pure-dispatch-cache-classes-count
+    pure-dispatch-cache-classes-set! pure-dispatch-cache-classes-count-set!
     (and (prototype-instance? (.ref ClosClass 'proto) candidate)
          (required-slots? candidate
            (identity symbol?)
@@ -627,7 +690,9 @@
   .element?: clos-class-element?)
 
 (def (clos-instance-state-element? candidate)
-  (pure-dispatch-cached-check? candidate pure-dispatch-cache-states
+  (pure-dispatch-bucket-check? candidate
+    pure-dispatch-cache-states pure-dispatch-cache-states-count
+    pure-dispatch-cache-states-set! pure-dispatch-cache-states-count-set!
     (and (prototype-instance? (.ref ClosInstanceState 'proto) candidate)
          (required-slots? candidate
            (class class-reference?)
@@ -700,22 +765,19 @@
              kind: 'clos/unbound-slot schema: 'v1)
   .element?: clos-unbound-slot-failure-element?)
 
-;; Stock CLOS validator owners for pure-dispatch call-local verification caching.
-;; Any edit to any core CLOS type or its prototype advances its revision and
-;; immediately disables the call-local cache.
-(def stock-clos-validator-owners
-  (list ClosGenericFunction ClosMethod ClosSpecializer ClosLambdaList
-        ClosClass ClosInstanceState ClosEffectiveMethod ClosInvocationFrame
-        (.ref ClosGenericFunction 'proto) (.ref ClosMethod 'proto)
-        (.ref ClosSpecializer 'proto) (.ref ClosLambdaList 'proto)
-        (.ref ClosClass 'proto) (.ref ClosInstanceState 'proto)
-        (.ref ClosEffectiveMethod 'proto) (.ref ClosInvocationFrame 'proto)))
-(def stock-clos-validator-revisions (map object-revision stock-clos-validator-owners))
+;; Transitive O(1) sentinel watching all core CLOS type and prototype owners.
+;; Any edit to any core CLOS type, its prototype, or any ancestor (e.g. Type./Class.)
+;; advances this sentinel's revision and immediately disables the call-local cache.
+(def stock-clos-validators-sentinel
+  (let ((sentinel (make-object))
+        (owners (list ClosGenericFunction ClosMethod ClosSpecializer ClosLambdaList
+                      ClosClass ClosInstanceState ClosEffectiveMethod ClosInvocationFrame
+                      (.ref ClosGenericFunction 'proto) (.ref ClosMethod 'proto)
+                      (.ref ClosSpecializer 'proto) (.ref ClosLambdaList 'proto)
+                      (.ref ClosClass 'proto) (.ref ClosInstanceState 'proto)
+                      (.ref ClosEffectiveMethod 'proto) (.ref ClosInvocationFrame 'proto))))
+    (for-each (lambda (owner) (depend-on-object! sentinel owner)) owners)
+    sentinel))
 
 (def (%stock-clos-validators-current?) => :boolean
-  (if (let loop ((owners stock-clos-validator-owners)
-                 (revs stock-clos-validator-revisions))
-        (or (null? owners)
-            (and (eq? (object-revision (car owners)) (car revs))
-                 (loop (cdr owners) (cdr revs)))))
-    #t #f))
+  (if (eq? (object-revision stock-clos-validators-sentinel) 0) #t #f))

@@ -25,7 +25,11 @@
 ;; positions and boundaries. Excessive collisions select the ordinary table
 ;; before any owner callback. No ranges or values are published during build.
 (defstruct ordinal-buckets (keys offsets positions mask) final: #t)
-(def (ordinal-bucket (key : :symbol) (mask : :fixnum)) (fxand (symbolic-hash key) mask))
+;; Fold upper hash entropy into low bits before power-of-2 masking to avoid
+;; clustering on structured symbol names while keeping deterministic O(1) indexing.
+(def (ordinal-bucket (key : :symbol) (mask : :fixnum)) => :fixnum
+  (let (h (symbolic-hash key))
+    (fxand (fxxor h (fxarithmetic-shift-right h 16)) mask)))
 
 ;; A successful probe publishes one slot vector. It replaces the count,
 ;; scatter and final lookup passes for a large, normally distributed roster.
@@ -59,7 +63,8 @@
 
 (def (bucket-ordinal-roster (keys : :vector))
   (def count (vector-length keys))
-  (def width (arithmetic-shift 1 (integer-length (fxquotient count 4))))
+  ;; Keep average bucket load smooth in [0.5, 1.0] across power-of-2 boundaries.
+  (def width (fxarithmetic-shift-left 1 (integer-length (fxquotient (fx+ count 1) 2))))
   (def mask (fx- width 1))
   (def offsets (make-u32vector (fx+ width 1) 0))
   (def (scan i)
@@ -87,11 +92,24 @@
             (u32vector-set! offsets id at)
             (u32vector-set! positions at i)
             (scatter (fx- i 1)))))
-      (let (index (make-ordinal-buckets keys offsets positions mask))
-        (let distinct ((i 0))
-          (if (fx= i count) index
-            (and (eqv? i (%ordinal-bucket-ref index (vector-ref keys i)))
-                 (distinct (fx+ i 1)))))))))
+      ;; Verify distinctness per bucket without re-hashing: equal symbols always
+      ;; share the same bucket, and ~74% of buckets have <= 1 entry.
+      (let distinct-bucket ((id 0))
+        (if (fx= id width)
+          (make-ordinal-buckets keys offsets positions mask)
+          (let ((start (u32vector-ref offsets id))
+                (end (u32vector-ref offsets (fx+ id 1))))
+            (if (fx<= (fx- end start) 1)
+              (distinct-bucket (fx+ id 1))
+              (let outer ((a start))
+                (if (fx= a end)
+                  (distinct-bucket (fx+ id 1))
+                  (let (ka (vector-ref keys (u32vector-ref positions a)))
+                    (let inner ((b (fx+ a 1)))
+                      (if (fx= b end)
+                        (outer (fx+ a 1))
+                        (and (not (eq? ka (vector-ref keys (u32vector-ref positions b))))
+                             (inner (fx+ b 1)))))))))))))))
 
 (def (%ordinal-bucket-ref (index :- ordinal-buckets) (key : :symbol))
   (if index.offsets
@@ -189,14 +207,14 @@
     (with-list-builder (add) (%roster-for-each add r))))
 (def (%roster-append (r : roster) (names : :list)) => roster
   (def positions (%index-fork r.positions))
-  (def appended (if r.appended (rbtree-copy r.appended) (RBTree -)))
+  (def appended (if r.appended (rbtree-copy r.appended) (RBTree fx-)))
   (def next r.width)
   (for-each (lambda (key)
               (unless (and (symbol? key) (not (%index-ref positions key #f)))
                 (error "distinct new component owner required" key))
               (%index-write! positions key next)
               (rbtree-put! appended next key)
-              (set! next (1+ next))) names)
+              (set! next (fx+ next 1))) names)
   (make-roster r.initial appended positions next))
 (def (%roster-retire (r : roster) (names : :list)) => roster
   (def positions (%index-fork r.positions))

@@ -18,6 +18,7 @@
   (if (hash-key? (memo-entries cache) input) #t #f))
 ;; Count actually completed request entries, including completed source errors.
 (def (memo-size (cache : memo)) (hash-length (memo-entries cache)))
+(def missing-entry (gensym 'missing-recursive-entry))
 ;; Run the exact immutable program; fuel counts machine depth INCLUDING continuation
 ;; interpretation, as in Lean Cached.resolve/evaluate. It is not a total-work quota.
 ;; Diagnostics discard every tentative entry/statistic and return the exact old memo.
@@ -29,15 +30,24 @@
   (def hits (memo-hits previous))
   (def misses (memo-misses previous))
   (def steps (memo-steps previous))
+  ;; O(1) active-set membership avoids O(D^2) list member scans on deep chains.
+  (def active-set (make-hash-table))
   ;; Resolve caches BEFORE active-path detection; only completed owned receipts hit.
   ;; Active requests never enter the table, so a cycle cannot manufacture authority.
   (def (resolve input (active : :list) (fuel : :integer))
-    (cond ((= fuel 0) (make-diagnostic 'budget-exhausted []))
-          ((hash-key? entries input) (set! hits (+ hits 1)) (hash-ref entries input))
-          ((member input active) (make-diagnostic 'cycle (append (reverse active) (list input))))
+    (if (= fuel 0) (make-diagnostic 'budget-exhausted [])
+      (let (found (hash-ref entries input missing-entry))
+        (cond
+          ((not (eq? found missing-entry))
+           (set! hits (+ hits 1))
+           found)
+          ((hash-key? active-set input)
+           (make-diagnostic 'cycle (append (reverse active) (list input))))
           (else
            (set! misses (+ misses 1))
+           (hash-put! active-set input #t)
            (let (answer (evaluate (recursive.generate program input) (cons input active) (- fuel 1)))
+             (hash-remove! active-set input)
              (if (diagnostic? answer) answer
                (begin
                  (when (and (recursive.value? answer)
@@ -45,7 +55,7 @@
                    (error "recursive output type refused"))
                  (unless copied? (set! entries (hash-copy entries)) (set! copied? #t))
                  (let (checked (make-receipt program input answer))
-                   (hash-put! entries input checked) checked)))))))
+                   (hash-put! entries input checked) checked)))))))))
   ;; Every local node spends one depth level; a source failure short-circuits its
   ;; caller without forcing the continuation. Shared subrequests retain their memo.
   (def (evaluate tree (active : :list) (fuel : :integer))

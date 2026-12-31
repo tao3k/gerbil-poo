@@ -151,10 +151,11 @@
             %call-with-fresh-slot-read-group
             %register-slot-dependencies!)
   (let ()
-    ;; The index owns neither roots nor cache receivers. A live projection keeps
-    ;; its ordinary receiver-local cache owner alive; GC eviction is always a cold miss.
-    ;; No mutable visitation set or successful validation result is retained.
+    ;; The index owns neither roots nor cache receivers. Both keys and values
+    ;; are weak so GC can evict projections even while caller roots remain live
+    ;; (verified by weak projection eviction tests). Synchronized for SMP safety.
     (def owners (make-table test: eq? weak-keys: #t weak-values: #t))
+    (def owners-lock (make-mutex 'read-projection-owners))
     (defstruct projection (owner roots reads receivers positions) final: #t)
     ;; A cold cache owner must not dispatch an injected CLOS initializer during
     ;; authentication. Changed constructor metadata keeps the original DFS path.
@@ -242,7 +243,12 @@
               (fill (cdr rest) (fx1- position)))))
         (make-projection owner (and owner (map values roots)) (reverse ordered) receivers positions)))
     (def (obtain roots)
-      (def owner (table-ref owners roots #f))
+      (def owner
+        (begin
+          (mutex-lock! owners-lock)
+          (let (found (table-ref owners roots #f))
+            (mutex-unlock! owners-lock)
+            found)))
       (def instance (and owner (object-%instance owner)))
       (def cached (if instance (hash-ref instance 'projection absent-value) absent-value))
       (cond
@@ -266,7 +272,9 @@
                    (next (.ref owner 'projection)))
               ;; Existing slot computation owns success/failure caching.
               ;; Do not install a failed or partially authenticated projection.
+              (mutex-lock! owners-lock)
               (table-set! owners roots owner)
+              (mutex-unlock! owners-lock)
               next)
             (build #f roots))))))
     (def (apply-projection (selected : projection) (consume : :procedure) (fixed-result? : :boolean))

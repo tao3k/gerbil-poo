@@ -16,6 +16,7 @@
                    route.)
         (only-in :gerbil/runtime/table
                  raw-table? symbolic-table-ref symbolic-table-set!)
+        (only-in :gerbil/runtime/thread with-lock)
         :std/iter
         (only-in :std/list/list delete-duplicates/hash find foldr length<=n?)
         (only-in ../support/base %compare-symbol-identity %graph-table-seed)
@@ -53,8 +54,11 @@
   (include "~~lib/_gambit#.scm"))
 
 ;; Weak values allow unused canonical shapes to disappear; live layouts retain them.
+;; Synchronize concurrent intern lookups/writes for SMP thread safety.
 (def shapes (make-hash-table test: equal? weak-values: #t))
+(def shapes-lock (make-mutex 'slot-shapes))
 (def %hashtable-wrapper-class (route.object-class shapes))
+(def %hashtable-object-offset (route.class-slot-offset %hashtable-wrapper-class 'object))
 (def %hashtable-ref-offset (route.class-slot-offset %hashtable-wrapper-class 'ref))
 (def %symbolic-table-wrapper-class (&interface-descriptor-type SymbolicTable::interface))
 (def %symbolic-table-ref-offset (route.class-slot-offset %symbolic-table-wrapper-class 'ref))
@@ -131,20 +135,37 @@
 (def (intern-ordered-shape (keys : :list) (members #f) (seed #f)) => shape
   ;; Guard against Gambit weak-values table-ref returning internal ___DELETED
   ;; (#<unknown>) if GC reclaims an unreferenced shape during equal? key lookup
-  ;; (https://github.com/tao3k/gerbil/issues/27).
-  (let (cached (hash-ref shapes keys #f))
-    (if (shape? cached)
-      cached
-      (let ((indices (or members (if seed (make-hash-table-symbolic seed: seed)
-                                    (make-hash-table-symbolic)))))
-        (let loop ((rest keys) (index 0))
-          (if (null? rest)
-            (let (fresh (make-shape indices keys (raw-symbol-index indices) index))
-              (hash-put! shapes keys fresh)
-              fresh)
-            (begin
-              (hash-put! indices (car rest) index)
-              (loop (cdr rest) (fx+ index 1)))))))))
+  ;; (https://github.com/tao3k/gerbil/issues/27), and serialize concurrent SMP
+  ;; access to the global shapes table. On the stock hit path, avoid with-lock's
+  ;; exception-handler/closure overhead via direct mutex-lock!/unlock! + table-ref.
+  (def stock-ref?
+    (eq? (##unchecked-structure-ref shapes %hashtable-ref-offset %hashtable-wrapper-class #f)
+         table-ref))
+  (def fast-hit
+    (and stock-ref?
+         (let (backend (##unchecked-structure-ref shapes %hashtable-object-offset %hashtable-wrapper-class #f))
+           (and (table? backend)
+                (begin
+                  (mutex-lock! shapes-lock)
+                  (let (cached (table-ref backend keys #f))
+                    (mutex-unlock! shapes-lock)
+                    (and (shape? cached) cached)))))))
+  (or fast-hit
+      (with-lock shapes-lock
+        (lambda ()
+          (let (cached (hash-ref shapes keys #f))
+            (if (shape? cached)
+              cached
+              (let ((indices (or members (if seed (make-hash-table-symbolic seed: seed)
+                                            (make-hash-table-symbolic)))))
+                (let loop ((rest keys) (index 0))
+                  (if (null? rest)
+                    (let (fresh (make-shape indices keys (raw-symbol-index indices) index))
+                      (hash-put! shapes keys fresh)
+                      fresh)
+                    (begin
+                      (hash-put! indices (car rest) index)
+                      (loop (cdr rest) (fx+ index 1))))))))))))
 ;; Full and revised directories share the same symbolic order.
 (def (shape-name<? (left : :symbol) (right : :symbol)) => :boolean
   (if (fx< (%compare-symbol-identity left right) 0) #t #f))

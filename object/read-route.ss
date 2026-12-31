@@ -404,7 +404,9 @@
   (let ()
     ;; Both sides are weak: the registry is not a root for records, receivers or
     ;; birth closures. A live record itself keeps its original closure alive.
+    ;; Synchronized for SMP safety.
     (def issued (make-table test: eq? weak-keys: #t weak-values: #t))
+    (def issued-lock (make-mutex 'read-issuer))
     (def record-class
       (read-runtime.object-class (make-slot-read #f #f 0 #f #f '() values)))
     ;; The exact final record class is admitted before any of these accessors.
@@ -429,22 +431,25 @@
     ;; unchanged; neither representation caches an authentication result.
     (def (same-dependencies? current saved) => :boolean
       (if (if (vector? saved)
-            (let loop ((current current) (index 0))
-              (if (= index (##vector-length saved)) (null? current)
-                (and (pair? current) (eq? (car current) (##vector-ref saved index))
-                     (loop (cdr current) (1+ index)))))
+            (let ((len (##vector-length saved)))
+              (let loop ((current current) (index 0))
+                (if (fx= index len) (null? current)
+                  (and (pair? current) (eq? (car current) (##vector-ref saved index))
+                       (loop (cdr current) (fx+ index 1))))))
             (and (pair? current) (eq? (car current) saved) (null? (cdr current))))
         #t #f))
     ;; Receiver state is captured by the caller; ordinary payload identities stay
     ;; unchanged. The receiver owns the index key. The issuer and record
     ;; retain separate structural spines so neither can rewrite the signature.
     (def (issue self key (revision : :integer) instance value (parents : :list) (checker : :procedure))
+      ;; Fast-path bare symbol keys (common case): skip pair/names checks and list copies.
+      (def pair-key? (pair? key))
       ;; The producer's name spine is reachable through its ordinary runtime
       ;; metadata. Freeze it before creating the separate exposed presentation.
-      (def names (and (equal? key '(names)) value (map values value)))
+      (def names (and pair-key? (eq? (car key) 'names) (null? (cdr key)) value (map values value)))
       (def shown (if names (map values names) value))
-      (def signed-key (if (pair? key) (list-copy key) key))
-      (def record-key (if (pair? signed-key) (list-copy signed-key) signed-key))
+      (def signed-key (if pair-key? (list-copy key) key))
+      (def record-key (if pair-key? (list-copy signed-key) signed-key))
       (def parent-copy
         (cond ((null? parents) '#())
               ((and (null? (cdr parents)) (not (vector? (car parents)))) (car parents))
@@ -489,13 +494,21 @@
               (and (base-birth candidate) (same-list? (read-value candidate) names))))
           base-birth))
       (write-birth! read birth)
+      (mutex-lock! issued-lock)
       (table-set! issued read birth)
+      (mutex-unlock! issued-lock)
       read)
     ;; Authenticate class and registered procedure identity BEFORE invoking it.
     (def (issued? read) => :boolean
       (if (and (eq? (read-runtime.object-class read) record-class)
                (let (birth (read-birth read))
-                 (and (procedure? birth) (eq? birth (table-ref issued read #f)) (birth read))))
+                 (and (procedure? birth)
+                      (let ()
+                        (mutex-lock! issued-lock)
+                        (let (registered (table-ref issued read #f))
+                          (mutex-unlock! issued-lock)
+                          (eq? birth registered)))
+                      (birth read))))
         #t #f))
     ;; Inspect the actual private association, not a caller's alleged birth.
     ;; Only the registered closure is invoked, and only in copy mode.
@@ -503,7 +516,12 @@
       (unless (eq? (read-runtime.object-class read) record-class)
         (error "foreign slot-read type"))
       (def presented (read-birth read))
-      (def original (table-ref issued read #f))
+      (def original
+        (begin
+          (mutex-lock! issued-lock)
+          (let (registered (table-ref issued read #f))
+            (mutex-unlock! issued-lock)
+            registered)))
       (if original
         (let-values (((signed snapshot shape) (original #f)))
           (values presented original signed snapshot shape))
