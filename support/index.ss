@@ -24,7 +24,7 @@
 ;; The existing owner vector supplies identity. Buckets hold only u32
 ;; positions and boundaries. Excessive collisions select the ordinary table
 ;; before any owner callback. No ranges or values are published during build.
-(defstruct ordinal-buckets (keys offsets positions mask) final: #t)
+(defstruct ordinal-buckets ((keys :- :vector) offsets positions (mask :- :fixnum)) final: #t)
 ;; Fold upper hash entropy into low bits before power-of-2 masking to avoid
 ;; clustering on structured symbol names while keeping deterministic O(1) indexing.
 (def (ordinal-bucket (key : :symbol) (mask : :fixnum)) => :fixnum
@@ -162,7 +162,7 @@
 
 ;; The cold order is shared. The suffix index contains only active ordinals.
 ;; Width is the witness address high-water mark, independent of live count.
-(defstruct roster (initial appended positions width) final: #t)
+(defstruct roster (initial appended (positions :- index) (width :- :fixnum)) final: #t)
 (def (%roster keys (positions :~ hash-table?)) => roster
   (make-roster keys #f (%index positions) (hash-length positions)))
 (def (%ordinal-roster (keys : :vector) (buckets : ordinal-buckets)) => roster

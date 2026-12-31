@@ -12,7 +12,8 @@
                  prototype-table? prototype-table-table)
         (prefix-in (only-in :gerbil/runtime/mop
                             object? object-class make-class-slot-accessor
-                            class-slot-offset &class-type-slot-table &class-type-interface)
+                            class-slot-offset &class-type-slot-table &class-type-interface
+                            seal-class!)
                    route.)
         (only-in :gerbil/runtime/table
                  raw-table? symbolic-table-ref symbolic-table-set!)
@@ -471,6 +472,7 @@
     (require-detached-layout! self)
     (vector-fill! (layout-cells self) (layout-missing self))
     (set! (layout-count self) 0)))
+(route.seal-class! layout::t)
 ;; Admit a symbolic name and return its offset for indexed callers and writes.
 ;; An absent name returns false; zero remains a valid offset.
 (def (slot-layout-index (self : layout) (name : :symbol))

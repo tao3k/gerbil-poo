@@ -209,7 +209,7 @@
   (def (intern descriptor)
     (when (zero? remaining) (refuse-generation 'descriptors))
     (set! remaining (- remaining 1))
-    (if (hash-key? indices descriptor) (hash-ref indices descriptor)
+    (or (hash-get indices descriptor)
       (let (index count)
         (capture! descriptor)
         (set! count (+ count 1))

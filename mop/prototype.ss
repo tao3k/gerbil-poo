@@ -527,9 +527,10 @@
     (λ (@@ slot-name j c)
        (with-slots (type constant optional default) @@
          (unless (.has? @@ constant)
-           (let (key (symbol->string slot-name))
+           (let* ((key (symbol->string slot-name))
+                  (val (hash-ref j key absent-value)))
              (cond
-              ((hash-key? j key) (c slot-name (.call type .<-json (hash-ref j key))))
+              ((not (eq? val absent-value)) (c slot-name (.call type .<-json val)))
               ((.has? @@ default) (c slot-name default))
               (optional (void))
               (else (error "Missing slot in json" slot-name j))))))))

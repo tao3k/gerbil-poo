@@ -1,14 +1,12 @@
 ;;; Small control-plane primitives owned by gerbil-poo.
 
 (import
-  (only-in :std/error deferror-class defraise/context contract-violation-error?)
-  (only-in :std/func rcompose))
+  (only-in :std/error deferror-class defraise/context contract-violation-error?))
 
 (export #t)
 
 (defalias λ lambda)
-(defrule (lambda-match clauses ...) (match <> clauses ...))
-(defalias λ-match lambda-match)
+(defrule (λ-match clauses ...) (match <> clauses ...))
 (defrule (ignore-errors body ...) (with-catch false (lambda () body ...)))
 (defrule (awhen (id test) body ...) (let (id test) (when id body ...)))
 (defrule (until test body ...) (let loop () (unless test body ... (loop))))
@@ -39,8 +37,6 @@
   (Invalid "invalid" irritants: irritants))
 (def (invalid . args) (raise-invalid invalid args))
 
-(def (looking-for value test: (test : :procedure := equal?) key: (key : :procedure := identity)) => :procedure
-  (λ (x) (test value (key x))))
 (def (comparing-key test: (test : :procedure := equal?) key: (key : :procedure := identity)) => :procedure
   (λ (x y) (test (key x) (key y))))
 
@@ -76,11 +72,6 @@
 
 (defrule (defonce (id) body)
   (def id (let ((promise (delay body))) (lambda () (force promise)))))
-
-(defrules modify! ()
-  ((_ x f) (set! x (f x)))
-  ((_ x f1 fs ...) (set! x ((rcompose f1 fs ...) x)))
-  ((_ x) (void)))
 
 (def (number-comparer (x : :real) (y : :real)) => :fixnum
   (if (and (fixnum? x) (fixnum? y))

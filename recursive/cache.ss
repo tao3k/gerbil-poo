@@ -7,9 +7,9 @@
 ;; These are runtime provenance records, not transported Lean kernel proofs.
 (defstruct receipt (program input result) final: #t)
 ;; Entries/stats are immutable published values. A run copies storage lazily once.
-(defstruct memo (program entries hits misses steps) final: #t)
+(defstruct memo (program entries (hits :- :fixnum) (misses :- :fixnum) (steps :- :fixnum)) final: #t)
 ;; Machine refusal is distinct from a completed explicit source error.
-(defstruct diagnostic (kind path) final: #t)
+(defstruct diagnostic ((kind :- :symbol) (path :- :list)) final: #t)
 ;; Create an empty owner-bound cache. Arbitrary cache injection is not a public API.
 (def (empty program) => memo (make-memo program (make-hash-table) 0 0 0))
 ;; Inspect exact completed membership before a run; nested hits do not imply that
@@ -39,12 +39,12 @@
       (let (found (hash-ref entries input missing-entry))
         (cond
           ((not (eq? found missing-entry))
-           (set! hits (+ hits 1))
+           (set! hits (fx+ hits 1))
            found)
           ((hash-key? active-set input)
            (make-diagnostic 'cycle (append (reverse active) (list input))))
           (else
-           (set! misses (+ misses 1))
+           (set! misses (fx+ misses 1))
            (hash-put! active-set input #t)
            (let (answer (evaluate (recursive.generate program input) (cons input active) (- fuel 1)))
              (hash-remove! active-set input)
@@ -61,7 +61,7 @@
   (def (evaluate tree (active : :list) (fuel : :integer))
     (if (= fuel 0) (make-diagnostic 'budget-exhausted [])
       (begin
-        (set! steps (+ steps 1))
+        (set! steps (fx+ steps 1))
         (cond ((or (recursive.value? tree) (recursive.source-error? tree)) tree)
           (else
             ;; Interpret a single explicit request via bind, preserving its closed

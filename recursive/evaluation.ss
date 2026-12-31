@@ -6,9 +6,9 @@
 ;; Closed Gerbil nodes; public builders never expose mutation or cache receipts.
 (defstruct returned (result) final: #t)
 ;; Explicit source-language failure, not a caught host exception or machine diagnostic.
-(defstruct failed (message) final: #t)
+(defstruct failed ((message :- :string)) final: #t)
 ;; A local continuation must terminate and be pure, matching Lean's finite Interaction.
-(defstruct called (input next) final: #t)
+(defstruct called (input (next :- :procedure)) final: #t)
 ;; Exhausted source observation depth carries no claim of divergence.
 (defstruct unresolved () final: #t)
 ;; Share the immutable pending observation, never a successful answer.

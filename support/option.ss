@@ -1,12 +1,26 @@
-;;; Option values used by the persistent table interfaces.
+;;; -*- Gerbil -*-
+;;; Option adapters built directly on Gerbil v0.19.1's :std/struct/option.
+(import (only-in :std/struct/option
+                 Some Some::t make-Some Some? Some-value option?))
 
-(export #t)
+(export some some::t make-some some? some-value some-value-set!
+        Some Some::t make-Some Some? Some-value
+        option? option-ref option-get/default map/option)
 
-(defstruct some (value) transparent: #t final: #t)
+(defalias some Some)
+(defalias some::t Some::t)
+(defalias make-some make-Some)
+(defalias some? Some?)
+(defalias some-value Some-value)
+
+(def (some-value-set! (opt : Some) val)
+  (set! opt.value val))
 
 (def (option-ref x)
-  (match x ((some value) value) (else (error "no value" x))))
+  (if (Some? x) (Some-value x) (error "no value" x)))
+
 (def (option-get/default x (default : :procedure := false))
-  (match x ((some value) value) (else (default))))
+  (if (Some? x) (Some-value x) (default)))
+
 (def (map/option (f : :procedure) x)
-  (match x ((some value) (some (f value))) (else x)))
+  (if (Some? x) (Some (f (Some-value x))) x))

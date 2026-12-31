@@ -8,7 +8,7 @@
         (only-in :std/list/list-builder with-list-builder)
         (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-put
                  rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
-                 in-rbtree-values rbtree-empty?)
+                 rbtree-empty?)
         (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
         (only-in ../support/index %index %index-project %index-ref %index-fork %index-write! %index-retire!
                  %index? %index-base %index-changes
@@ -233,8 +233,12 @@
   (unless (andmap (lambda (entry) (or (not (cdr entry)) (some? (cdr entry)))) bases)
     (error "revision base must be an optional outcome"))
   (.cc spec
-    .code: (lambda (key) (if (hash-key? programs key) (hash-ref programs key) (.call spec .code key)))
-    .base: (lambda (key) (if (hash-key? values key) (hash-ref values key) (.call spec .base key)))))
+    .code: (lambda (key)
+             (let (found (hash-ref programs key missing-reverse-edit))
+               (if (eq? found missing-reverse-edit) (.call spec .code key) found)))
+    .base: (lambda (key)
+             (let (found (hash-ref values key missing-reverse-edit))
+               (if (eq? found missing-reverse-edit) (.call spec .base key) found)))))
 (def (revise spec codes (bases [])) (%revise spec codes bases #f))
 ;; Change finite support and code/base in one immutable batch. Removed keys lose
 ;; both bindings; newly supported keys never inherit latent old definitions.
@@ -1215,27 +1219,37 @@
         (length retired) retirement-readers)
       positions (or position-changes old-positions) frontier owned (%schedule-roster prior))))
 
+(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-value +empty+)
+
 ;; A cursor walks one provider's saved list of readers plus its edits.
 ;; The traversal owns the cursor and visited table; the schedule owns the rows.
-(defstruct reverse-cursor (insertions remaining base masked?) final: #t)
+;; Uses a zero-coroutine O(log N) left-spine stack over the added RBTree.
+(defstruct reverse-cursor ((stack :- :list) (remaining :- :fixnum) (base :- :list) (masked? :- :procedure)) final: #t)
 (def missing-reverse-edit (gensym 'missing-reverse-edit))
+(def (push-rbtree-left node (stack :- :list)) => :list
+  (let loop ((n node) (acc stack))
+    (if (eq? n +empty+) acc
+      (loop (Tree-left n) (cons n acc)))))
 (def (open-reverse-cursor (row :- reverse-bucket)) => reverse-cursor
   (def edited row.edited)
   (def added row.added)
   (def width (rbtree-size added))
   (def masked?
-    (if (= (rbtree-size edited) 1)
+    (if (fx= (rbtree-size edited) 1)
       (let (excluded (only-masked-owner edited)) (cut eq? excluded <>))
       (lambda (owner) (not (eq? (rbtree-ref edited owner missing-reverse-edit) missing-reverse-edit)))))
-  (make-reverse-cursor (and (positive? width) (in-rbtree-values added))
+  (make-reverse-cursor
+    (if (fx> width 0) (push-rbtree-left (RBTree-root added) '()) '())
     width row.base masked?))
 (def (reverse-cursor-empty? (cursor :- reverse-cursor)) => :boolean
-  (if (and (zero? cursor.remaining) (null? cursor.base)) #t #f))
+  (if (and (fx= cursor.remaining 0) (null? cursor.base)) #t #f))
 (def (reverse-cursor-pop! (cursor :- reverse-cursor))
-  (if (positive? cursor.remaining)
-    (using (source cursor.insertions :- Iterator)
-      (set! cursor.remaining (1- cursor.remaining))
-      (source.next!))
+  (if (fx> cursor.remaining 0)
+    (let* ((stack cursor.stack)
+           (node (car stack)))
+      (set! cursor.remaining (fx- cursor.remaining 1))
+      (set! cursor.stack (push-rbtree-left (Tree-right node) (cdr stack)))
+      (Tree-value node))
     (let (base cursor.base)
       (set! cursor.base (cdr base))
       (and (not ((reverse-cursor-masked? cursor) (car base))) (car base)))))

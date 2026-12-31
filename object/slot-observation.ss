@@ -13,7 +13,7 @@
 
 ;; The value store and signed reads retain one token. Public projections
 ;; receive copies. Only the private traversal key can borrow its spine.
-(defstruct owned-list (access copy) final: #t)
+(defstruct owned-list ((access :- :procedure) (copy :- :procedure)) final: #t)
 (def owned-list-access-key (cons 'owned-list 'access))
 ;; List metadata may own entry cells as well as the outer spine. The same
 ;; pure copier runs at capture and public projection; opaque values stay shared.
@@ -32,7 +32,7 @@
           (lambda (slot value) (hash-put! snapshot slot (%owned-list-value value)))
           store)
          snapshot)))
-(defstruct slot-read (receiver key revision instance value dependencies current? birth)
+(defstruct slot-read (receiver key (revision :- :fixnum) instance value (dependencies :- :list) (current? :- :procedure) birth)
   final: #t constructor: :init!)
 ;; Keep the public seven-argument raw constructor. It never mints provenance.
 (defmethod {:init! slot-read}
@@ -63,7 +63,7 @@
 ;; the existing collection for capture alone, or a scope with actual observers.
 ;; Capture alone allocates no extra context. parameterize still owns nesting,
 ;; exceptions, continuations and the standard inherited thread scope.
-(defstruct read-scope (frame observers prechecks inline-observer) final: #t)
+(defstruct read-scope (frame (observers :- :list) (prechecks :- :list) inline-observer) final: #t)
 ;; The standard dynamic parameter provides lexical restoration and inheritance.
 (def current-read-scope (make-parameter #f))
 (def (%current-slot-read-frame)
