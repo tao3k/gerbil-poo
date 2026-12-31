@@ -67,7 +67,9 @@
   (map-in-order check outputs results))
 ;; Only a procedure issued by this validator can supply its original target.
 ;; The weak key owns the provenance lifetime. Raw targets are never interned.
-(defstruct function-issuance (descriptor target check refuse policy reads) final: #t)
+(defstruct function-issuance
+  (descriptor (target :- :procedure) (check :- :procedure) (refuse :- :procedure) (policy :- :list) (reads :- :list))
+  final: #t)
 (def function-issuances (make-hash-table-eq weak-keys: #t))
 
 ;; A signature may expose mutable Scheme list spines. Snapshot the topology

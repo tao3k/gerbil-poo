@@ -4,7 +4,7 @@
 (export Computation. pure need read inspect deny failure map both choose
         make-success success? success-value error? error-kind error-key error-cause)
 (defstruct success (value) final: #t)
-(defstruct error (kind key cause) final: #t)
+(defstruct error ((kind :- :symbol) key cause) final: #t)
 (def (bind result (next :- :procedure)) (if (success? result) (next (success-value result)) result))
 (def (source (thunk :- :procedure)) (try (make-success (thunk)) (catch (cause) (make-error 'source #f cause))))
 (define-type (Computation. @ [] reads .evaluate))

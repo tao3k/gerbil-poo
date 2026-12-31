@@ -16,7 +16,7 @@
 (defstruct inference-solution (arguments queries expression ground) final: #t)
 ;; A bound descriptor carries its direct source revision. The private immutable
 ;; record is transport for ordinary metadata, not an arbitrary Type inclusion proof.
-(defstruct type-binding (descriptor revision) final: #t)
+(defstruct type-binding ((descriptor :- object) (revision :- :fixnum)) final: #t)
 ;; Stamp each compiled Type before compiling the next one or reading parameter
 ;; getters. Later directory callbacks must not turn a revised Type into a fresh
 ;; binding baseline. Reuse the ordinary compiler and Gerbil's ordered map.

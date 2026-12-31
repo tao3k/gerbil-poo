@@ -4,11 +4,11 @@
 (export shape call register contribute register-when erase patch check guard publish invoke prepare-shape
         certificate? snapshot conflict? conflict-position conflict-watch conflict-kind conflict-first-method
         failure? failure-stage failure-cause)
-(defstruct watch (kind value) final: #t)
-(defstruct change (kind path predicate method) final: #t)
-(defstruct certificate (snapshot watches) final: #t)
-(defstruct conflict (position watch kind first-method) final: #t)
-(defstruct failure (stage cause) final: #t)
+(defstruct watch ((kind :- :symbol) value) final: #t)
+(defstruct change ((kind :- :symbol) (path :- :list) predicate method) final: #t)
+(defstruct certificate (snapshot (watches :- :list)) final: #t)
+(defstruct conflict ((position :- :fixnum) (watch :- watch) (kind :- :symbol) first-method) final: #t)
+(defstruct failure ((stage :- :symbol) cause) final: #t)
 (def (snapshot (checked : certificate)) (certificate-snapshot checked))
 (def (shape orders) => watch
   (unless (and (list? orders) (andmap list? orders)) (error "invalid shape watch"))

@@ -58,7 +58,7 @@
              (if supported (hash-key? supported key)
                (%index-ref scheduled.ranks key #f))))
     #t #f))
-(defstruct failure (kind key) final: #t)
+(defstruct failure ((kind :- :symbol) key) final: #t)
 (def (keys! keys (seen #f))
   (unless (and (list? keys) (andmap symbol? keys)) (error "component keys must be symbols"))
   (delete-duplicates/hash keys table: (or seen (make-hash-table seed: (%graph-table-seed))) from-end?: #t))
@@ -82,10 +82,12 @@
 ;; materializes one Computation on demand, with a separately owned public row.
 (def declared-rows-slot (gensym 'declared-rows))
 (def declared-rows-access (cons 'declared-rows 'access))
-(defstruct %row-source (authorize) final: #t)
-(defstruct %packed-rows (names buckets offsets targets direction) final: #t)
+(defstruct %row-source ((authorize :- :procedure)) final: #t)
+(defstruct %packed-rows
+  ((names :- :vector) buckets (offsets :- :u32vector) (targets :- :u32vector) (direction :- :symbol))
+  final: #t)
 
-(def (%decode-ordinal-row (names :- :vector) offsets targets (owner :- :fixnum))
+(def (%decode-ordinal-row (names :- :vector) (offsets :- :u32vector) (targets :- :u32vector) (owner :- :fixnum))
   (def lo (u32vector-ref offsets owner))
   (let decode ((hi (u32vector-ref offsets (fx+ owner 1))) (row []))
     (if (fx= hi lo) row
@@ -388,7 +390,7 @@
 ;; An owned schedule saves each Computation's declared reads. Scheduling uses
 ;; those lists to order keys; value construction calls the evaluator later.
 (extern namespace: clan/poo/object %bind-current-slot-reads %register-slot-dependencies!)
-(defstruct %program (value row with-current) final: #t)
+(defstruct %program (value (row :- :list) (with-current :- :procedure)) final: #t)
 (defstruct %owned-source (keys programs bases) final: #t)
 (defstruct %revision (parent source changes roots checked footprints added retired retirement-readers) final: #t)
 (def (%schedule-revision-retirements (ticket : %revision))
@@ -442,7 +444,7 @@
     .base: (lambda (key) (and (symbol? key) (%index-ref source.bases key #f))))))
 ;; Stable source positions address persistent native dependency witnesses.
 ;; Unchanged children stay shared. Weak reverse links release retired parents.
-(defstruct %witness-tree (stamp left right evidence) final: #t)
+(defstruct %witness-tree ((stamp :- object) left right evidence) final: #t)
 (def (%witness-tree-current? tree) => :boolean
   (if (or (not tree) (zero? (object-revision (%witness-tree-stamp tree)))) #t #f))
 (def (%witness-span (width :- :fixnum) (minimum :- :fixnum))
@@ -894,7 +896,7 @@
 
 ;; A deletion owns only its mask and the path-copied active insertions.
 ;; The immutable base spine stays borrowed from the prior schedule.
-(defstruct reverse-bucket (base edited added next) final: #t)
+(defstruct reverse-bucket ((base :- :list) edited added (next :- :fixnum)) final: #t)
 (def (reverse-bucket-remove row (owner :- :symbol))
   (if (reverse-bucket? row)
     (using (row :- reverse-bucket)
@@ -1253,7 +1255,7 @@
     (let (base cursor.base)
       (set! cursor.base (cdr base))
       (and (not ((reverse-cursor-masked? cursor) (car base))) (car base)))))
-(defstruct affected-work (readers marked raw-marked frames tail receipt) final: #t)
+(defstruct affected-work (readers marked raw-marked (frames :- :list) (tail :- :pair) receipt) final: #t)
 (def (start-affected-work readers (receipt #f)) => affected-work
   (def marked (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def raw-readers (if (%index? readers) readers (interface-instance-object readers)))
@@ -1319,7 +1321,7 @@
 
 ;; One work state belongs to one admitted schedule. Its mutex protects only
 ;; frame updates and capture of the reached set, never a producer callback.
-(defstruct %invalidation (schedule work lock roots) final: #t)
+(defstruct %invalidation ((schedule :- %schedule) (work :- affected-work) lock roots) final: #t)
 (def (schedule-invalidation (scheduled : %schedule)) => %invalidation
   (def readers scheduled.reverse)
   (make-%invalidation scheduled

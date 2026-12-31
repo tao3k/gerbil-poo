@@ -13,8 +13,10 @@
         %revise-with-builder %rebuild-owned-support
         cache-invalidation cache-invalidate! %cache-replacement-invalidate!
         failure? failure-key failure-cause)
-(defstruct cache (source lookup evaluated retained scheduled base patch guards owned-run work) final: #t)
-(defstruct failure (key cause) final: #t)
+(defstruct cache
+  (source (lookup :- :procedure) (evaluated :- :list) retained scheduled base patch guards owned-run work)
+  final: #t)
+(defstruct failure ((key :- :symbol) cause) final: #t)
 ;; Expose one source-bound lookup; ordinary absence may itself be cached.
 (def (cache-ref (c : cache) key) ((cache-lookup c) key))
 (def (cache-reused (c : cache)) (force c.retained))

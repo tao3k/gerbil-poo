@@ -14,7 +14,7 @@
         inspection-draws inspection-attempts inspection-events inspection-counts
         inspection-truncated? inspection-cause inspection-current?)
 ;; Domain admission, measure and revision ownership remain explicit callbacks.
-(defstruct domain (accept measure current) final: #t)
+(defstruct domain (accept measure (current :- :procedure)) final: #t)
 ;; Reports retain exact execution configuration and observed source provenance.
 (defstruct report (status generator property specification seed cases size trial-size size-limit size-current shrink-budget
                    trial original counterexample attempts steps minimal? cause witness sources classify policy accepted discarded labels
@@ -200,7 +200,7 @@
   ((if (null? names) empty-report-formatter (prepare-report-diagnostics names)) report))
 ;; One invocation owns the latest confirmed witness and consumed proposals.
 ;; A callback error never installs its in-flight candidate as a false witness.
-(defstruct progress (best attempts steps) final: #t)
+(defstruct progress (best (attempts :- :fixnum) (steps :- :fixnum)) final: #t)
 ;; Admission, descent and falsity are short-circuiting judgments. Each callback
 ;; runs inside the same revision boundary; a refused candidate is still charged.
 (def (smaller-failure? (specification :- domain) (property :- :procedure) best value (current :- :procedure) (stop :- :procedure)) => :boolean

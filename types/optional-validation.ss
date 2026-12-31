@@ -96,7 +96,7 @@
 
 ;; Private tokens are immutable, snapshot-local Type identities, not names or
 ;; public sexp certificates. Aliases within one capture share a token.
-(defstruct catalog-type (descriptor name current stable sources) final: #t equal: #f)
+(defstruct catalog-type (descriptor name (current :- :procedure) stable (sources :- :list)) final: #t equal: #f)
 ;; One request owns its actually admitted directory tokens. Allocate storage only
 ;; when a dynamic token is observed; intrinsic-only judgments retain no directory.
 (def active-catalog-admission (make-parameter #f))
