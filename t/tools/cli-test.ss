@@ -1,9 +1,9 @@
-(export cli-test)
-
 (import
   :std/test
   (only-in :std/cli/getopt flag)
   :clan/poo/support/cli)
+
+(export cli-test)
 
 (def cli-test
   (test-suite "test suite for clan/poo/support/cli"

@@ -5,8 +5,8 @@
 
 ;;; Executable CLOS and separately scoped MOP-EXTENDED clause inventory.
 
-(import (only-in :clan/poo/object .o .ref)
-        (only-in :std/list/list find filter))
+(import (only-in :std/list/list find filter)
+        (only-in :clan/poo/object .o .ref))
 
 (export clos-clause-ledger clos-operator-ledger
         clos-required-rows clos-required-operators

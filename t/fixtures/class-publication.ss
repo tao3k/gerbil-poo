@@ -1,5 +1,4 @@
 ;;; Inherited Record defaults/computed methods, checked initialization and FUN.
-(export Transform BaseRecord LimitsRecord ServiceRecord InitializedRecord EnvelopeContract service-action)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -10,6 +9,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Transform BaseRecord LimitsRecord ServiceRecord InitializedRecord EnvelopeContract service-action)
 
 ;; One existing callable interface is reused by defaults, overrides and containers.
 (def Transform (Fun Integer <- Integer))

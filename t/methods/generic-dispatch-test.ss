@@ -3,8 +3,8 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
 ;;; Receiver generics, inherited method fragments, and multimethod dispatch.
-(import (only-in :clan/poo/type Any)
-        (only-in :std/test test-suite test-case check check-equal? check-exception)
+(import (only-in :std/test test-suite test-case check check-equal? check-exception)
+        (only-in :clan/poo/type Any)
         (only-in :clan/poo/object .o .get .ref)
         (only-in :clan/poo/object/declaration .declare declaration-forms object<-declaration-forms)
         (only-in :clan/poo/mop .defgeneric)

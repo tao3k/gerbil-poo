@@ -1,4 +1,3 @@
-(export public-api-test)
 (import (only-in :std/error Error? Error-message)
         (only-in :std/test test-suite test-case)
         (only-in :clan/poo/object .o .mix .get .call .setslot!
@@ -10,6 +9,8 @@
         (only-in :clan/poo/type Bool List OrFalse Tuple)
         (only-in :clan/poo/number Integer IntN UInt UIntN)
         (prefix-in :clan/poo/support/testing pbt.))
+
+(export public-api-test)
 
 (def OptionalQuota (OrFalse UInt))
 

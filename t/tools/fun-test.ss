@@ -1,11 +1,13 @@
 ;;; Concrete Identity and lawful wrapper operations under the shared FUN protocol.
-(export fun-test)
-(import (only-in :clan/poo/type validate TypeError? Function Bool) :std/test
-        (only-in :gerbil/expander core-import-module module-context-export module-export-name)
+(import (only-in :gerbil/expander core-import-module module-context-export module-export-name)
+        :std/test
+        (only-in :clan/poo/type validate TypeError? Function Bool)
         (only-in :clan/poo/fun Identity Wrapper. Wrap. IdWrap)
         (only-in :clan/poo/object .cc .call .set!)
         (only-in :clan/poo/number UInt Integer)
         (only-in :clan/poo/support/option some make-some some? some-value))
+
+(export fun-test)
 
 (def fun-test
   (test-suite "FUN identity and wrappers"

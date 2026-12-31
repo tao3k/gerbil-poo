@@ -5,15 +5,16 @@
 
 ;;; CLOS specializer, multi-dispatch, and standard-combination conformance.
 
-(import (only-in :clan/poo/type Type. element?) (only-in :std/test
+(import (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
+        (only-in :std/test
                  test-suite test-case check-equal? check-exception check)
         :std/error
+        (only-in :std/list/list foldl)
+        (only-in :clan/poo/type Type. element?)
         (only-in :clan/poo/object .o .ref .put! .all-slots object-slots $constant-slot-spec $constant-slot-spec?
                  .putslot! object-slots-set! object-supers-set! object-protocol-set! object-%overrides
                  replay-slot-reads! object-read-issued? object-instance object-revision hash<-object
                  depend-on-object! object-%precedence-list with-slot-dependencies)
-        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
-        (only-in :std/list/list foldl)
         (only-in :clan/poo/object/slot-observation call-with-slot-read-observer
                  slot-read-key slot-read-receiver slot-read-dependencies slot-read-value
                  %call-with-recorded-slot-reads)

@@ -1,5 +1,4 @@
 ;;; Typed products inherit the enclosing run's admission through ordinary modules.
-(export handoff-test product-row-test consuming-product-sampler generated-products-test service-classification-action service-corpus-action bounded-credit-result bounded-credit-action keyword-routing-action)
 (import :std/test :std/error :std/iter ../../object ../../mop ../../type ../../number ../../testing/type ../../testing/function
         (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property property.)
@@ -7,6 +6,8 @@
         (only-in ../../testing/generation-graph generation-refusal?)
         (prefix-in :clan/poo/testing/property/replay corpus.)
         (prefix-in (only-in ../../fun Observation.) fun.))
+
+(export handoff-test product-row-test consuming-product-sampler generated-products-test service-classification-action service-corpus-action bounded-credit-result bounded-credit-action keyword-routing-action)
 
 ;; A downstream error policy is separate from the typed request domain. Capture
 ;; recipe authority once, derive/wrap service Records through POO, and deliver the

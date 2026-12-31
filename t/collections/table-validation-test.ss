@@ -1,10 +1,11 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export table-selection-test table-validation-test)
 (import
+  (only-in :gerbil/runtime/mop slot-ref slot-set!)
   :std/test
   :std/error
   :std/iter
+  (only-in :std/list/alist aset arem alist?)
   (only-in :clan/poo/brace @@method)
   (only-in :clan/poo/fun Wrapper.)
   :clan/poo/object
@@ -17,9 +18,9 @@
   (only-in :clan/poo/trie SimpleTrie SimpleTrieSet Branch Leaf)
   (only-in :clan/poo/t/table-testing alist-table box-table)
   (prefix-in :clan/poo/t/fixtures/service-collection service.)
-  (only-in :gerbil/runtime/mop slot-ref slot-set!)
-  (only-in :std/list/alist aset arem alist?)
   (only-in :clan/poo/types/object-contract checked-action))
+
+(export table-selection-test table-validation-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (table-selection-test)

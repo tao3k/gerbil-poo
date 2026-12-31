@@ -1,4 +1,3 @@
-(export coordinator-interleaving-test coordinator-prepared-test coordinator-retry-test)
 (import :std/test :std/sync/channel :std/sync/threads
         :clan/poo/object :clan/poo/mop :clan/poo/brace
         (prefix-in :clan/poo/graph/construction cache.)
@@ -7,6 +6,8 @@
         (prefix-in :clan/poo/benchmarks/workloads/joint-topology service.)
         :clan/poo/benchmarks/workloads/joint-coordination-rounds :clan/poo/benchmarks/workloads/coordinator-rejoining
         :clan/poo/t/joint-coordination-cases)
+
+(export coordinator-interleaving-test coordinator-prepared-test coordinator-retry-test)
 ;; Private named state belongs to the supervisor; workers communicate by channel.
 (defstruct recovery (gate receipts threads failures restarts exits) final: #t)
 ;; Bounded handshakes expose stalled or misrouted recovery instead of sleeping.

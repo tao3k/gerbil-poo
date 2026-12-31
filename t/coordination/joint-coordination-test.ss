@@ -1,10 +1,10 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export coordinator-recovery-test coordinator-rejoining-test joint-concurrency-test joint-coordination-test)
 (import
   :std/test
   :std/sync/channel
   :std/sync/threads
+  (only-in :std/list/list foldl filter)
   :clan/poo/object
   :clan/poo/mop
   :clan/poo/brace
@@ -16,9 +16,10 @@
   :clan/poo/benchmarks/workloads/joint-coordination-rounds
   :clan/poo/t/joint-coordination-cases
   (prefix-in :clan/poo/benchmarks/workloads/joint-workers workers.)
-  (only-in :std/list/list foldl filter)
   :clan/poo/graph/feedback
   (prefix-in :clan/poo/benchmarks/workloads/joint-concurrency concurrent.))
+
+(export coordinator-recovery-test coordinator-rejoining-test joint-concurrency-test joint-coordination-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (coordinator-recovery-test)

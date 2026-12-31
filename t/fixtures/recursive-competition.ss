@@ -1,10 +1,11 @@
 ;;; Repeated approval invalidation and competing joint revisions over actual SCCs.
-(export transitions compete!)
 (import (runtime: :clan/poo/recursive/approvals)
         (prefix-in (only-in ../../recursive/approvals submit-sequence!) approvals.)
         (prefix-in ./recursive-approvals service.)
         (runtime: :clan/poo/t/fixtures/recursive-topology)
         (prefix-in (only-in ./recursive-topology crossed merged original split) topology.))
+
+(export transitions compete!)
 
 ;; Fresh policy objects keep each execution independent. Future proposals can be
 ;; carried to the next round and explicitly re-staged after a competing publication.

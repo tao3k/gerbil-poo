@@ -1,9 +1,10 @@
 ;;; Portable replay admission uses Gerbil data predicates and ordinary ports.
-(export copy-test-cases!)
 (import :std/test :std/error :std/iter
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.)
         (prefix-in :clan/poo/testing/property/replay replay.))
+
+(export copy-test-cases!)
 
 ;; Copy admission covers constructor identities, encoded envelopes and imported
 ;; data through the same public codec boundary; no private copier is exported.

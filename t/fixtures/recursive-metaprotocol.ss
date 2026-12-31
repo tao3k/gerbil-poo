@@ -1,5 +1,4 @@
 ;;; Positive metalevel feedback controls a safe, nonlocal service declaration chain.
-(export make-expander fragments build-service)
 (import ../../object
         ../../mop
         ../../number
@@ -11,6 +10,8 @@
         ../../object/reflection
         (runtime: :clan/poo/recursive/evaluation)
         (prefix-in (only-in ../../recursive/evaluation Interaction. request source-error value) recursive.))
+
+(export make-expander fragments build-service)
 ;; A real cyclic metadata component: typed expansion and reflection mutually
 ;; depend on each other, grounded by explicit seed. An unsupported cycle stays false.
 ;; cook selects the kernel from that least solution before self-hosted construction.

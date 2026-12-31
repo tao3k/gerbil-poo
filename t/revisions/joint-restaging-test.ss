@@ -1,8 +1,9 @@
-(export joint-restaging-test)
 (import :std/test :clan/poo/object :clan/poo/mop :clan/poo/brace :clan/poo/graph/feedback
         (prefix-in :clan/poo/graph/component/joint joint.) (prefix-in :clan/poo/graph/construction cache.)
         (prefix-in :clan/poo/benchmarks/workloads/joint-topology service.) (prefix-in :clan/poo/benchmarks/workloads/joint-receipts receipts.)
         (prefix-in :clan/poo/benchmarks/workloads/joint-workers workers.))
+
+(export joint-restaging-test)
 ;; Named private observations preserve receipt and whole-snapshot provenance.
 (defstruct observation (receipt snapshot failure) final: #t)
 ;; Reuse clean independent feedback through all actual SCC revisions.

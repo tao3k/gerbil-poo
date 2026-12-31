@@ -1,10 +1,11 @@
 #!/usr/bin/env -S gxi -:max-heap=2G,debug=q
 ;;; Source-only build support; never a POO runtime library dependency.
 ;;; Retain compiler resource cleanup through its public API; no second scheduler.
-(export test-build-spec test-build-partitions build-test-partition prefix-test-spec)
 (import :std/build-script (only-in :std/source this-source-file)
         (only-in :std/list/list append-map)
         (only-in "../support/compile-jobs.ss" call-with-build-jobs))
+
+(export test-build-spec test-build-partitions build-test-partition prefix-test-spec)
 
 ;; The C harness defaults to the debugging optimization level. Timed frozen
 ;; Graph kernels use the standard production host split without hardcoding -O2.

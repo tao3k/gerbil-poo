@@ -1,8 +1,9 @@
 ;;; Gerbil typed consumers composed with recursively checked POO service rows.
-(export make-sink sink-count admit-to-sink publish-from-sink)
 (import (only-in ../../support/base require-value) ../../object ../../mop
         ../../types/object-contract
         (prefix-in ./row-services rows.))
+
+(export make-sink sink-count admit-to-sink publish-from-sink)
 
 ;; Ordinary host state uses Gerbil's generated struct/class machinery directly.
 (defstruct %sink (count) final: #t)

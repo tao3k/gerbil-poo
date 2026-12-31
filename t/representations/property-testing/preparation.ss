@@ -1,5 +1,4 @@
 ;;; Typed preparation suites share the caller's original deterministic fixtures.
-(export make-preparation-suites)
 (import :std/test :std/error :std/iter :clan/poo/object :clan/poo/mop
         :clan/poo/type :clan/poo/number :clan/poo/testing/type :clan/poo/testing/function
         (prefix-in :clan/poo/testing/property/generator core.)
@@ -8,6 +7,8 @@
         (prefix-in (only-in :clan/poo/support/testing require-property-passed) standard.)
         (only-in :clan/poo/support/option some)
         (only-in :clan/poo/testing/generation-graph generation-refusal?))
+
+(export make-preparation-suites)
 
 ;; Build the four original suites in order, retaining the supplied fixture
 ;; procedures rather than copying generators or replacing any test callback.

@@ -1,10 +1,10 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export table-construction-test table-focus-test table-io-test table-normalization-test)
 (import
   :std/test
   :std/error
   :std/iter
+  :std/misc/ports
   :clan/poo/object
   :clan/poo/mop
   :clan/poo/type
@@ -18,8 +18,9 @@
   (only-in :clan/poo/support/base number-comparer)
   (prefix-in :clan/poo/t/fixtures/service-collection service.)
   (only-in :clan/poo/brace @@method)
-  :std/misc/ports
   (only-in :clan/poo/t/table-testing alist-table))
+
+(export table-construction-test table-focus-test table-io-test table-normalization-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (table-construction-test)

@@ -1,13 +1,21 @@
-(export fq-test test-cleanup!)
-
 (import
-  :std/assert :std/format
+  :std/assert
+  :std/format
   :std/iter
   :std/test
-  (only-in :clan/poo/benchmarks/closure-measure report-process-counters)
   :std/debug/DBG
-  :clan/poo/support/base :clan/poo/support/debug :clan/poo/support/testing
-  :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/type :clan/poo/brace :clan/poo/number/finite-field)
+  (only-in :clan/poo/benchmarks/closure-measure report-process-counters)
+  :clan/poo/support/base
+  :clan/poo/support/debug
+  :clan/poo/support/testing
+  :clan/poo/object
+  :clan/poo/mop
+  :clan/poo/number
+  :clan/poo/type
+  :clan/poo/brace
+  :clan/poo/number/finite-field)
+
+(export fq-test test-cleanup!)
 
 
 (def F_3^2 {(:: @ [F_q.]) .p: 3 .n: 2 .xn: #(1 1)})

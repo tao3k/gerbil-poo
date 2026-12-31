@@ -1,5 +1,4 @@
 ;;; Separate C compilation preserves the original private fixture scope.
-(export descriptor-inference-test)
 (import
   :std/test
   :std/error
@@ -15,6 +14,8 @@
   (prefix-in :clan/poo/t/fixtures/signature-service signature.)
   (prefix-in :clan/poo/benchmarks/workloads/polymorphic-services service.)
   :clan/poo/number)
+
+(export descriptor-inference-test)
 
 ;; Construct the same exported suite once; cases and callback scopes are unchanged.
 (defvalues (descriptor-inference-test)

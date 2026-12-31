@@ -1,5 +1,4 @@
 ;;; Functional TODO chain: checked classes, nested optics and receiver-local fallback.
-(export Account Service make-service revise-service report revision-action)
 (import ../../object
         ../../mop
         ../../number
@@ -7,6 +6,8 @@
         (only-in ../../type Symbol define-type)
         (runtime: :clan/poo/fun)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Account Service make-service revise-service report revision-action)
 ;; Typed fields are checked before this construction hook enforces the cross-field law.
 (define-type (Account @ Class.)
   slots: =>.+ {capacity: {type: Integer} used: {type: Integer}}

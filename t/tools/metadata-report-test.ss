@@ -1,7 +1,12 @@
+(import (only-in :gerbil/runtime/loader list-modules)
+        :std/test
+        :std/iter
+        (only-in :std/list/list-builder with-list-builder)
+        :clan/poo/benchmarks/closure-measure
+        (prefix-in (only-in :clan/poo/benchmarks/metadata-report sources phases rounds repetitions) benchmark.)
+        (only-in :clan/poo/benchmarks/metadata-report check-study))
+
 (export metadata-report-test test-setup!)
-(import :std/test :std/iter (only-in :std/list/list-builder with-list-builder)
-        (only-in :gerbil/runtime/loader list-modules) :clan/poo/benchmarks/closure-measure
-        (prefix-in (only-in :clan/poo/benchmarks/metadata-report sources phases rounds repetitions) benchmark.) (only-in :clan/poo/benchmarks/metadata-report check-study))
 ;; Six helper families now share five real compiled owners. Check their actual
 ;; lexical expansion owners, not names of deleted standalone test modules.
 (def private-helper-owners

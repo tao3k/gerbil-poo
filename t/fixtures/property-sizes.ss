@@ -1,8 +1,9 @@
 ;;; Size control retains static input ownership and the existing lazy sample tree.
-(export size-test-cases! collection-source-test-cases!)
 (import :std/test :std/error :std/iter
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.))
+
+(export size-test-cases! collection-source-test-cases!)
 
 ;; Wrap a known producer through ordinary static combinators. Open selection is
 ;; tested separately because unselected branches are not fixed participants.

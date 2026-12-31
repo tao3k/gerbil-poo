@@ -1,5 +1,4 @@
 ;;; Finite cyclic objects, positive computed facts and memoized bounded requests.
-(export Handler program registry build close-service envelope service-action)
 (import ../../object
         ../../mop
         ../../number
@@ -21,6 +20,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts config.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Handler program registry build close-service envelope service-action)
 
 ;; Functions receive explicit recursive session state; no mutable memo is hidden
 ;; in a supposedly pure getter or shared between unrelated program owners.

@@ -1,12 +1,23 @@
 ;;; Runnable model-driven collection properties; use the ordinary std/test runner.
-(export collection-request-action service-factory-action service-value-generator service-batch-action map-service-action map-service-tests handoff rolling-upgrade optimistic-aba collection-properties-test)
-(import (only-in ./property-products make-prepared-children) (prefix-in (only-in ../../fun Observation.) fun.)
-        (prefix-in :clan/poo/testing/property/generator core.) :std/test :std/error :std/iter (only-in :std/list/list take delete-duplicates/hash)
+(import :std/test
+        :std/error
+        :std/iter
+        (only-in :std/list/list take delete-duplicates/hash)
+        (only-in ./property-products make-prepared-children)
+        (prefix-in (only-in ../../fun Observation.) fun.)
+        (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property property.)
         (prefix-in :clan/poo/testing/property/replay replay.)
-        ../../object ../../mop ../../type ../../number ../../testing/type ../../support/option
+        ../../object
+        ../../mop
+        ../../type
+        ../../number
+        ../../testing/type
+        ../../support/option
         (only-in ../../testing/generation-graph generation-refusal?)
         ./collection-testing)
+
+(export collection-request-action service-factory-action service-value-generator service-batch-action map-service-action map-service-tests handoff rolling-upgrade optimistic-aba collection-properties-test)
 
 ;; Each example declares its domain prefix and the fault it must discover.
 ;; The same trace protocol supplies random tails, dependency repair and replay.

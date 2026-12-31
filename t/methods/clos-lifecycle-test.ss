@@ -5,18 +5,18 @@
 
 ;;; POO CLOS class, slot, and instance lifecycle conformance.
 
-(import (only-in :std/test
+(import (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
+        (only-in :std/test
                  test-suite test-case check-equal? check-exception check)
+        :std/error
         (only-in :clan/poo/object .ref .o .get .put! .putslot! $thunk-slot-spec .slot? object? object-revision
                  replay-slot-reads! object-read-issued? object-%instance)
         (only-in :clan/poo/mop clos-instance?)
         (only-in :clan/poo/object/slot-observation
           call-with-slot-read-observer without-observation %slot-read-active?)
-        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
         (only-in :clan/poo/mop/clos/objects make-invocation-frame)
         (only-in :clan/poo/number Integer)
         (only-in :clan/poo/type Record Type. Type define-type element? Any validate TypeError? Bool Fun)
-        :std/error
         :clan/poo/mop)
 
 (export clos-lifecycle-test)

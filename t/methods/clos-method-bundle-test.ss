@@ -3,12 +3,13 @@
 ;;;
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
-(import (only-in :clan/poo/type element?) :std/test
+(import :std/test
+        (only-in :std/error Error? Error-message)
+        (only-in :std/sync/threads thread-join!/error)
+        (only-in :clan/poo/type element?)
         (only-in :clan/poo/object .def .o .ref seal-object! object-revision
                  replay-slot-reads!)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads)
-        (only-in :std/error Error? Error-message)
-        (only-in :std/sync/threads thread-join!/error)
         :clan/poo/mop)
 
 (export clos-method-bundle-test)

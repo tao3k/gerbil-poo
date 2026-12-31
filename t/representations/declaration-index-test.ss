@@ -1,14 +1,22 @@
 ;;; Effective metadata indexing preserves source guards and public snapshot ownership.
-(export declaration-index-test)
-(import (prefix-in (only-in :gerbil/runtime/mop slot-ref) runtime.) :std/test :std/error :std/iter
+(import (prefix-in (only-in :gerbil/runtime/mop slot-ref) runtime.)
         (only-in :gerbil/runtime/gambit string->uninterned-symbol)
-        :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/object/reflection
-        :clan/poo/object/prototype-map :clan/poo/object/slot-observation
+        :std/test
+        :std/error
+        :std/iter
+        :clan/poo/object
+        :clan/poo/mop
+        :clan/poo/number
+        :clan/poo/object/reflection
+        :clan/poo/object/prototype-map
+        :clan/poo/object/slot-observation
         (only-in :clan/poo/type List Fun TypeError?)
         (only-in :clan/poo/object/slot-layout make-slot-cache)
         (only-in :clan/poo/benchmarks/prototype-map-benchmark reference-reflection reference-read-slot)
         (prefix-in :clan/poo/benchmarks/workloads/representation-service service.)
         (prefix-in :clan/poo/benchmarks/workloads/inherited-services inherited.))
+
+(export declaration-index-test)
 
 ;; Construct one current typed constant; source edits use the existing Slot protocol.
 (def (descriptor n (hidden? #f)) (.new Slot type: Integer constant: n hidden: hidden?))

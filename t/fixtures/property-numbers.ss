@@ -1,9 +1,10 @@
 ;;; Numeric profiles reuse ordinary products, source scopes and replay codecs.
-(export rational-test-cases! integer-range-test-cases!)
 (import :std/test :std/error :std/iter
   (prefix-in :clan/poo/testing/property/generator g.)
   (prefix-in :clan/poo/testing/property p.)
   (prefix-in :clan/poo/testing/property/replay r.))
+
+(export rational-test-cases! integer-range-test-cases!)
 
 ;; A ratio is a numeric value; its normalized numerator/denominator supply one
 ;; natural rank and one value-shrink policy, not a floating representation oracle.

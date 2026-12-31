@@ -1,5 +1,4 @@
 ;;; Finite named schemas, heterogeneous tuples and lists in one FUN workflow.
-(export TaskSchema BatchSchema batch-action)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -10,6 +9,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export TaskSchema BatchSchema batch-action)
 
 ;; A finite named-field schema uses the existing structural descriptor. Its
 ;; obligation sees the normalized callback; no separate schema DSL is needed.

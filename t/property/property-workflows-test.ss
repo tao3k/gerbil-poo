@@ -1,5 +1,4 @@
 ;;; Downstream PBT workflows use records, ordinary ports and the standard TestSuite.
-(export property-workflows-test main)
 (import :std/test :std/error :std/iter :std/io/tempfile
         (only-in :std/source this-source-file this-source-path)
         (only-in :std/misc/process run-process) (only-in :std/misc/ports read-all-as-lines)
@@ -7,6 +6,8 @@
         (prefix-in :clan/poo/testing/property/generator g.)
         (prefix-in :clan/poo/testing/property p.)
         (prefix-in :clan/poo/testing/property/replay r.))
+
+(export property-workflows-test main)
 ;; The same explicit domain is used before and after serializing a counterexample.
 (def integer-domain (p.make-specification exact-integer? abs))
 ;; Portable identity names the application's format, specification and generator.

@@ -1,5 +1,4 @@
 ;;; Multiple named coordinators recover repeatedly around one continuing publication.
-(export coordinate-interleaving!)
 (import ../../object
         ../../mop
         (prefix-in ../../recursive/coordination coordination.)
@@ -8,6 +7,8 @@
         (runtime: :clan/poo/recursive/publication)
         (prefix-in (only-in ../../recursive/publication snapshot snapshot-metadata) publication.)
         (prefix-in ./recursive-approvals service.))
+
+(export coordinate-interleaving!)
 
 ;; Reuse the existing service staging Reader; the coordinator adds only its fence.
 (def (stage prepare! policy)

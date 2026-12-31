@@ -1,8 +1,9 @@
 ;;; Bounded rejection sampling and retained source ownership through retries.
-(export filter-test-cases! proposal-test-cases! delay-test-cases! resumed-delay-test-cases! composed-delay-test-cases!)
 (import :std/test :std/error :std/iter
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.))
+
+(export filter-test-cases! proposal-test-cases! delay-test-cases! resumed-delay-test-cases! composed-delay-test-cases!)
 
 ;; Revise an earlier rejected branch from a later stage. The consumer must never
 ;; run after that stage returns normally; all composition uses the public algebra.

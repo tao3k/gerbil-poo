@@ -1,5 +1,11 @@
-(export feedback-graph-test main)
-(import :std/test :std/iter :gerbil/runtime/gambit
+(import :gerbil/runtime/gambit
+        (prefix-in (only-in :gerbil/runtime/mop object-class slot-ref slot-set! &class-type-interface
+                           &class-type-slot-table class-slot-offset) runtime.)
+        (only-in :gerbil/runtime/table symbolic-table-set!)
+        (only-in :gerbil/runtime/hash HashTable::interface)
+        (only-in :gerbil/runtime/interface interface-instance-object &interface-descriptor-index prototype-table-table)
+        :std/test
+        :std/iter
         (only-in :std/error Error-message)
         (only-in :std/list/list filter foldl delete-duplicates/hash take drop)
         (only-in :clan/poo/benchmarks/closure-measure measure)
@@ -7,17 +13,21 @@
         (only-in :clan/poo/object/read-route gc-table-route-current?)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads
                  slot-read-receiver slot-read-key)
-        (prefix-in (only-in :gerbil/runtime/mop object-class slot-ref slot-set! &class-type-interface
-                           &class-type-slot-table class-slot-offset) runtime.)
-        (only-in :gerbil/runtime/table symbolic-table-set!)
-        (only-in :gerbil/runtime/hash HashTable::interface)
-        (only-in :gerbil/runtime/interface interface-instance-object &interface-descriptor-index prototype-table-table)
-        :clan/poo/object :clan/poo/mop :clan/poo/brace :clan/poo/support/option :clan/poo/graph/feedback :clan/poo/graph/feedback/cache
-        :clan/poo/mop/generalized-closure (prefix-in :clan/poo/graph/scc scc.)
-        (prefix-in :clan/poo/graph/schedule graph.) (prefix-in :clan/poo/graph/computation code.)
+        :clan/poo/object
+        :clan/poo/mop
+        :clan/poo/brace
+        :clan/poo/support/option
+        :clan/poo/graph/feedback
+        :clan/poo/graph/feedback/cache
+        :clan/poo/mop/generalized-closure
+        (prefix-in :clan/poo/graph/scc scc.)
+        (prefix-in :clan/poo/graph/schedule graph.)
+        (prefix-in :clan/poo/graph/computation code.)
         (prefix-in :clan/poo/graph/construction cache.)
         (prefix-in :clan/poo/benchmarks/workloads/component-services service.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export feedback-graph-test main)
 (extern namespace: clan/poo/graph/feedback group-code)
 (extern (start-owned-cache-quotient clan/poo/graph/construction#%start-owned-quotient))
 ;; Inspect physical work at the existing group materializer, not sampled timings.

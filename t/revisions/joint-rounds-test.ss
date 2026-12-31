@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Static record definitions retain their original module-level type bindings.
-(export joint-rounds-test joint-topology-test)
 (import
   :std/test
   :std/sync/channel
@@ -17,6 +16,8 @@
   (prefix-in :clan/poo/graph/computation code.)
   (prefix-in :clan/poo/graph/scc scc.)
   (prefix-in :clan/poo/benchmarks/workloads/joint-topology joint-topology.service.))
+
+(export joint-rounds-test joint-topology-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (joint-rounds-test)

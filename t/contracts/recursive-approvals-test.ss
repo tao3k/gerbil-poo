@@ -1,9 +1,9 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export recursive-approvals-test recursive-competition-test recursive-coordination-test recursive-migration-test recursive-publication-test recursive-recovery-test recursive-restaging-test recursive-revision-test)
 (import
   :std/test
   :std/error
+  (only-in :std/list/list take drop)
   :clan/poo/object
   :clan/poo/mop
   :clan/poo/number
@@ -15,7 +15,6 @@
   (prefix-in :clan/poo/t/fixtures/recursive-approvals recursive-approvals.service.)
   (prefix-in :clan/poo/t/fixtures/recursive-topology recursive-approvals.topology.)
   (prefix-in :clan/poo/mop/declarative-metadata metadata.)
-  (only-in :std/list/list take drop)
   (prefix-in :clan/poo/recursive/publication recursive-competition.publication.)
   (prefix-in :clan/poo/t/fixtures/recursive-approvals recursive-competition.service.)
   (prefix-in :clan/poo/t/fixtures/recursive-competition recursive-competition.workflow.)
@@ -43,6 +42,8 @@
   :clan/poo/types/object-contract
   (prefix-in :clan/poo/t/fixtures/recursive-revision recursive-revision.service.)
   (prefix-in :clan/poo/benchmarks/workloads/contract-publication recursive-revision.publication.))
+
+(export recursive-approvals-test recursive-competition-test recursive-coordination-test recursive-migration-test recursive-publication-test recursive-recovery-test recursive-restaging-test recursive-revision-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (recursive-approvals-test)

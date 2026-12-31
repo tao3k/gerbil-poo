@@ -1,5 +1,4 @@
 ;;; Explicit coordinator recovery shares one recursive graph/approval publication.
-(export coordinate-recovery!)
 (import ../../object
         ../../mop
         (runtime: :clan/poo/recursive/approvals)
@@ -7,6 +6,8 @@
         (runtime: :clan/poo/recursive/publication)
         (prefix-in (only-in ../../recursive/publication snapshot snapshot-metadata) publication.)
         (prefix-in ./recursive-approvals service.))
+
+(export coordinate-recovery!)
 
 ;; observer-for receives (round, install/retry) and returns an existing FUN reader.
 ;; exited receives (round, failed/recovered, outcome-thunk, closed-operations).

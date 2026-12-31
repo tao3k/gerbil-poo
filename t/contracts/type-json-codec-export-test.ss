@@ -1,8 +1,6 @@
 ;;; Verify `:clan/poo/type` directly re-exports JSON/S-exp codec generics
 ;;; (`<-json`, `json<-`, `sexp<-`, `:sexp`) so contract-driven JSON decoding
 ;;; and validation need not import `:clan/poo/mop` (and its CLOS subsystem).
-(export type-json-codec-export-test)
-
 (import :std/test
         :std/encoding/json
         (only-in :clan/poo/object .o .ref .@ .+)
@@ -11,6 +9,8 @@
                  validate element? TypeError?
                  :sexp sexp<- json<- <-json)
         (only-in :clan/poo/number Integer Real))
+
+(export type-json-codec-export-test)
 
 (def ModeType (Union (Exactly "alpha") (Exactly "beta")))
 

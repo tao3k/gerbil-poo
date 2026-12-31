@@ -1,5 +1,4 @@
 ;;; Multiple SCC merges/splits, shared migration and computed-reader changes.
-(export names original merged split crossed primary secondary peer-recipes report initial envelope publish-action)
 (import :std/iter
         (only-in :std/list/list foldl filter)
         ../../object
@@ -14,6 +13,8 @@
         (prefix-in ./recursive-migration service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export names original merged split crossed primary secondary peer-recipes report initial envelope publish-action)
 
 ;; All service keys remain stable while their peer SCCs and shared providers change.
 (def names '(ingress auth billing ledger index cache notify delivery))

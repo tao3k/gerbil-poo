@@ -1,5 +1,4 @@
 ;;; Automatic mutually recursive descriptors, shared children and checked FUN use.
-(export carrier-tree-test observer-tree-tests opaque-tree-tests edge-tree-tests Tree Message Batch tree-tests tree-total source-tree-tests preparation-tree-tests JournalCommand JournalObservation journal-observation tagged-journal-tests)
 (import :std/test :std/error :std/iter
         (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property/replay corpus.)
@@ -12,6 +11,8 @@
         (runtime: :clan/poo/recursive/evaluation)
         (prefix-in (only-in ../../recursive/evaluation Generator. bind map-interaction request
                    solve value value-result value?) recursive.))
+
+(export carrier-tree-test observer-tree-tests opaque-tree-tests edge-tree-tests Tree Message Batch tree-tests tree-total source-tree-tests preparation-tree-tests JournalCommand JournalObservation journal-observation tagged-journal-tests)
 
 ;; Integer leaves and recursive lists admit a base even at shallow depth. The
 ;; compiler discovers this knot by descriptor identity instead of unfolding it.

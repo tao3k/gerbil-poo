@@ -1,10 +1,14 @@
 ;;; Fixed-product generation, domain observation and source-refusal examples.
-(export make-prepared-children iterator-preparation-test-cases! function-request-test-cases! diagnostic-binding-test-cases! product-test-cases! product-row-test-cases!)
-(import :std/test :std/error :std/iter :std/interface
-        (only-in :gerbil/runtime/gambit type-exception?)
+(import (only-in :gerbil/runtime/gambit type-exception?)
+        :std/test
+        :std/error
+        :std/iter
+        :std/interface
         (prefix-in :clan/poo/testing/property/test assertion.)
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.))
+
+(export make-prepared-children iterator-preparation-test-cases! function-request-test-cases! diagnostic-binding-test-cases! product-test-cases! product-row-test-cases!)
 
 ;; Immutable-field seed/tree oracle, independent of the benchmark control; not a runtime
 ;; compatibility path. It reconstructs the former retained bind/map algebra.

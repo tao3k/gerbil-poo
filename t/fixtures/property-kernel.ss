@@ -1,6 +1,9 @@
 ;;; Independent-library examples: standard Gerbil plus the generic testing modules.
-(export property-kernel-test)
-(import (prefix-in :clan/poo/testing/property/test assertion.) :std/test :std/error :std/iter (only-in :std/list/list take drop)
+(import :std/test
+        :std/error
+        :std/iter
+        (only-in :std/list/list take drop)
+        (prefix-in :clan/poo/testing/property/test assertion.)
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.)
         (prefix-in :clan/poo/testing/property/model model.)
@@ -11,6 +14,8 @@
         (only-in ./property-replay copy-test-cases!)
         (only-in ./property-sizes size-test-cases! collection-source-test-cases!)
         (only-in ./property-traces trace-request-test-cases! trace-fixture-test-cases! trace-owned-test-cases! trace-lazy-test-cases! trace-draw-test-cases! trace-sequence-test-cases! trace-action-test-cases!))
+
+(export property-kernel-test)
 
 ;; A dependent packet exposes its generated count and its matching payload.
 (defstruct packet (count payload) final: #t)

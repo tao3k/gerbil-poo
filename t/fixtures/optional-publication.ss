@@ -1,5 +1,4 @@
 ;;; Optional typed plugin pipeline through existing JSON, FUN and publication.
-(export Transform PipelineSchema pipeline-action)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -10,6 +9,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Transform PipelineSchema pipeline-action)
 
 ;; Application-approved callable interface; TypeValuePair remains an open Type
 ;; carrier, while this particular consumer explicitly owns its accepted interface.
