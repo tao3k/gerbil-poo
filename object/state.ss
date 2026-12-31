@@ -11,6 +11,7 @@
         object-state-revision
         object-state-sealed?
         object-state-sealed?-set!
+        object-state-misses
         depend-on-state!
         depend-on-slot-miss!
         invalidate-state!
@@ -94,10 +95,12 @@
 ;; Graph checks finish before the first clear; diamonds still commit once each.
 (def (invalidate-state! root (state :- object-state) (check : :procedure) (clear : :procedure) (edited-slot #f))
   (check root state)
-  (if (not state.dependents) (clear-state! root state clear)
-    ((prepare-invalidation (list (cons root state))
-       (lambda (owner child-state) (unless (eq? owner root) (check owner child-state)))
-       clear (and edited-slot (lambda (_) edited-slot))))))
+  (let (deps state.dependents)
+    (if (or (not deps) (fx= (hash-length deps) 0))
+      (clear-state! root state clear)
+      ((prepare-invalidation (list (cons root state))
+         (lambda (owner child-state) (unless (eq? owner root) (check owner child-state)))
+         clear (and edited-slot (lambda (_) edited-slot)))))))
 
 ;; Validate the current affected closure before advancing any revisions.
 ;; Only the first step of an explicitly scoped direct edit filters edges.
@@ -147,10 +150,12 @@
             (unless (and prepared (eq? prepared child-state))
               (error "dependency graph changed during invalidation"))))))
     (for-each (lambda (entry)
-                (let ((index (object-state-dependents (cdr entry)))
-                      (visited (hash-get seen (car entry))))
+                (let (index (object-state-dependents (cdr entry)))
                   (when index
-                    (set! checked-slot (and (scoped-visit? visited) (scoped-visit-slot visited)))
+                    (set! checked-slot
+                      (and root-slot
+                           (let (visited (hash-get seen (car entry)))
+                             (and (scoped-visit? visited) (scoped-visit-slot visited)))))
                     (hash-for-each check-edge! index))))
               affected)
     (lambda ()

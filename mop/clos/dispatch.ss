@@ -5,11 +5,13 @@
 
 ;;; Multi-argument applicability, specificity and standard method combination.
 
-(import :clan/poo/object
-        (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/list/list filter filter-map find flatten1 length=? duplicates)
+(import (only-in :std/list/list filter filter-map find flatten1 length=? duplicates)
         (only-in :std/hash/misc hash-remove!)
-        ./types ./objects ./method-combination
+        :clan/poo/object
+        (only-in :clan/poo/mop/prototype element?)
+        ./types
+        ./objects
+        ./method-combination
         ./funcs
         (only-in ./lambda-list clos-rest-arguments)
         (only-in :clan/poo/object/read-projection owned-read-open! owned-read-method! owned-read-hook-owner!))
@@ -31,7 +33,9 @@
         dispatch-publication-positions dispatch-publication-order
         dispatch-publication-after dispatch-publication-after-execution)
 (extern namespace: clan/poo/mop/clos/funcs clos-distances-before?)
-(extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?)
+(extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?
+        %clos-pure-dispatch-cache %start-pure-dispatch-cache %revoke-pure-dispatch-cache!
+        %stock-clos-validators-current? %quiet-clos-dispatch?)
 (extern namespace: clan/poo/object/slot-observation %call-with-private-slot-read-prefix)
 (extern namespace: clan/poo/object %ref-owned-list %prepared-vector-slot-ref compute-object-precedence!
         object-construction-current? %call-with-fresh-slot-read-group)
@@ -99,12 +103,19 @@
     (else #f)))
 
 (def (method-distances (method : object) (arguments : :list)) => (Maybe :vector)
-  (let (distances
-        (map specializer-distance
-             (%ref-owned-list method 'specializers)
-             arguments))
-    (and (andmap (lambda (distance) (if distance #t #f)) distances)
-         (list->vector distances))))
+  (let* ((specs (%ref-owned-list method 'specializers))
+         (len (length specs))
+         (vec (make-vector len #f)))
+    (using (vec :- :vector)
+      (let loop ((ss specs) (as arguments) (i 0) (ok? #t))
+        (if (or (null? ss) (null? as))
+          (and ok? vec)
+          (let (d (specializer-distance (car ss) (car as)))
+            (if d
+              (begin
+                (vector-set! vec i d)
+                (loop (cdr ss) (cdr as) (fx+ i 1) ok?))
+              (loop (cdr ss) (cdr as) (fx+ i 1) #f))))))))
 
 ;;; Gerbil std owns the stable O(n log n) merge sort. Equal method distances
 ;;; retain source-generation order without the former insertion-sort O(n²).
@@ -249,7 +260,7 @@
     (owned-read-hook-owner! protocol)
     (if (not hook)
       ranked
-      (let* ((methods (begin (owned-read-open!) (hook generic arguments (map car ranked))))
+      (let* ((methods (begin (%revoke-pure-dispatch-cache!) (owned-read-open!) (hook generic arguments (map car ranked))))
              (lookup-ranked (ranked-method-lookup generic ranked)))
         (unless (and (list? methods)
                      (andmap
@@ -287,6 +298,7 @@
                 (after (clos-methods-with-qualifier ranked 'after)))
            (%prepare-effective-method generic arguments around before primary after))))
       ((short)
+       (%revoke-pure-dispatch-cache!)
        (owned-read-open!)
        (%prepare-effective-method
         generic arguments
@@ -296,6 +308,7 @@
           (clos-short-qualifier (.ref combination 'identity)))
         '()))
       ((long)
+       (%revoke-pure-dispatch-cache!)
        (owned-read-open!)
        (let ((builder (.ref combination 'effective-builder))
              (groups (clos-partition-long-methods generic ranked)))
@@ -334,7 +347,7 @@
                 (cond
                   (direct direct)
                   (hook
-                   (begin (owned-read-open!)
+                   (begin (%revoke-pure-dispatch-cache!) (owned-read-open!)
                      ;; An open hook receives a checked default and its return
                      ;; is checked again below, even if it returns that object.
                      (hook generic arguments (map car ranked)
@@ -627,9 +640,9 @@
 (def (invoke (method : object) (effective-method : object) (arguments : :list) next qualifier)
   (def body (.ref method 'body))
   (owned-read-method! body method)
-  (apply body
-         (make-invocation-frame effective-method arguments next qualifier method)
-         arguments))
+  (let (frame (make-invocation-frame effective-method arguments next qualifier method))
+    (%revoke-pure-dispatch-cache!)
+    (apply body frame arguments)))
 
 ;;; Auxiliary return values are discarded without collapsing or inspecting the
 ;;; number of Scheme values produced.
@@ -739,7 +752,11 @@
 
 (def (clos-call generic-source . arguments)
   (%with-slot-read-registration-interval
-    (lambda () (call-generic generic-source arguments #f))))
+    (lambda ()
+      (if (and (%quiet-clos-dispatch?) (%stock-clos-validators-current?))
+        (parameterize ((%clos-pure-dispatch-cache (%start-pure-dispatch-cache)))
+          (call-generic generic-source arguments #f))
+        (call-generic generic-source arguments #f)))))
 
 (def (%call-default-lifecycle (generic : object) (entry : :procedure) . arguments)
   (%with-slot-read-registration-interval
@@ -765,12 +782,17 @@
     (owned-read-hook-owner! generic-value)
     (let (effective-method (select-effective-method generic-value arguments evidence))
       (if (not effective-method)
-        (clos-no-applicable-method generic-value arguments)
-        (if (procedure? effective-method) (effective-method)
+        (begin (%revoke-pure-dispatch-cache!)
+               (clos-no-applicable-method generic-value arguments))
+        (if (procedure? effective-method)
+          (begin (%revoke-pure-dispatch-cache!) (effective-method))
           (if (.ref effective-method 'executor)
-            ((.ref effective-method 'executor) effective-method)
+            (begin (%revoke-pure-dispatch-cache!)
+                   ((.ref effective-method 'executor) effective-method))
             (case (.ref (.ref generic-value 'method-combination) 'kind)
-              ((short) (execute-short-effective-method effective-method))
+              ((short)
+               (%revoke-pure-dispatch-cache!)
+               (execute-short-effective-method effective-method))
               (else (execute-standard-effective-method effective-method generic-value)))))))))
 
 (def (clos-funcall function-name . arguments)

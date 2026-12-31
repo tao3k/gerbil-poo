@@ -8,7 +8,8 @@
 (export class-diagnostics class-shape class-slot-shape class-slot-validate class-validation-fields validate-class
         with-present-slot required-slots?)
 
-(extern namespace: clan/poo/object %prepared-slot-present? %prepared-vector-slot-ref)
+(extern namespace: clan/poo/object %prepared-slot-present? %prepared-vector-slot-ref
+        %fast-present-slot-ref %fast-present-slot-ref/borrow)
 
 ;; Query POO's prepared method table. Cold and bootstrap receivers, observed
 ;; checks and unknown table adapters use the ordinary reflective path.
@@ -20,9 +21,23 @@
 
 ;; Default Slot membership and fixed field contracts share ordinary POO reads.
 ;; Prepared local presence can use the existing Slot index when unobserved.
-(defrules with-present-slot ()
+(defrules with-present-slot (%ref-owned-list)
   ((_ (value candidate name) present absent)
-   (with-present-slot (value candidate name read: .ref) present absent))
+   (let ((receiver candidate) (key name))
+     (let (fast (%fast-present-slot-ref receiver key))
+       (if (not (eq? fast absent-value))
+         (let (value fast) present)
+         (if (or (%prepared-local-slot? receiver key) (.slot? receiver key))
+           (let (value (.ref receiver key)) present)
+           absent)))))
+  ((_ (value candidate name read: %ref-owned-list) present absent)
+   (let ((receiver candidate) (key name))
+     (let (fast (%fast-present-slot-ref/borrow receiver key))
+       (if (not (eq? fast absent-value))
+         (let (value fast) present)
+         (if (or (%prepared-local-slot? receiver key) (.slot? receiver key))
+           (let (value (%ref-owned-list receiver key)) present)
+           absent)))))
   ((_ (value candidate name read: reader) present absent)
    (let ((receiver candidate) (key name))
      (if (or (%prepared-local-slot? receiver key) (.slot? receiver key))

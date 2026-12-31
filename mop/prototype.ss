@@ -4,10 +4,7 @@
 ;; as an instance is a type descriptor.
 
 ;; Raw delivery forwards an observer event. Issuance belongs to the object.
-(import ../object/slot-observation
-        ../types/value-diagnostics
-        ../types/function-signature
-        ../types/class-validation
+(import (prefix-in (only-in :gerbil/core @method) @)
         (only-in :std/error deferror-class defraise/context)
         (only-in :std/list/list-builder with-list-builder)
         (only-in :std/list/list pop! append-map foldr delete-duplicates/hash)
@@ -16,6 +13,10 @@
               (only-in :std/list/alist plist->alist))
         (only-in :std/values list->values)
         (only-in :std/func compose)
+        ../object/slot-observation
+        ../types/value-diagnostics
+        ../types/function-signature
+        ../types/class-validation
         (only-in ../support/base λ nest invalid)
         (only-in ../support/io u8vector<-<-marshal <-u8vector<-unmarshal
            marshal<-u8vector<- unmarshal<-<-u8vector
@@ -33,7 +34,6 @@
            NoApplicableMethod? NoApplicableMethod-self NoApplicableMethod-slot
            .alist object<-alist
            $constant-slot-spec $computed-slot-spec)
-        (prefix-in (only-in :gerbil/core @method) @)
         (only-in ../brace @method))
 
 (export #t object-precedence-ready? object-find-in-precedence
@@ -124,13 +124,15 @@
                            (call<-formals #'(method selfvar ...) #'formals)))))
            #'(def (gf self . formals) body))))))
 
+(extern namespace: clan/poo/object compute-object-precedence!)
+
 ;; Prototype ancestry is shared by plain POO values and CLOS model values.
 ;; Preserve cold inheritance hooks; do not demand any business Slot.
 (def (prototype-instance? prototype candidate) => :boolean
   (if (and (object? candidate)
            (using ((candidate :- object))
              (memq prototype (or (object-%precedence-list candidate)
-                                 (compute-precedence-list! candidate)))))
+                                 (compute-object-precedence! candidate)))))
     #t #f))
 
 ;;(def (and-combination new-value old-value) (and (new-value dont-call-next-method) (old-value)))

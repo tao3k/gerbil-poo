@@ -17,9 +17,20 @@
           (catch (cause) (clear-object-cache! self) (raise cause)))))))
 
 (defrule (prepare-slot-values self previous)
-  (make-slot-values (hash-keys (object-%slot-funs self)) (object-%overrides self)
-    (if (eq? (object-%protocol self) self) (or (object-%bootstrap self) []) [])
-    absent-value previous: previous state: (object-%state self)))
+  (let* ((funs (object-%slot-funs self))
+         (keys
+           (if (%standard-symbol-table-for-each? funs)
+             (let* ((vec (&raw-table-table (interface-instance-object funs)))
+                    (len (vector-length vec)))
+               (let loop ((i 0) (acc '()))
+                 (if (fx< i len)
+                   (let (k (vector-ref vec i))
+                     (loop (fx+ i 2) (if (symbol? k) (cons k acc) acc)))
+                   acc)))
+             (hash-keys funs))))
+    (make-slot-values keys (object-%overrides self)
+      (if (eq? (object-%protocol self) self) (or (object-%bootstrap self) []) [])
+      absent-value previous: previous state: (object-%state self))))
 
 (defrule (publish-preparation! self instance dependencies)
   (begin
@@ -143,7 +154,8 @@
           (for-each (lambda (define-slot) (define-slot scratch)) definitions)
           (cons (object-%slots scratch) (object-%defaults scratch)))))))
 (extern namespace: clan/poo/object/prototype-map specifications-entries)
-(extern namespace: clan/poo/object/read-route %fixed-symbol-table-order? %standard-symbol-table-for-each?)
+(extern namespace: clan/poo/object/read-route %fixed-symbol-table-order?
+        %standard-symbol-table-for-each? %standard-symbol-table-lookup?)
 
 (def (plain-root-slot-entries (self : object))
   (def precedence self.%precedence-list)
@@ -174,19 +186,29 @@
 
 (def (compute-slot-funs! (self : object)) => :void
   (compile-slot-funs-with! self (table entries)
-    (for (entry (in-vector entries))
-      (hash-put! table (car entry) (apply-slot-spec self (cdr entry) #f))))
+    (let ((raw (interface-instance-object table))
+          (len (vector-length entries)))
+      (let loop ((i 0))
+        (when (fx< i len)
+          (let (entry (vector-ref entries i))
+            (symbolic-table-set! raw (car entry) (apply-slot-spec self (cdr entry) #f)))
+          (loop (fx+ i 1))))))
   (void))
 
 (def (compile-slot-funs-for-demand! (self : object) (requested : :symbol))
   (compile-slot-funs-with! self (table entries)
-    (for/fold (constant #f) (entry (in-vector entries))
-      (let* ((name (car entry))
-             (spec (cdr entry))
-             (thunk (apply-slot-spec self spec #f)))
-        (hash-put! table name thunk)
-        (if (and (eq? name requested) ($constant-slot-spec? spec))
-          thunk constant)))))
+    (let ((raw (interface-instance-object table))
+          (len (vector-length entries)))
+      (let loop ((i 0) (constant #f))
+        (if (fx= i len) constant
+          (let* ((entry (vector-ref entries i))
+                 (name (car entry))
+                 (spec (cdr entry))
+                 (thunk (apply-slot-spec self spec #f)))
+            (symbolic-table-set! raw name thunk)
+            (loop (fx+ i 1)
+                  (if (and (eq? name requested) ($constant-slot-spec? spec))
+                    thunk constant))))))))
 
 ;; Capture the whole C3 family first, then define each source in its original order.
 ;; Incremental scratch visibility remains local to each catalog; nothing pending
@@ -198,15 +220,27 @@
       (and (pair? rest)
            (or (fx> (prototype-map-length (object-%declarations (car rest))) 0)
                (loop (cdr rest))))))
+  (def standard-no-hook?
+    (and (%standard-symbol-table-for-each? h) (%standard-symbol-table-lookup? h)
+         (not (object-protocol self))))
+  (def raw (and standard-no-hook? (interface-instance-object h)))
   ;; The same consumers handle normalized declarations and persistent maps;
   ;; no private entry pair escapes and no direct-map snapshot is materialized.
-  (def (default! slot value) (hash-put! h slot (list ($constant-slot-spec value))))
+  (def (default! slot value)
+    (if raw
+      (symbolic-table-set! raw slot (list ($constant-slot-spec value)))
+      (hash-put! h slot (list ($constant-slot-spec value)))))
   ;; Keep original admission order and diagnostics even for shadowed input.
   (def (contribution! slot spec)
     (def discards? (slot-spec-discards-super? spec))
     (unless (or discards? ($computed-slot-spec? spec)) (apply-slot-spec self spec #f))
-    (if discards? (hash-put! h slot (list spec))
-      (hash-ensure-modify! h slot (lambda () []) (cut cons spec <>))))
+    (if raw
+      (if discards?
+        (symbolic-table-set! raw slot (list spec))
+        (let (prev (symbolic-table-ref raw slot '()))
+          (symbolic-table-set! raw slot (cons spec prev))))
+      (if discards? (hash-put! h slot (list spec))
+        (hash-ensure-modify! h slot (lambda () []) (cut cons spec <>)))))
   (if any-declarations?
     (let* ((prepared (map-in-order (lambda (super) (cons super (prepare-declaration-specifications super)))
                                    rev-prec))
@@ -228,15 +262,19 @@
                 rev-prec)))
   ;; Compile every surviving chain BEFORE invoking any user hook. A hook cannot
   ;; change the payload capture time of another field's SlotSpec.
-  ;; When the table uses standard symbolic writes & enumeration and no protocol
-  ;; is installed, compile and validate in a single pass without redundant re-writes.
-  (def standard-no-hook?
-    (and (%standard-symbol-table-for-each? h) (not (object-protocol self))))
-  (if standard-no-hook?
-    (for (([slot . specs] (hash->list h)))
-      (let (compiled (compile-slot-specs self slot specs))
-        (unless (procedure? compiled) (error "compute-slot must return a thunk" slot))
-        (hash-put! h slot compiled)))
+  ;; When the table uses standard symbolic writes/lookups/enumeration and no
+  ;; protocol is installed, compile in-place over the raw bucket vector.
+  (if raw
+    (let* ((vec (&raw-table-table raw))
+           (len (vector-length vec)))
+      (let loop ((i 0))
+        (when (fx< i len)
+          (let (slot (vector-ref vec i))
+            (when (symbol? slot)
+              (let (compiled (compile-slot-specs self slot (vector-ref vec (fx+ i 1))))
+                (unless (procedure? compiled) (error "compute-slot must return a thunk" slot))
+                (vector-set! vec (fx+ i 1) compiled))))
+          (loop (fx+ i 2)))))
     (let ()
       (for (([slot . specs] (hash->list h)))
         (hash-put! h slot (compile-slot-specs self slot specs)))

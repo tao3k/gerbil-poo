@@ -6,15 +6,15 @@
 
 (import
   (prefix-in (only-in Runtime object?) @) ;; Rename it before we shadow it
-  (for-syntax :std/iter
-              (only-in :std/list/list push! delete-duplicates/hash)
-              (only-in :std/list/list-builder with-list-builder))
   (only-in :gerbil/runtime/c3 c4-linearize*)
   (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
   (prefix-in (only-in :gerbil/runtime/mop object-class find-method) read-runtime.)
   (only-in :gerbil/runtime/table
-           symbolic-hash raw-table-ref symbolic-table-ref
+           symbolic-hash raw-table-ref symbolic-table-ref symbolic-table-set!
            raw-table? raw-table-for-each &raw-table-count &raw-table-table)
+  (for-syntax :std/iter
+              (only-in :std/list/list push! delete-duplicates/hash)
+              (only-in :std/list/list-builder with-list-builder))
   :std/iter
   :std/stxparam
   (only-in :std/error deferror-class Exception)
@@ -52,6 +52,8 @@
                     %with-slot-edit-protection %publish-slot-edits!
                     %put-assigned-slot! %depend-on-object-except-slot!
                     %owned-list-slot-spec %ref-owned-list define-slot-ref
+                    %fast-present-slot-ref %fast-present-slot-ref/borrow
+                    define-fast-present-slot-ref
                     instance-storage-info instance-native-table
                     %live-object-instance %live-object-layout
                     instantiate-for-demand! compile-slot-funs-for-demand!

@@ -25,16 +25,26 @@
 ;; retained after the last super-independent contribution, without recursive
 ;; construction or a second declaration evaluator. Missing-super stays lazy.
 (def (compile-slot-specs (self : object) (slot : :symbol) (specs : :list))
-  (def ordered (reverse specs))
-  (foldl (cut apply-slot-spec self <> <>)
-    (if (slot-spec-discards-super? (car ordered)) #f (cut no-applicable-method self slot)) ordered))
+  (if (and (pair? specs) (null? (cdr specs)))
+    (let (spec (car specs))
+      (apply-slot-spec self spec
+        (if (slot-spec-discards-super? spec) #f (cut no-applicable-method self slot))))
+    (let (ordered (reverse specs))
+      (foldl (lambda (spec superfun) (apply-slot-spec self spec superfun))
+        (if (slot-spec-discards-super? (car ordered)) #f (cut no-applicable-method self slot))
+        ordered))))
 ;; Interpret one admitted SlotSpec through its original constructor semantics.
 (def (apply-slot-spec self spec superfun)
-  (match spec
-    (($constant-slot-spec val) (lambda _ val))
-    (($thunk-slot-spec fun) fun)
-    (($self-slot-spec fun) (cut fun self))
-    (($computed-slot-spec fun) (cut fun self superfun))))
+  (cond
+    (($constant-slot-spec? spec)
+     (let (val ($constant-slot-spec-value spec)) (lambda _ val)))
+    (($self-slot-spec? spec)
+     (let (fun ($self-slot-spec-fun spec)) (lambda () (fun self))))
+    (($thunk-slot-spec? spec)
+     ($thunk-slot-spec-thunk spec))
+    (($computed-slot-spec? spec)
+     (let (fun ($computed-slot-spec-fun spec)) (lambda () (fun self superfun))))
+    (else (error "No clause matching" spec))))
 
 (def (%live-object-instance self)
   (instantiate-object! self)
@@ -106,7 +116,11 @@
 (def (compute-slot-value (self : object) (slot : :symbol) (thunk : :procedure))
   (def active (active-slot-computations))
   (def key (cons self slot))
-  (when (any (lambda (entry) (and (eq? (car entry) self) (eq? (cdr entry) slot))) active)
+  (when (and (pair? active)
+             (let loop ((rest active))
+               (and (pair? rest)
+                    (or (and (eq? (caar rest) self) (eq? (cdar rest) slot))
+                        (loop (cdr rest))))))
     ;; Diagnostics own their spine AND receiver/slot pairs. A handler may edit
     ;; them while an outer computation is still active. One standard fold
     ;; preserves chronological order; only the failure path pays for snapshots.

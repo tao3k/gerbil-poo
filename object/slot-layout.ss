@@ -74,12 +74,7 @@
          (sym-ref-offset (route.class-slot-offset sym-wrapper 'ref))
          (sym-set-offset (route.class-slot-offset sym-wrapper 'set!))
          (sym-last-offset (max sym-object-offset sym-ref-offset sym-set-offset))
-         (object-field (route.make-class-slot-accessor wrapper 'object))
-         (ref-field (route.make-class-slot-accessor wrapper 'ref))
-         (set-field (route.make-class-slot-accessor wrapper 'set!))
-         (sym-ref-field (route.make-class-slot-accessor sym-wrapper 'ref))
-         (sym-set-field (route.make-class-slot-accessor sym-wrapper 'set!))
-         (cache-backend (object-field shapes))
+         (cache-backend (##unchecked-structure-ref shapes object-offset wrapper #f))
          (cache-test (macro-table-test cache-backend))
          (cache-hash (macro-table-hash cache-backend))
          (cache-flags (macro-table-flags cache-backend)))
@@ -94,16 +89,16 @@
            (let ((slots (route.&class-type-slot-table wrapper))
                  (sym-slots (route.&class-type-slot-table sym-wrapper)))
              (and (raw-table? slots)
-                  (eqv? (symbolic-table-ref slots 'object #f) object-offset)
-                  (eqv? (symbolic-table-ref slots 'ref #f) ref-offset)
-                  (eqv? (symbolic-table-ref slots 'set! #f) set-offset)
+                  (eq? (symbolic-table-ref slots 'object #f) object-offset)
+                  (eq? (symbolic-table-ref slots 'ref #f) ref-offset)
+                  (eq? (symbolic-table-ref slots 'set! #f) set-offset)
                   (raw-table? sym-slots)
-                  (eqv? (symbolic-table-ref sym-slots 'object #f) sym-object-offset)
-                  (eqv? (symbolic-table-ref sym-slots 'ref #f) sym-ref-offset)
-                  (eqv? (symbolic-table-ref sym-slots 'set! #f) sym-set-offset)))
-           (eq? (ref-field shapes) table-ref)
-           (eq? (set-field shapes) table-set!)
-           (let (backend (object-field shapes))
+                  (eq? (symbolic-table-ref sym-slots 'object #f) sym-object-offset)
+                  (eq? (symbolic-table-ref sym-slots 'ref #f) sym-ref-offset)
+                  (eq? (symbolic-table-ref sym-slots 'set! #f) sym-set-offset)))
+           (eq? (##unchecked-structure-ref shapes ref-offset wrapper #f) table-ref)
+           (eq? (##unchecked-structure-ref shapes set-offset wrapper #f) table-set!)
+           (let (backend (##unchecked-structure-ref shapes object-offset wrapper #f))
              (and (table? backend)
                (eq? (macro-table-test backend) cache-test)
                (eq? (macro-table-hash backend) cache-hash)
@@ -116,9 +111,9 @@
                    (let (prototype (vector-ref entries index))
                      (and (route.object? prototype)
                           (eq? (route.object-class prototype) sym-wrapper)
-                          (> (##structure-length prototype) sym-last-offset)
-                          (eq? (sym-ref-field prototype) symbolic-table-ref)
-                          (eq? (sym-set-field prototype) symbolic-table-set!)))))))))))
+                          (fx> (##structure-length prototype) sym-last-offset)
+                          (eq? (##unchecked-structure-ref prototype sym-ref-offset sym-wrapper #f) symbolic-table-ref)
+                          (eq? (##unchecked-structure-ref prototype sym-set-offset sym-wrapper #f) symbolic-table-set!)))))))))))
 ;; A shape owns the immutable name-to-index mapping. Cells always belong to one receiver.
 (defstruct shape (indices (names :- :list) raw-indices (width :- :fixnum)) final: #t)
 (def (raw-symbol-index indices)
@@ -224,7 +219,16 @@
   (if (or (null? names) (and (pair? names) (null? (cdr names)))) #t #f))
 (def (admit-shape-name (name : :symbol)) => :symbol name)
 ;; Bound quadratic membership and foldr depth; larger requests keep the hash path.
-(def small-shape-name-limit 8)
+(def small-shape-name-limit 16)
+(def (insert-sorted-shape-name (name : :symbol) (sorted : :list)) => :list
+  (let loop ((rest sorted))
+    (cond
+      ((null? rest) (list name))
+      ((eq? name (car rest)) rest)
+      ((shape-name<? name (car rest)) (cons name rest))
+      (else
+       (let (tail (loop (cdr rest)))
+         (if (eq? tail (cdr rest)) rest (cons (car rest) tail)))))))
 (def (shape-for-names (names : :list) (hint :? shape)) => shape
   (def scalar? (scalar-shape-request? names))
   (if (and (not hint) (or scalar? (length<=n? names small-shape-name-limit))
@@ -234,12 +238,12 @@
     (let* ((seed (or (%graph-table-seed) (random-integer (macro-max-fixnum32))))
            (owned
              (if scalar? (if (null? names) [] (list (admit-shape-name (car names))))
-               ;; Std foldr keeps the original right-to-left admission and
-               ;; last occurrence, while producing a fresh owned name spine.
+               ;; Std foldr keeps right-to-left admission order while building
+               ;; a sorted deduplicated canonical spine in a single pass.
                (foldr (lambda (name kept)
-                        (admit-shape-name name)
-                        (if (memq name kept) kept (cons name kept))) [] names))))
-      (intern-ordered-shape (if scalar? owned (list-sort shape-name<? owned)) #f seed))
+                        (insert-sorted-shape-name (admit-shape-name name) kept))
+                      [] names))))
+      (intern-ordered-shape owned #f seed))
     (ordinary-shape-for-names names hint)))
 (def (ordinary-shape-for-names (names : :list) (hint :? shape)) => shape
   (def raw-seed (%graph-table-seed))

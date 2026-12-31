@@ -75,17 +75,26 @@
                       (values (constant) [])
                       (%call-with-recorded-slot-reads
                         (lambda ()
-                          (compute-slot-value self slot
-                            (hash-ref/else (object-%slot-funs self) slot
-                              (cut cut no-applicable-method self slot)))))))
+                          (let* ((funs (object-%slot-funs self))
+                                 (thunk
+                                   (if (%standard-symbol-table-lookup? funs)
+                                     (let (found (symbolic-table-ref (interface-instance-object funs) slot absent-value))
+                                       (if (eq? found absent-value)
+                                         (lambda () (no-applicable-method self slot))
+                                         found))
+                                     (hash-ref/else funs slot
+                                       (cut cut no-applicable-method self slot)))))
+                            (compute-slot-value self slot thunk))))))
                   (unless (and (fx= revision (object-revision self)) (eq? instance (object-%instance self)))
                     (error "object changed during slot computation" slot))
                   (def revoke!
-                    (prepare-slot-population (object-%state self) slot
-                      (lambda (owner state)
-                        (when (eq? owner self) (error "slot population reaches its source" slot))
-                        (check-object-edit owner state))
-                      clear-object-cache!))
+                    (let (st (object-%state self))
+                      (and (object-state-misses st)
+                           (prepare-slot-population st slot
+                             (lambda (owner state)
+                               (when (eq? owner self) (error "slot population reaches its source" slot))
+                               (check-object-edit owner state))
+                             clear-object-cache!))))
                   (def read (object-record-read self slot value dependencies))
                   ;; Refuse a protected dependent before changing either store.
                   ;; Withdraw affected support before invoking either write route.
@@ -98,6 +107,57 @@
 (define-slot-ref .ref %owned-list-value)
 ;; Internal traversals borrow only while doing their own immediate traversal.
 (define-slot-ref %ref-owned-list %borrow-owned-list)
+
+;; Single-pass unobserved presence+value probe for prepared non-protocol objects.
+;; Returns absent-value whenever observation, protocol, bootstrap, or cold state
+;; requires the ordinary .slot? + reader fallback.
+(defrule (define-fast-present-slot-ref name project)
+  (def (name self (slot : :symbol))
+    (if (and (not (current-read-scope))
+             (##structure? self)
+             (eq? (##structure-type self) object::t))
+      (using (self :- object)
+        (if (and (not self.%bootstrap) (not (object-protocol self)))
+          (let ((instance self.%instance)
+                (funs self.%slot-funs))
+            (if (and instance funs
+                     (##structure? funs)
+                     (eq? (##structure-type funs) %symbolic-table-wrapper-class)
+                     (eq? (##unchecked-structure-ref funs %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
+                          symbolic-table-ref)
+                     (##structure? instance)
+                     (eq? (##structure-type instance) %hashtable-wrapper-class)
+                     (eq? (##unchecked-structure-ref instance %hashtable-ref-offset %hashtable-wrapper-class #f)
+                          layout-value))
+              (let (backend (##unchecked-structure-ref instance 1 %hashtable-wrapper-class #f))
+                (if (and (##structure? backend) (eq? (##structure-type backend) layout::t))
+                  (using (backend :- %slot-layout)
+                    (let (dir backend.shape)
+                      (if (and (##structure? dir) (eq? (##structure-type dir) shape::t))
+                        (using (dir :- %slot-shape)
+                          (let ((raw dir.raw-indices)
+                                (indices dir.indices))
+                            (if (and raw
+                                     (##structure? indices)
+                                     (eq? (##structure-type indices) %symbolic-table-wrapper-class)
+                                     (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
+                                          symbolic-table-ref))
+                              (let (index (symbolic-table-ref raw slot #f))
+                                (if index
+                                  (let (value (##vector-ref backend.cells index))
+                                    (if (eq? value backend.missing) absent-value
+                                      (if (and (##structure? value) (eq? (##structure-type value) owned-list::t))
+                                        (project value) value)))
+                                  absent-value))
+                              absent-value)))
+                        absent-value)))
+                  absent-value))
+              absent-value))
+          absent-value))
+      absent-value)))
+
+(define-fast-present-slot-ref %fast-present-slot-ref %owned-list-value)
+(define-fast-present-slot-ref %fast-present-slot-ref/borrow %borrow-owned-list)
 
 ;; Expose the existing primary vector by identity, without seeding another store.
 ;; The explicit hash qualification stays symbolic and never allocates a second cache.
