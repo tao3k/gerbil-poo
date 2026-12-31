@@ -34,9 +34,10 @@
       (set! self.sealed? #f)
       (set! self.dependents #f)
       (set! self.misses #f))))
+(seal-class! object-state::t)
 ;; A filtered edge ignores only one direct assignment. Its payload never
 ;; holds the weak key. A second registration can widen the edge.
-(defstruct slot-excluded-edge (state slot) final: #t)
+(defstruct slot-excluded-edge ((state :- object-state) slot) final: #t)
 ;; An excluded edge is distinct from an unverified child state such as #f.
 (def excluded-edge (cons #f #f))
 
@@ -80,7 +81,7 @@
              (invalidate!))))))
 
 ;; A scoped visit is also an affected owner, but has not opened its whole row.
-(defstruct scoped-visit (state slot) final: #t)
+(defstruct scoped-visit ((state :- object-state) slot) final: #t)
 
 ;; One admitted owner advances once before its existing cache-clear callback.
 ;; Clear failures keep their original effects; this is not effect rollback.

@@ -1,18 +1,18 @@
 ;; TODO: formalize (Object A S D) and the type conditions under which an object is instantiatable?
 (defstruct object ;; = (Object A)
-  (%supers ;; : private finite direct parent list
-   %slots ;; : persistent ordered direct specifications
-   %defaults ;; : persistent ordered defaults
+  ((%supers :- :list) ;; : private finite direct parent list
+   (%slots :- %specifications) ;; : persistent ordered direct specifications
+   (%defaults :- %specifications) ;; : persistent ordered defaults
    %reads ;; receiver-local read records; no global receiver retention
-   %layout ;; : optional inline-access alias to the primary value vector
+   (%layout :- (Maybe %slot-layout)) ;; : optional inline-access alias to the primary value vector
    %instance ;; : standard HashTable interface over the sole receiver-local value store
-   %precedence-list ;; : (Listof (Object ?)) ; linearization of the supers DAG
+   (%precedence-list :- (Maybe :list)) ;; : (Listof (Object ?)) ; linearization of the supers DAG
    %slot-funs ;; : (Table (Fun (A_ k)) <- k:Symbol) ; functions to compute slots
-   %all-slots
-   %state ;; mutation revision, sealed flag and weak dependency edges
-   %protocol ;; optional ordinary POO object supplying inheritance hooks
+   (%all-slots :- (Maybe :list))
+   (%state :- %object-state) ;; mutation revision, sealed flag and weak dependency edges
+   (%protocol :- (Maybe object)) ;; optional ordinary POO object supplying inheritance hooks
    %overrides ;; explicit INSTANCE assignments, never inherited specifications
-   %declarations
+   (%declarations :- %specifications)
    %declaration-index ;; lazy effective/visible catalog; cleared with every source revision
    %bootstrap) ;; explicit constant hook anchors; only the self-hosted root uses them : (Listof Symbol) ; definition order for all slot keys
   final: #t constructor: :init!)
@@ -88,11 +88,16 @@
   (if self.%protocol #t #f))
 
 ;; Track dependencies on prototypes, protocol objects and declaration descriptors.
-(def (depend-on-object! (self : object) source)
+(def {S} (depend-on-object! (self : object) (source : S)) => :void
   (unless (object? source) (error "object dependency required"))
-  (let ((dst-state self.%state))
-    (using ((source :- object) (dst-state :- %object-state))
-      (depend-on-state! source.%state self dst-state))))
+  (using (source :- object)
+    (depend-on-state! source.%state self self.%state))
+  (void))
+(defspecializer {T} (depend-on-object!/object (self : object) (source : object))
+  for: depend-on-object!
+  => :void
+  (depend-on-state! source.%state self self.%state)
+  (void))
 ;; The caller must have captured a materialized assignment independent of
 ;; this slot. Ordinary reads and unclassified edits keep whole-owner edges.
 (def (%depend-on-object-except-slot! (self :- object) (source :- object) slot)

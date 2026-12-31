@@ -39,6 +39,7 @@
   (lambda (self receiver key revision instance value dependencies current?)
     (struct-instance-init! self
       receiver key revision instance value dependencies current? #f)))
+(seal-class! slot-read::t)
 ;; Structural keys are finite lists of symbols. Readers own the returned spine
 ;; while ordinary symbol keys retain their identity and require no allocation.
 (def (copy-slot-read-key (read : slot-read))
@@ -58,7 +59,7 @@
 ;; record identity and its original position and multiplicity.
 (def (copy-slot-read-dependencies (read : slot-read))
   (list-copy read.dependencies))
-(defstruct read-collection (seen reversed visit-index thread) final: #t)
+(defstruct read-collection (seen (reversed :- :list) visit-index thread) final: #t)
 ;; One dynamic binding owns the complete observation scope: #f when disabled,
 ;; the existing collection for capture alone, or a scope with actual observers.
 ;; Capture alone allocates no extra context. parameterize still owns nesting,

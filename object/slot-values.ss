@@ -12,10 +12,10 @@
              (list? value))
       (%make-owned-list value (owned-list-copy ($constant-slot-spec-value spec)))
       value)))
-(defstruct ($thunk-slot-spec $slot-spec) (thunk) transparent: #t final: #t) ;; thunk
-(defstruct ($self-slot-spec $slot-spec) (fun) transparent: #t final: #t) ;; fun to be passed self as argument, not super
+(defstruct ($thunk-slot-spec $slot-spec) ((thunk :- :procedure)) transparent: #t final: #t) ;; thunk
+(defstruct ($self-slot-spec $slot-spec) ((fun :- :procedure)) transparent: #t final: #t) ;; fun to be passed self as argument, not super
 ;; Intentionally non-final: downstream Yuanxu extends $computed-slot-spec for source-located slots.
-(defstruct ($computed-slot-spec $slot-spec) (fun) transparent: #t) ;; fun to be passed self and superfun as arguments
+(defstruct ($computed-slot-spec $slot-spec) ((fun :- :procedure)) transparent: #t) ;; fun to be passed self and superfun as arguments
 
 ;; These existing constructors explicitly ignore the prior effective thunk.
 ;; Never infer this property from a Function body or a successful cached value.
@@ -60,9 +60,20 @@
 
 ;; Qualify both routes of a warm observed read without delivering evidence.
 ;; The caller separately qualifies the dynamic observation scope.
-(def (object-prepared-read? self (name : :symbol)) => :boolean
+(def {O} (object-prepared-read? (self : O) (name : :symbol)) => :boolean
   (if (and (object? self) (not (bootstrap-anchor self name))
            (let ((instance (object-%instance self)) (reads (object-%reads self)))
+             (and instance reads
+                  (begin (%require-read-route! name reads instance #f)
+                         (let (read (hash-get reads name))
+                           (and read (object-read-issued? read)
+                                (not (eq? absent-value (hash-ref instance name absent-value)))))))))
+    #t #f))
+(defspecializer {T} (object-prepared-read?/object (self : object) (name : :symbol))
+  for: object-prepared-read?
+  => :boolean
+  (if (and (not (bootstrap-anchor self name))
+           (let ((instance self.%instance) (reads self.%reads))
              (and instance reads
                   (begin (%require-read-route! name reads instance #f)
                          (let (read (hash-get reads name))

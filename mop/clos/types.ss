@@ -75,8 +75,8 @@
 ;; the common path).
 (defstruct pure-dispatch-cache
   ((active? :- :boolean)
-   generic-obj generic-rev
-   effective-obj effective-rev
+   (generic-obj :- (Maybe object)) (generic-rev :- (Maybe :fixnum))
+   (effective-obj :- (Maybe object)) (effective-rev :- (Maybe :fixnum))
    methods (methods-count :- :fixnum)
    classes (classes-count :- :fixnum)
    states (states-count :- :fixnum))
@@ -553,8 +553,8 @@
 ;; Only the successful stock direct-slot subcheck moves to publication.
 ;; The proof owner holds no lookup table; the existing weak POO source
 ;; edges advance its revision when the validation support changes.
-(defstruct direct-slot-proof (class generation slots owner) final: #t)
-(defstruct class-slot-publication (slots initargs backend direct-proof) final: #t)
+(defstruct direct-slot-proof ((class :- object) (generation :- :integer) slots (owner :- object)) final: #t)
+(defstruct class-slot-publication (slots initargs backend (direct-proof :- (Maybe direct-slot-proof))) final: #t)
 
 (def stock-slot-policies
   (and (andmap (lambda (type) (zero? (object-revision type)))

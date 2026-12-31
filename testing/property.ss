@@ -20,7 +20,10 @@
                    trial original counterexample attempts steps minimal? cause witness sources classify policy accepted discarded labels
                    checkpoints) final: #t)
 ;; Trial policy is independent of descriptors; coverage uses minimum effective counts.
-(defstruct trial-policy (name precondition labels required discard-budget) final: #t constructor: :init!)
+(defstruct trial-policy
+  (name (precondition :- :procedure) (labels :- :procedure)
+   (required :- :list) (discard-budget :- :integer))
+  final: #t constructor: :init!)
 ;; Copy requirements at construction so callers cannot mutate an admitted policy.
 (defmethod {:init! trial-policy}
   (lambda (self name precondition labels required discard-budget)
@@ -34,6 +37,7 @@
     (set! (trial-policy-labels self) labels)
     (set! (trial-policy-required self) (map (lambda (entry) (cons (car entry) (cdr entry))) required))
     (set! (trial-policy-discard-budget self) discard-budget)))
+(seal-class! trial-policy::t)
 ;; The public constructor names policy dimensions rather than positional callbacks.
 (def (make-policy name: (name #f) precondition: (precondition (lambda (_) #t))
                   labels: (labels (lambda (_) [])) required: (required []) discard-budget: (budget 0)) => trial-policy

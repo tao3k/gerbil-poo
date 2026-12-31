@@ -51,19 +51,20 @@
         %prepared-vector-slot-ref %owned-list-slot-spec %depend-on-object-except-slot!
         %prepared-slot-present? %call-with-fresh-slot-read-group %register-slot-dependencies!)
 (extern namespace: clan/poo/object/slot-observation %make-owned-list %borrow-owned-list owned-list?)
-(extern namespace: clan/poo/mop/clos/funcs clos-distances-before?)
 (extern namespace: clan/poo/object/read-route %standard-symbol-table-lookup?)
 (extern namespace: clan/poo/mop/clos/types %stock-call-validator?)
 (extern namespace: clan/poo/object/slot-observation slot-read-key slot-read-value slot-read-receiver)
 
 ;; A position only addresses an already applicable row. Index membership
 ;; never authorizes a method or replaces its original reads.
-(defstruct method-positions (lookup size) final: #t)
+(defstruct method-positions ((lookup :- :procedure) (size :- :fixnum)) final: #t)
 
 ;; The generation owns this projection in the same edit as the method roster.
 ;; POO's reverse index advances the private revision if any input changes.
-(defstruct dispatch-publication (generic owner methods precedence positions order
-                                 after after-execution admission) final: #t)
+(defstruct dispatch-publication
+  ((generic :- object) (owner :- object) (methods :- :list) (precedence :- :list)
+   (positions :- method-positions) order after after-execution admission)
+  final: #t)
 
 (def (%dispatch-publication-current? (plan : dispatch-publication)) => :boolean
   (if (= (object-revision plan.owner) 1) #t #f))
@@ -187,7 +188,10 @@
 
 ;; Admission belongs to the committed plan. Its owner uses whole-object
 ;; edges even where the order projection uses filtered Class edges.
-(defstruct dispatch-admission (publication owner generation roots replay) final: #t)
+(defstruct dispatch-admission
+  ((publication :- dispatch-publication) (owner :- object)
+   (generation :- :integer) (roots :- :list) (replay :- :procedure))
+  final: #t)
 
 (def (%quiet-dispatch-admission?) => :boolean
   (if (and (not (%slot-read-active?)) (slot-read-observers-compatible? '())
@@ -507,7 +511,7 @@
 
 ;; Eligible .defmethod expansions and the built-in lifecycle primaries issue
 ;; this opaque entry. An edited body cannot use the previous entry.
-(defstruct frameless-entry (body invoke) final: #t)
+(defstruct frameless-entry ((body :- :procedure) (invoke :- :procedure)) final: #t)
 
 (def (%frameless-method-body (method : object) body)
   (let* ((spec (prototype-map-ref (object-%slots method) '%frameless-entry))

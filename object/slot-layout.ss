@@ -43,6 +43,7 @@
         slot-cache-name
         slot-cache-layout
         slot-cache-hit?
+        slot-cache-hit?/layout
         slot-cache-offset
         slot-cache-index
         slot-cache-read
@@ -127,7 +128,10 @@
          (and (raw-table? raw) raw))))
 ;; Object-backed cells belong to one revision of the existing invalidation state.
 ;; Standalone layouts and HashTable copies have no receiver revision.
-(defstruct layout ((shape :- shape) (cells :- :vector) missing (count :- :fixnum) state revision) final: #t)
+(defstruct layout
+  ((shape :- shape) (cells :- :vector) missing (count :- :fixnum)
+   (state :- (Maybe %object-state)) (revision :- (Maybe :fixnum)))
+  final: #t)
 ;; Expose shape identity without exposing its mutable implementation fields.
 (defalias slot-layout-shape layout-shape)
 ;; Intern an already canonical identity order through the one existing weak table.
@@ -502,10 +506,14 @@
   (require-detached-layout! self)
   (layout-store! self key value))
 ;; One value guard retains one receiver/version/layout, independent of offset capacity.
-(defstruct access-cache (name owner revision layout shape index))
+(defstruct access-cache
+  ((name :- :symbol) owner (revision :- (Maybe :fixnum))
+   (layout :- (Maybe layout)) (shape :- (Maybe shape)) (index :- (Maybe :fixnum))))
 ;; An explicit two-shape site adds one immutable descriptor/offset, never cells.
 ;; This fixed record guard is not a general LRU or a second name/hash registry.
-(defstruct (two-shape-cache access-cache) (previous-shape previous-index) final: #t)
+(defstruct (two-shape-cache access-cache)
+  ((previous-shape :- (Maybe shape)) (previous-index :- (Maybe :fixnum)))
+  final: #t)
 ;; The fixed slot name belongs to the access site, not to the last receiver.
 (defalias slot-cache-name access-cache-name)
 ;; An old receiver layout is a shape hint only; its cells never seed a new owner.
@@ -550,8 +558,12 @@
          (eq? cache.shape l.shape)
          (layout-revision-current? l revision)
          idx)))
-(def (slot-cache-hit? (cache : access-cache) owner revision l)
+(def {O R L} (slot-cache-hit? (cache : access-cache) (owner : O) (revision : R) (l : L))
   (and l (%slot-cache-hit? cache owner revision l)))
+(defspecializer {O R} (slot-cache-hit?/layout (cache : access-cache) (owner : O) (revision : R) (l : layout))
+  for: slot-cache-hit?
+  => :t
+  (%slot-cache-hit? cache owner revision l))
 ;; Shape identity certifies only an offset, never another receiver's cells.
 ;; Compare one or two immutable descriptors without resolving a name.
 ;; False alone denotes a miss; index zero remains a successful offset.

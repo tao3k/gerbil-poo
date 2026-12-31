@@ -18,6 +18,7 @@
         clos-leftmost-index-by clos-first-invalid-initarg
         clos-allow-other-keys-name? clos-allow-other-keys?
         clos-position-lookup
+        clos-distances-before?
         clos-natural-permutation?)
 
 ;; Qualifier lists must be finite before traversing their elements.

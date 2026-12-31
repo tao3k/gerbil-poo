@@ -4,7 +4,7 @@
 ;; an equal snapshot. False denotes consumed ownership, never a stored table value.
 (defstruct %table-head (value) final: #t)
 ;; Constructors and mutable fields remain private to the existing table module.
-(defstruct %table-reference (owner style head lock) final: #t)
+(defstruct %table-reference (owner (style :- :symbol) (head :- (Maybe %table-head)) lock) final: #t)
 
 ;; The official Gerbil receiver carries its originating FUN protocol and private
 ;; state. Neither the constructor nor the state accessors leave this module.
@@ -284,6 +284,8 @@
 ;; Equality delegates the originating Table/Set protocol without consuming owners.
 (defmethod (@@method =? %table-object)
   (lambda (self other) (.call (%table-object-protocol self) .=? self other)))
+
+(seal-class! %table-object::t)
 
 ;; Derive all five styles from one persistent table. Operations stage callbacks
 ;; outside the lock, then compare the captured head before one whole installation.

@@ -32,7 +32,6 @@
         %published-dispatch-admission %dispatch-admission-current? dispatch-admission? %stock-dispatch-read?
         dispatch-publication-positions dispatch-publication-order
         dispatch-publication-after dispatch-publication-after-execution)
-(extern namespace: clan/poo/mop/clos/funcs clos-distances-before?)
 (extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?
         %clos-pure-dispatch-cache %start-pure-dispatch-cache %revoke-pure-dispatch-cache!
         %stock-clos-validators-current? %quiet-clos-dispatch?)

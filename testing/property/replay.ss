@@ -4,7 +4,10 @@
 
 (export make-codec codec? write-counterexample read-counterexample)
 ;; The codec owns format/specification/generator identity and bounded data admission.
-(defstruct replay-codec (identity encode decode current nodes depth) final: #t constructor: :init!)
+(defstruct replay-codec
+  (identity (encode :- :procedure) (decode :- :procedure) (current :- :procedure)
+   (nodes :- :integer) (depth :- :integer))
+  final: #t constructor: :init!)
 ;; Capture codec identity as finite data rather than retaining a mutable caller key.
 (defmethod {:init! replay-codec}
   (lambda (self identity encode decode current nodes depth)
@@ -15,6 +18,7 @@
     (set! (replay-codec-identity self) (copy-data identity nodes depth))
     (set! (replay-codec-encode self) encode) (set! (replay-codec-decode self) decode)
     (set! (replay-codec-current self) current)))
+(seal-class! replay-codec::t)
 ;; Recognize codec records without inspecting callbacks or mutable sources.
 (def codec? replay-codec?)
 ;; Application identities should include format, specification and generator revisions.
