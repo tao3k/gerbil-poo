@@ -1,5 +1,50 @@
 ;;; Explicit typed order, transported through the existing key Wrapper protocol.
 
+(defstruct %ordered-seek-iterator
+  ((producer :- :procedure) input (source :- (Maybe Iterator))
+   binding comparer bound (inclusive? :- :boolean) (done? :- :boolean))
+  final: #t)
+(implement Iterator %ordered-seek-iterator
+  (next! (lambda (self)
+    (using (self :- %ordered-seek-iterator)
+      (if self.done?
+        #!eof
+        (let (src (or self.source
+                      (let (opened (iter (self.producer self.input)))
+                        (set! self.source opened)
+                        opened)))
+          (using (src :- Iterator)
+            (let loop ()
+              (let (response (src.next!))
+                (if (eq? response #!eof)
+                  (begin (set! self.done? #t) #!eof)
+                  (using (entry (some-value (require-table-entry self.binding (some response))) :- :pair)
+                    (if (or (not self.bound)
+                            (let (sign (.call self.comparer .compare (car entry) (some-value self.bound)))
+                              (if self.inclusive? (>= sign 0) (> sign 0))))
+                      entry
+                      (loop)))))))))))))
+(seal-class! %ordered-seek-iterator::t)
+
+(defstruct %ordered-range-iterator
+  ((source :- Iterator) comparer hi (upper-inclusive? :- :boolean) (done? :- :boolean))
+  final: #t)
+(implement Iterator %ordered-range-iterator
+  (next! (lambda (self)
+    (using (self :- %ordered-range-iterator)
+      (if self.done?
+        #!eof
+        (let (entry (self.source.next!))
+          (if (eq? entry #!eof)
+            (begin (set! self.done? #t) #!eof)
+            (using (entry :- :pair)
+              (if (and self.hi
+                       (let (sign (.call self.comparer .compare (car entry) (some-value self.hi)))
+                         (not (if self.upper-inclusive? (<= sign 0) (< sign 0)))))
+                (begin (set! self.done? #t) #!eof)
+                entry)))))))))
+(seal-class! %ordered-range-iterator::t)
+
 ;; Weak seals contain only the constructor revision and numeric dependency stamps.
 ;; They retain no descriptors; copied protocols cannot borrow another seal.
 (def %table-comparer-versions (make-table test: eq? weak-keys: #t))
@@ -106,13 +151,9 @@
       ;; Capture/recognize each producer-owned shell before comparing its key.
       ;; Even a filtered row must be valid; comparator effects cannot repair or
       ;; replace the return-time binding. Leaves retain their admitted identity.
-      (iterator-map identity (in-coroutine (lambda (yield)
-        (for (response (producer input))
-          (using (entry (some-value (require-table-entry binding (some response))) :- :pair)
-            (when (or (not bound)
-              (let (sign (.call comparer .compare (car entry) (some-value bound)))
-                (if inclusive? (>= sign 0) (> sign 0))))
-              (yield entry)))))) guard))))))
+      (iterator-map identity
+        (Iterator (make-%ordered-seek-iterator producer input #f binding comparer bound (if inclusive? #t #f) #f))
+        guard))))))
 
  ;; Compare admitted cursor rows without constructing a merge result. Pair shells
 ;; are copied before any other pull/callback; value leaves keep their identity.
@@ -153,7 +194,7 @@
           ;; Unlike key equality, value comparison may equate distinct payloads.
           ;; Its exact Integer result and original callback exceptions are retained.
           (def (checked a b)
-            (let (sign (compare a b)) (using (sign :~ exact-integer?) sign)))
+            (let (sign (compare a b)) (using (sign : :integer) sign)))
           ;; Reference comparison needs a lawful declared order, not positioning
           ;; evidence. Only a current constructor may select the backend shortcut.
           (if (and (table-comparer-current? comparer) (.has? descriptor .compare/key))
@@ -259,14 +300,8 @@
       (query receiver state (lambda (guard)
         (let-values (((lo hi) (bounds lower upper lower-inclusive? upper-inclusive?)))
           (def cursor (entries state lo lower-inclusive?))
-          (iterator-map identity (in-coroutine (lambda (yield)
-            (let/cc stop
-              (for (entry cursor)
-                (using (entry :- :pair)
-                  (when hi
-                    (let (sign (.call comparer .compare (car entry) (some-value hi)))
-                      (unless (if upper-inclusive? (<= sign 0) (< sign 0)) (stop (void)))))
-                  (yield entry))))))
+          (iterator-map identity
+            (Iterator (make-%ordered-range-iterator (iter cursor) comparer hi (if upper-inclusive? #t #f) #f))
             guard)))))
     ;; Materialization is now an ordinary consumer of the same bounded cursor.
     (def (range receiver state lower upper (lower-inclusive? #t) (upper-inclusive? #t))
@@ -279,7 +314,7 @@
       (set! lower (map/option identity lower))
       (query receiver state (lambda (_guard)
         (let-values (((lo _hi) (bounds lower #f inclusive? #t)))
-          (using ((cursor (entries state lo inclusive?) :- Iterator))
+          (using (cursor (entries state lo inclusive?) :- Iterator)
             (def entry (cursor.next!))
             (if (eq? entry #!eof) #f (some entry)))))))
     (set! result (.o (:: @ methods.table) Key: (.@ source Key) Value: (.@ source Value)

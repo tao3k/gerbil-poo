@@ -1,3 +1,30 @@
+(defstruct %trie-key-iterator
+  ((entries :- :list) from (unwrap :- :procedure) (right-key :- :procedure) (skip-key :- :procedure))
+  final: #t)
+(implement Iterator %trie-key-iterator
+  (next! (lambda (self)
+    (using (self :- %trie-key-iterator)
+      (let loop ((entries self.entries))
+        (match entries
+          ([] (set! self.entries '()) #!eof)
+          ([[k . t] . rest]
+           (match (self.unwrap t)
+             ((Empty) (loop rest))
+             ((Leaf v)
+              (if (>= k self.from)
+                (begin (set! self.entries rest) [k . v])
+                (loop rest)))
+             ((Branch h l r)
+              (let (right-key (self.right-key h k))
+                (loop (if (>= self.from right-key)
+                        [[right-key . r] . rest]
+                        [[k . l] [right-key . r] . rest]))))
+             ((Skip h l b c)
+              (if (>= self.from (+ k (arithmetic-shift 1 (1+ h))))
+                (loop rest)
+                (loop [[(self.skip-key h l b k) . c] . rest])))))))))))
+(seal-class! %trie-key-iterator::t)
+
 ;; Collection IO has precedence over the raw-node Wrapper codec, as in table-wrapper.
 (define-type (Trie. @ [methods.table Wrap.] ;; @ <: (Wrap T)
        .validate ;; : @ <- Any
@@ -830,22 +857,7 @@
   ;; Reuse the original traversal, replacing the old split-and-rebuild preparation.
   .iter/key:
   (lambda (t (from 0))
-    (in-coroutine
-     (lambda (yield)
-       (let loop ((entries [[0 . t]]))
-         (match entries
-           ([] (void))
-           ([[k . t] . rest]
-            (match (.unwrap t)
-              ((Empty) (loop rest))
-              ((Leaf v) (when (>= k from) (yield [k . v])) (loop rest))
-              ((Branch h l r)
-               (def right-key (.right-key h k))
-               (loop (if (>= from right-key) [[right-key . r] . rest]
-                       [[k . l] [right-key . r] . rest])))
-              ((Skip h l b c)
-               (if (>= from (+ k (arithmetic-shift 1 (1+ h)))) (loop rest)
-                 (loop [[(.skip-key h l b k) . c] . rest]))))))))))
+    (Iterator (make-%trie-key-iterator [[0 . t]] from .unwrap .right-key .skip-key)))
 
   ;; A table-order capability accepts Option bounds; UInt successors implement
   ;; exclusive bounds exactly without overflow or an unrelated comparison mode.

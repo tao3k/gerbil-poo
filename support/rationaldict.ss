@@ -1,6 +1,7 @@
 ;;; Persistent rational-key dictionary backed by Gerbil V19's red-black tree.
 
-(import :std/iter
+(import :std/interface
+        :std/iter
         :std/struct/rbtree
         (only-in ./base number-comparer))
 
@@ -10,9 +11,27 @@
         list->rationaldict rationaldict->list rationaldict-fold rationaldict-foldr rationaldict=?
         rationaldict-min-key rationaldict-max-key rationaldict-iter)
 
-(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-key +empty+)
+(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-key Tree-value +empty+)
 
 (defstruct rationaldict (tree) transparent: #t final: #t)
+(defstruct rationaldict-from-iterator ((stack :- :list) from) final: #t)
+(def (push-rbtree-ge node from (stack :- :list)) => :list
+  (let loop ((node node) (stack stack))
+    (if (eq? node +empty+)
+      stack
+      (if (< (Tree-key node) from)
+        (loop (Tree-right node) stack)
+        (loop (Tree-left node) (cons node stack))))))
+(implement Iterator rationaldict-from-iterator
+  (next! (lambda (self)
+    (using (self :- rationaldict-from-iterator)
+      (let (stack self.stack)
+        (if (null? stack)
+          #!eof
+          (let (node (car stack))
+            (set! self.stack (push-rbtree-ge (Tree-right node) self.from (cdr stack)))
+            (cons (Tree-key node) (Tree-value node)))))))))
+(seal-class! rationaldict-from-iterator::t)
 ;; Standard RBTree requires a fixnum comparison result, even for rational/bignum
 ;; keys. Reuse the existing three-way numeric comparer instead of subtraction.
 (def empty-rationaldict (rationaldict (RBTree number-comparer)))
@@ -40,13 +59,11 @@
 (def (rationaldict->list (dict : rationaldict))
   (rbtree->list dict.tree))
 (def (rationaldict-iter (dict : rationaldict) (from #f))
-  (def entries (iter dict.tree))
   (if from
-    (in-coroutine
-     (lambda (yield)
-       (for (entry entries)
-         (when (>= (car entry) from) (yield entry)))))
-    entries))
+    (Iterator (make-rationaldict-from-iterator
+                (push-rbtree-ge (RBTree-root dict.tree) from '())
+                from))
+    (iter dict.tree)))
 (def (rationaldict-fold (proc : :procedure) seed (dict : rationaldict))
   (rbtree-fold proc seed dict.tree))
 (def (rationaldict-foldr (proc : :procedure) seed (dict : rationaldict))

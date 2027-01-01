@@ -4,6 +4,7 @@
 
 (import
   :std/format
+  :std/interface
   :std/iter
   :std/number/misc
   :std/values
@@ -20,7 +21,8 @@
   ./table)
 
 (export (except-out #t uint-trie-shape-height uint-trie-unit-shape-height
-                       stock-uint-trie-shape? stock-uint-trie-unit-element?))
+                       stock-uint-trie-shape? stock-uint-trie-unit-element?
+                       %trie-key-iterator %trie-key-iterator::t make-%trie-key-iterator %trie-key-iterator?))
 
 #;(defrule (aver cond msg expr ...)
   (unless cond
