@@ -7,22 +7,33 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Ensure Clang 19 for preserve_none C builds
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v clang-19 >/dev/null 2>&1; then
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends clang-19
+        fi
+        cc_bin="$(command -v clang-19)"
+        cxx_bin="$(command -v clang++-19)"
+        printf '%s\n' "CC=$cc_bin" "CXX=$cxx_bin" "GERBIL_GCC=$cc_bin" >> "$GITHUB_ENV"
     - uses: actions/cache@v4
       id: release
       with:
         path: ${{ runner.temp }}/gerbil-release.tar.gz
-        key: gerbil-linux-x86_64-af9cdcc18ac85aff9d0379506d5eb954a50fdfce2532be22fbb86cc2179255b9
+        key: gerbil-linux-x86_64-0de8a5e38d8616aadc01d36e62f3ec39c101874a659226f3a1391b19561904ad
     - name: Download the compiled compiler
       if: steps.release.outputs.cache-hit != 'true'
       shell: bash
       run: >-
         curl --fail --location --retry 3
         --output "${{ runner.temp }}/gerbil-release.tar.gz"
-        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-8821a11b9374491296b1b163ad027cbf27f93004-linux-x86_64-portable-full-single-host-unlimited-smp-multiple-threaded-vms-patchccc6893e9985-build755a995668f5/gerbil-v0.19-8821a11b9374491296b1b163ad027cbf27f93004-linux-x86_64-portable-full-single-host-unlimited-smp-multiple-threaded-vms-patchccc6893e9985-build755a995668f5.tar.gz
+        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-db116c7ae00374c07048b7e16e2246cda8d1a4ed-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch30964fccec56-build7dac9c2a188f/gerbil-v0.19-db116c7ae00374c07048b7e16e2246cda8d1a4ed-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch30964fccec56-build7dac9c2a188f.tar.gz
     - name: Verify and activate the released compiler
       shell: bash
       run: |
-        echo "af9cdcc18ac85aff9d0379506d5eb954a50fdfce2532be22fbb86cc2179255b9  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
+        echo "0de8a5e38d8616aadc01d36e62f3ec39c101874a659226f3a1391b19561904ad  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
         mkdir -p "${{ runner.temp }}/gerbil"
         tar -xzf "${{ runner.temp }}/gerbil-release.tar.gz" --strip-components=1 -C "${{ runner.temp }}/gerbil"
         source "${{ runner.temp }}/gerbil/activate"
@@ -34,5 +45,5 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        identity="$( { cc --version; ld --version; uname -m; getconf GNU_LIBC_VERSION; pkg-config --modversion openssl; pkg-config --cflags --libs openssl; } | sha256sum | cut -d ' ' -f 1)"
+        identity="$( { "$CC" --version; ld --version; uname -m; getconf GNU_LIBC_VERSION; pkg-config --modversion openssl; pkg-config --cflags --libs openssl; } | sha256sum | cut -d ' ' -f 1)"
         echo "identity=$identity" >> "$GITHUB_OUTPUT"
