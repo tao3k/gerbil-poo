@@ -141,25 +141,7 @@ jobs:
         run: |
           just _build-root benchmarks/graph
           just _test -r '^cold-handoff-contract-test$' "$GERBIL_PATH/lib/clan/poo/benchmarks/cold-handoff-test.ssi"
-          sudo apt-get update -qq && sudo apt-get install -y -qq gdb >/dev/null
-          ulimit -c unlimited
-          set +e
-          GERBIL_LOADPATH="$GERBIL_PATH/lib:$PWD${GERBIL_LOADPATH:+:$GERBIL_LOADPATH}" \
-            gdb -batch \
-              -ex "set pagination off" \
-              -ex "handle SIGPIPE nostop noprint pass" \
-              -ex "run -:max-heap=2G,debug=q -v 5 $GERBIL_PATH/lib/clan/poo/benchmarks/scc-test.ssi" \
-              -ex "echo === CRASHED FRAME & REGISTERS ===\n" \
-              -ex "bt 30" \
-              -ex "info registers" \
-              -ex "x/16i \$pc-16" \
-              -ex "echo === ALL THREADS ===\n" \
-              -ex "thread apply all bt 15" \
-              --args "$(command -v gxtest)"
-          rc=$?
-          set -e
-          echo "GDB-EXIT=$rc"
-          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          just _test "$GERBIL_PATH/lib/clan/poo/benchmarks/scc-test.ssi"
           just _test benchmarks/owned-invalidation-test.ss
           just benchmark-dense-repair-built natural
           just benchmark-dense-repair-built collected
