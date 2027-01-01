@@ -1141,3 +1141,30 @@ explicit stamp parameter. Both reuse existing all-node closure and selective cac
 laws. Stale requests refuse before construction; failure preserves the old state.
 This is generalized-prototype future work, with sequential publication and no
 cross-effect atomicity or automatic read discovery. Scheme imports no Lean files.
+
+## Runtime cache, layout guard and dispatch alignment
+
+Compile-time and typed-dialect migrations (`defalias` wrappers, typed struct
+fields, `:std/struct/option` unification, contract cleanup, single-clause
+`using`) preserve existing operational semantics and require no redundant Lean
+wrappers. Four runtime fast-path and invalidation boundaries are aligned with
+`LeanPoo.Proof.Gerbil.RuntimeCacheAlignment` and checked directly against live
+Scheme source via [doc/verification/runtime-premises.json](verification/runtime-premises.json):
+
+| Runtime mechanism | Gerbil-POO owner | LeanPoo kernel proof / premise rule |
+| --- | --- | --- |
+| Cold slot cache-miss revocation | `object/state.ss` (`depend-on-slot-miss!`, `prepare-slot-population`) | `RuntimeCacheAlignment.prepareSlotPopulationRoots_mem_iff`, `prepareSlotPopulationRoots_skips_stale`, `applySlotPopulation_clears_slot`, `applySlotPopulation_frame_other_slot`; premise `slot-miss-revocation` |
+| Live-layout raw mutation refusal & Gambit weak-values reclamation (`##table-access`) | `object/slot-layout.ss` (`require-detached-layout!`, `intern-ordered-shape`) & upstream Gambit `lib/_system.scm` (`##table-access`) | `RuntimeCacheAlignment.writeDetachedLayout_refuses_live`, `tableAccessPostTest_never_founds_deleted`, `tableAccessPostTest_found_implies_live`, `guardWeakLookup_rejects_deleted`, `internWeakShape_preserves_valid`; premises `live-layout-detach-guard`, `weak-shape-sentinel-guard`, `smp-weak-table-locking` |
+| Call-local CLOS `pure-dispatch-cache` (alist→table threshold 8 + permanent revocation) | `mop/clos/types.ss` (`pure-dispatch-cache`, `%revoke-pure-dispatch-cache!`) | `RuntimeCacheAlignment.pureBucketPut_hit_same`, `pureBucketPut_hit_other`, `pureDispatchCheck_revoked_uses_reference`, `pureDispatchCheck_nonquiet_or_nonstock_uses_reference`; premise `clos-pure-dispatch-revocation` |
+| O(1) recursive `active-set` cycle check & sealed stack iterators | `recursive/cache.ss`, `table/order.ss`, `trie/protocol.ss`, `support/rationaldict.ss` | `RuntimeCacheAlignment.enterActive_preserves_parity`, `exitActive_after_enter_restores`; premises `recursive-active-set-parity`, `sealed-stack-iterators` |
+
+Run the live premise and assume-guarantee closure gate against this repository
+root:
+
+```sh
+leanpoo-verify --check-premises doc/verification/runtime-premises.json --root .
+```
+
+Follow-on business-logic verification (`LeanPoo.Business` / `BusinessProto`,
+bridging `JsonProto`, `Quint`, `ObjectContract`, and `testing/property/replay.ss`)
+is tracked in [tao3k/lean-poo#18](https://github.com/tao3k/lean-poo/issues/18).

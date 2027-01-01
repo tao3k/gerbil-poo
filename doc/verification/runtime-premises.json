@@ -1,0 +1,160 @@
+{
+  "schema": "leanpoo.premises.v1",
+  "version": "0.19.1",
+  "$sealed": ["schema", "version"],
+  "ruleTemplates": {
+    "scheme-blocking": {
+      "tier": "blocking",
+      "$sealed": ["tier"],
+      "suffixes": [".ss"],
+      "commentPrefixes": [";", ";;", ";;;"]
+    }
+  },
+  "premiseRules": [
+    {
+      "extends": "scheme-blocking",
+      "name": "slot-miss-revocation",
+      "domain": "object-state",
+      "roots": ["object/state.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "depend-on-slot-miss!",
+        "prepare-slot-population",
+        "(fx= (cdr observed) dependent.revision)",
+        "(hash-remove! misses slot)",
+        "(set! state.misses #f)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "live-layout-detach-guard",
+      "domain": "slot-layout",
+      "roots": ["object/slot-layout.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "require-detached-layout!",
+        "(def (slot-layout-set!",
+        "(def (slot-layout-put!",
+        "layout-revision-current?"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "weak-shape-sentinel-guard",
+      "domain": "slot-layout",
+      "roots": ["object/slot-layout.ss"],
+      "kind": "callsiteMustGuard",
+      "calleeTokens": ["(table-ref backend keys #f)", "(hash-ref shapes keys #f)"],
+      "guardTokens": ["(shape? cached)"],
+      "windowLines": 4
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "smp-weak-table-locking",
+      "domain": "smp-weak-tables",
+      "roots": ["object/slot-layout.ss", "object/observation.ss", "object/read-route.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(mutex-lock! shapes-lock)",
+        "(mutex-unlock! shapes-lock)",
+        "(with-lock shapes-lock",
+        "(mutex-lock! owners-lock)",
+        "(mutex-unlock! owners-lock)",
+        "(mutex-lock! issued-lock)",
+        "(mutex-unlock! issued-lock)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "clos-pure-dispatch-revocation",
+      "domain": "clos-dispatch",
+      "roots": ["mop/clos/types.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "(defstruct pure-dispatch-cache",
+        "%revoke-pure-dispatch-cache!",
+        "(set! cache.active? #f)",
+        "(%quiet-clos-dispatch?)",
+        "(%stock-clos-validators-current?)",
+        "(fx>= count 8)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "recursive-active-set-parity",
+      "domain": "recursive-cache",
+      "roots": ["recursive/cache.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "(def active-set (make-hash-table))",
+        "(hash-key? active-set input)",
+        "(hash-put! active-set input #t)",
+        "(hash-remove! active-set input)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "sealed-stack-iterators",
+      "domain": "containers",
+      "roots": ["table/order.ss", "trie/protocol.ss", "support/rationaldict.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(implement Iterator rationaldict-from-iterator",
+        "(seal-class! rationaldict-from-iterator::t)",
+        "(implement Iterator %trie-key-iterator",
+        "(seal-class! %trie-key-iterator::t)",
+        "(implement Iterator %ordered-seek-iterator",
+        "(seal-class! %ordered-seek-iterator::t)",
+        "(implement Iterator %ordered-range-iterator",
+        "(seal-class! %ordered-range-iterator::t)"
+      ]
+    },
+    {
+      "name": "runtime-assume-guarantee-closure",
+      "domain": "alignment-closure",
+      "roots": ["doc/alignment.md"],
+      "tier": "blocking",
+      "kind": "assumeGuaranteeClosure",
+      "prosePatterns": ["assumed externally", "TODO: verify"],
+      "nodes": [
+        {
+          "id": "scheme-runtime-guards",
+          "rank": 1,
+          "assumes": [
+            "slot-miss-revocation",
+            "live-layout-detach-guard",
+            "weak-shape-sentinel-guard",
+            "smp-weak-table-locking",
+            "clos-pure-dispatch-revocation",
+            "recursive-active-set-parity",
+            "sealed-stack-iterators"
+          ],
+          "guarantees": [
+            "g-slot-miss-filtered-revocation",
+            "g-detached-layout-writes",
+            "g-weak-shape-typed-guard",
+            "g-smp-weak-table-serialized",
+            "g-pure-dispatch-revoked-before-hooks",
+            "g-recursive-active-set-paired"
+          ]
+        },
+        {
+          "id": "leanpoo-runtime-cache-alignment",
+          "rank": 2,
+          "assumes": [
+            "g-slot-miss-filtered-revocation",
+            "g-detached-layout-writes",
+            "g-weak-shape-typed-guard",
+            "g-pure-dispatch-revoked-before-hooks",
+            "g-recursive-active-set-paired"
+          ],
+          "guarantees": [
+            "g-runtime-cache-alignment-certified"
+          ]
+        }
+      ]
+    }
+  ]
+}
