@@ -172,7 +172,7 @@
     (%index (lambda (key default)
       (or (and (symbol? key) (%ordinal-bucket-ref buckets key)) default)))
     (vector-length keys)))
-(def %roster-width roster-width)
+(defalias %roster-width roster-width)
 ;; A dense source traversal must use the exact unedited ordinal order.
 (def (%roster-cold-index (r : roster) keys)
   (let (positions r.positions)

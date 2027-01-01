@@ -158,7 +158,7 @@
 ;; preceding row, so SCCs need no unsafe host fixed point. #f means no finite
 ;; inhabitant at this depth; nodes+1 means inhabited but over the configured quota.
 (def (cost-table (nodes :- :vector) (depth :- :fixnum) (budget :- :fixnum)) => :vector
-  (using ((table (make-vector (+ depth 1)) :- :vector))
+  (using (table (make-vector (+ depth 1)) :- :vector)
     (def cap (+ budget 1))
     (def width (vector-length nodes))
     (vector-set! table 0 (make-vector width #f))

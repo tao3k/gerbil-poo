@@ -11,7 +11,7 @@
 ;; and removals, not an alternate support view or an implicit replacement policy.
 (def (fragment added removed codes (bases []))
   (.cc Fragment. added: added removed: removed codes: codes bases: bases))
-(def reconfigure reconfigure-components)
+(defalias reconfigure reconfigure-components)
 
 ;; Stage against the exact approved publication. FUN Reader bind threads that same
 ;; input through validation and joint revision. A later equal-valued publication

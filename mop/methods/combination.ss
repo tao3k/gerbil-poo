@@ -43,7 +43,7 @@
 ;; custom prototypes and later mutations use the same current validation protocol.
 (def (contribution qualifier body)
   (require-value body procedure? (lambda () (error "method body must be a procedure")))
-  (using ((body :- :procedure))
+  (using (body :- :procedure)
     (def value (.cc Contribution. qualifier: qualifier body: body))
     (when (and (= (object-revision Contribution.) contribution-constructor-revision)
                (= (object-revision Contribution) contribution-type-revision)
@@ -65,14 +65,14 @@
 (def (standard-contribution? value) => :boolean
   (def evidence (registered-contribution value))
   (if evidence
-    (using ((evidence :- contribution-evidence))
+    (using (evidence :- contribution-evidence)
       (if (memq (contribution-evidence-qualifier evidence) '(primary before after around)) #t #f))
     (if (and (element? Contribution value) (memq (.@ value qualifier) '(primary before after around))) #t #f)))
 ;; Simple registration admits items and around wrappers; side/primary groups differ.
 (def (simple-contribution? value) => :boolean
   (def evidence (registered-contribution value))
   (if evidence
-    (using ((evidence :- contribution-evidence))
+    (using (evidence :- contribution-evidence)
       (if (memq (contribution-evidence-qualifier evidence) '(item around)) #t #f))
     (if (and (element? Contribution value) (memq (.@ value qualifier) '(item around))) #t #f)))
 ;; Extract one qualifier group in already-resolved C4/index order. Guards have
@@ -156,7 +156,7 @@
 ;; Validate and construct a forwarding body; no body executes at registration.
 (def (forward-contribution (qualifier : :symbol) body)
   (require-value body procedure? (lambda () (error "forward method must be a procedure")))
-  (using ((body :- :procedure))
+  (using (body :- :procedure)
     (.cc ForwardContribution. qualifier: qualifier body: body)))
 ;; Forward primary receives (next dispatch payload); next preserves dispatch.
 (def (forward-primary body) (forward-contribution 'primary body))

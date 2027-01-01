@@ -12,12 +12,12 @@
 (def (snapshot (checked : certificate)) (certificate-snapshot checked))
 (def (shape orders) => watch
   (unless (and (list? orders) (andmap list? orders)) (error "invalid shape watch"))
-  (using ((orders :- :list))
+  (using (orders :- :list)
     (make-watch 'shape (map (lambda (order) (map identity order)) orders))))
 (def (call . args) => watch (make-watch 'call args))
 (def (change! (kind : :symbol) path predicate method) => change
   (unless (list? path) (error "invalid edit path"))
-  (using ((path :- :list))
+  (using (path :- :list)
     (make-change kind (map identity path) predicate method)))
 (def (register path method) => change (change! 'register path #f method))
 (def (contribute path method) => change (change! 'contribute path #f method))
@@ -32,7 +32,7 @@
       ((erase) (multimethod.erase current (change-path edit))))))
 (def (check (generic :~ multimethod.multimethod?) watches) => certificate
   (unless (and (list? watches) (andmap watch? watches)) (error "invalid negative watches"))
-  (using ((watches :- :list))
+  (using (watches :- :list)
     (for ((query watches) (position (in-range (length watches))))
       (def methods
         (try (multimethod.inspect generic (watch-kind query) (watch-value query))
@@ -52,7 +52,7 @@
   (defvalues (next failure) (guard previous edits))
   (values (or next previous) failure))
 (def (invoke previous . args)
-  (using ((previous : certificate))
+  (using (previous : certificate)
     (defvalues (result next) (apply multimethod.call (snapshot previous) args))
     ;; Definition unchanged: reuse watches, no guard/body execution during checking.
     ;; Watched payloads, type/C4 graph and callbacks must be immutable/pure.

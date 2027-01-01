@@ -59,7 +59,7 @@
 (def (clos-find-class name error?: (error-value #t)
                           environment: (_environment-value #f))
   (unless (symbol? name) (clos-fail 'invalid-class-name class: name))
-  (using ((name :- :symbol))
+  (using (name :- :symbol)
     (let (class-value
           (hash-ref/else clos-class-registry name (lambda () #f)))
       (when (and (not class-value) error-value)
@@ -567,14 +567,14 @@
 
 (def (clos-class-effective-slots class-value)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (using ((class-value :- object))
+  (using (class-value :- object)
     (.ref class-value 'effective-slot-definitions)))
 
 ;; Match the exact owned slot spine and receiver revision. Capture and
 ;; prechecks must retain the original list read and all later Slot reads.
 (def (%clos-read-slot-publication class-value)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (using ((class-value :- object))
+  (using (class-value :- object)
     (if (or (%slot-read-active?)
             (not (object-slot-assigned? class-value '%effective-slot-initargs)))
       (values (.ref class-value 'effective-slot-definitions) #f #f)
@@ -639,7 +639,7 @@
 
 (def (clos-find-effective-slot class-value slot-name)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (using ((class-value :- object))
+  (using (class-value :- object)
     ((.ref class-value 'effective-slot-index) slot-name)))
 
 (def (clos-class-subclass? class-value superclass-value) => :boolean

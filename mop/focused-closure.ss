@@ -19,7 +19,7 @@
 (def (with-focused-sources stages (action : :procedure))
   (unless (and (list? stages) (andmap focused-program? stages))
     (error "finite focused closure stages required"))
-  (using ((stages :- :list))
+  (using (stages :- :list)
     ((foldr (lambda (stage rest) (lambda ()
         (with-fragment-sources (focused-program-prepared stage) (lambda ()
           (with-lens-checks (cons (focused-program-check stage) (focused-program-checks stage)) rest)))))
@@ -30,7 +30,7 @@
 (def (focus-closure-action stage) => :procedure
   (lambda (whole)
     (with-focused-sources [stage] (lambda ()
-      (using ((stage :- focused-program))
+      (using (stage :- focused-program)
         (def check (focused-program-check stage))
         (def focus (lens-check-focus check))
         (def seed ((.@ focus .get) whole))
@@ -58,7 +58,7 @@
 ;; the existing FUN Reader .map. No intermediate wider value is published.
 (def (focused-closures-action stages cook) => :procedure
   (unless (procedure? cook) (error "focused closure cooking procedure required"))
-  (using ((cook :- :procedure))
+  (using (cook :- :procedure)
     (def chain (foldr (lambda (stage rest)
       (.call fun.Observation. .map rest (focus-closure-action stage))) identity stages))
     (lambda (whole)

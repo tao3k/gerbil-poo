@@ -69,7 +69,7 @@
       environment: (_environment #f))
   (unless (clos-instance? instance)
     (clos-fail 'invalid-instance operation: 'make-load-form-saving-slots))
-  (using ((instance :- object))
+  (using (instance :- object)
     (let* ((class (clos-class-of instance))
            (names
             (if (eq? requested-names +clos-unsupplied-slot-names+)

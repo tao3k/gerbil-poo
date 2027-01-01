@@ -263,7 +263,7 @@
 (def (closure-ref (result : closure-result) (index : :fixnum)) => :boolean
   (if (= (u8vector-ref result.bits index) 1) #t #f))
 (def (closure->list (result : closure-result))
-  (using ((bits result.bits :- :u8vector))
+  (using (bits result.bits :- :u8vector)
     (let ((size (u8vector-length bits)))
       (let loop ((index (- size 1)) (facts '()))
         (if (< index 0) facts (loop (- index 1) (cons (= (u8vector-ref bits index) 1) facts)))))))

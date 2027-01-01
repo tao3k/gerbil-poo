@@ -17,7 +17,7 @@
 ;; derived fields normally. Arbitrary callback effects remain caller obligations.
 (def (bootstrap-protocol source)
   (unless (object? source) (error "protocol source object required"))
-  (using ((source :- object))
+  (using (source :- object)
     (def anchors (map (lambda (name)
       (def hook (.ref source name))
       (unless (procedure? hook) (error "bootstrap hook must be a procedure" name))
@@ -34,11 +34,11 @@
 ;; This covers finite Boolean meta components, not arbitrary recursive procedures.
 (def (close-protocol source)
   (unless (object? source) (error "recursive protocol source required"))
-  (using ((source :- object))
+  (using (source :- object)
     (instantiate-object! source)
     (parameterize ((active-object-constructions (cons source (active-object-constructions))))
       (def facts (construct-closure (.ref source 'equations)))
       (def cooked ((.ref source 'cook) facts))
       (unless (object? cooked) (error "recursive protocol cook must return an object"))
-      (using ((cooked :- object))
+      (using (cooked :- object)
         (bootstrap-protocol (.+ cooked (object<-alist [(cons 'facts facts)])))))))

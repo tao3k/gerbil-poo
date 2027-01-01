@@ -130,7 +130,7 @@
 ;; Preserve cold inheritance hooks; do not demand any business Slot.
 (def (prototype-instance? prototype candidate) => :boolean
   (if (and (object? candidate)
-           (using ((candidate :- object))
+           (using (candidate :- object)
              (memq prototype (or (object-%precedence-list candidate)
                                  (compute-object-precedence! candidate)))))
     #t #f))
@@ -151,7 +151,7 @@
 
 (def (:sexp x)
   (if (object? x)
-    (using ((x :- object))
+    (using (x :- object)
       (cond
        ((.has? x .type .sexp<-) (.call (.@ x .type) .sexp<- x))
        ((.has? x sexp) (.@ x sexp))
@@ -244,7 +244,7 @@
 (def (object-values (x : object)) (map (cut .ref x <>) (.all-slots x)))
 (def (monomorphic-object? (type : object) x) => :boolean
   (if (and (object? x)
-           (using ((x :- object))
+           (using (x :- object)
              (every (cut element? type <>) (object-values x))))
     #t #f))
 
@@ -578,7 +578,7 @@
    proto: Class.)
 
 (def (instance class . plist)
-  (using ((class : object))
+  (using (class : object)
     (apply .cc (.@ class proto) plist)))
 
 ;; Existing .new syntax constructs lazily. Use make-instance / .new/checked for
@@ -600,7 +600,7 @@
     (validate class (.call class .instantiate checked)) checked))
 ;; Checked runtime constructor; instance and .new retain explicit lazy construction.
 (def (make-instance class . plist)
-  (using ((class : object))
+  (using (class : object)
     (instantiate class (apply instance class plist))))
 ;; Checked syntax reuses ALL existing object-binding syntax, evaluating class once.
 ;; Class constraints and the hook complete before the new value reaches its caller.
@@ -638,7 +638,7 @@
 ;; slot-lens; arbitrary dependent/refining slots do not acquire laws by syntax.
 (def (slots-lens slots)
   (unless (and (list? slots) (andmap symbol? slots)) (error "symbol slot path required"))
-  (using ((slots :- :list))
+  (using (slots :- :list)
     (foldr (lambda (slot rest) (.call Lens .compose (slot-lens slot) rest))
       (lens-of-get-set identity (lambda (value _) value)) slots)))
 ;; Static slot path syntax expands only to the existing dynamic constructor.
@@ -654,5 +654,5 @@
 ;; A custom slot transformation has its own semantics; equivalence needs its laws.
 (def (with-inheritance-hooks protocol . supers)
   (unless (object? protocol) (error "inheritance protocol object required"))
-  (using ((protocol :- object))
+  (using (protocol :- object)
     (make-object supers: supers protocol: protocol)))

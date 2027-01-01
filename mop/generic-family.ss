@@ -31,7 +31,7 @@
 ;; Invoke the current checked generic and transport its cache successor.
 ;; Return the same family on a cache hit; otherwise privately copy the service table.
 (def (invoke current key . args)
-  (using ((current : family))
+  (using (current : family)
     (def prior (family-ref current key))
     (defvalues (result next) (apply dispatch-extension.invoke prior args))
     (if (eq? prior next) (values result current)
@@ -44,7 +44,7 @@
 (def (cold-family (owner : object) bindings) => family
   (def services (make-hash-table-eq))
   (unless (list? bindings) (error "expected generic association list"))
-  (using ((bindings :- :list))
+  (using (bindings :- :list)
     (for (entry bindings)
       (unless (and (pair? entry) (symbol? (car entry)) (dispatch-extension.certificate? (cdr entry)))
         (error "invalid generic binding" entry))
@@ -80,7 +80,7 @@
 ;; propagate without publishing a partial table. Repeated keys keep the first entry.
 (def (project-family (owner : object) (projection : object) keys seed methods watches previous policy cooked (sized? #f) (empty-storage #f)) => family
   (unless (and (list? keys) (andmap symbol? keys)) (error "generic keys must be symbols"))
-  (using ((keys :- :list))
+  (using (keys :- :list)
     (def prior (and previous (eq? owner (family-owner previous)) (family-contexts previous) previous))
     (def contexts (cond (empty-storage (empty-storage (length keys)))
       (sized? (make-hash-table-eq size: (length keys))) (else (make-hash-table-eq))))

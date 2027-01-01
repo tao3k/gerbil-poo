@@ -25,7 +25,7 @@
 ;; Validate and privately copy a declaration/predicate name so callers cannot mutate its identity.
 (def (name! name)
   (require-value name string? (lambda () (error "metadata name must be a string")))
-  (using ((name :- :string))
+  (using (name :- :string)
     (string-copy name)))
 ;; Recognize Gerbil open metadata objects by their explicit type descriptor identity.
 (def (metadata? (descriptor : object) value) => :boolean
@@ -82,7 +82,7 @@
 ;; Build a symbol-named logical atom with a strictly Boolean interpretation.
 (def (atom key)
   (unless (symbol? key) (error "logic atom must be a symbol"))
-  (using ((key :- :symbol))
+  (using (key :- :symbol)
     (.cc Formula. .holds: (lambda (meaning) (boolean! (meaning key))))))
 ;; Validate and capture a formula's actual holds callback, enforcing Boolean decisions.
 (def (decision formula) (compose boolean! (.@ (validate Formula formula) .holds)))
@@ -110,7 +110,7 @@
 ;; Construct a named refinement from a procedure; invalid callbacks raise immediately.
 (def (predicate label test)
   (unless (procedure? test) (error "metadata predicate must be a procedure"))
-  (using ((test :- :procedure))
+  (using (test :- :procedure)
     (.cc Predicate. name: (name! label) .element?: test)))
 ;; Lift a validated existing Type into a named Boolean metadata refinement.
 (def (typed label type)
@@ -143,7 +143,7 @@
 ;; Any derived predicate/formula requires fresh checks, even if outputs look equal.
 (def (matching-checks? checks input output rule) => :boolean
   (if (and (contract-checks? checks)
-           (using ((checks :- contract-checks))
+           (using (checks :- contract-checks)
              (and (eq? input (contract-checks-input checks))
                   (eq? output (contract-checks-output checks))
                   (eq? rule (contract-checks-rule checks)))))

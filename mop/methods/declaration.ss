@@ -203,7 +203,7 @@
 ;; Transitive Type/global callback stability remains an explicit model premise.
 (def (check-signature-source! source)
   (when source
-    (using ((source :- signature-origin))
+    (using (source :- signature-origin)
       (unless (= (object-revision (signature-origin-descriptor source)) (signature-origin-revision source))
         (refuse-type 'bounds "Declared Function descriptor was revised" (signature-origin-path source))))))
 ;; Extend the newly compiled Type through the existing MOP before publishing it.

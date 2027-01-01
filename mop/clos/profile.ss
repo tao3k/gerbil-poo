@@ -61,5 +61,5 @@
 (def (clos-mop-profile-admits? profile-value operation) => :boolean
   (unless (element? ClosMopProfile profile-value)
     (clos-fail 'invalid-mop-profile))
-  (using ((profile-value :- object))
+  (using (profile-value :- object)
     (if (memq operation (.ref profile-value 'operations)) #t #f)))

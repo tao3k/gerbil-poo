@@ -440,7 +440,7 @@
 ;; Keep the same public Type checks and the class-owned runtime index.
 (def (clos-class-precedence-list class-value)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (using ((class-value :- object))
+  (using (class-value :- object)
     (.ref class-value 'class-precedence-list)))
 
 (def (clos-class-precedence-position class-value target-value)

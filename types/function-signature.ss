@@ -99,7 +99,7 @@
 ;; Target body/default errors propagate exactly and cannot cause overload fallback.
 (def (wrap-function descriptor procedure read-signatures (check : :procedure) (refuse : :procedure))
   (require-value procedure procedure? (lambda () (refuse descriptor procedure)))
-  (using ((read-signatures : :procedure))
+  (using (read-signatures : :procedure)
     (def signatures #f)
     (defvalues (policy reads)
       (%call-with-recorded-slot-reads

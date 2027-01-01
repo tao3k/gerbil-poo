@@ -12,7 +12,7 @@
 ;; declarations must remain immutable/pure. No global cache or serialized receipt.
 (defstruct prepared (protocol fragments program cook) final: #t)
 ;; Recognize only snapshots made by prepare; this is provenance, not a proof seal.
-(def Prepared? prepared?)
+(defalias Prepared? prepared?)
 ;; Generated read-only selectors expose the owning protocol and ordered fragments.
 ;; Appendix B lens-gen, matching Lean lensCompiler: getter remains delayed until
 ;; the wrapper needs inherited data; setter receives replacement then original raw.
@@ -94,7 +94,7 @@
       (andmap (lambda (field) (and (pair? field) (symbol? (car field)) (procedure? (cdr field)))) fields)
       (= (length fields) (length (delete-duplicates/hash (map car fields)))))
     (error "distinct named cooking callbacks required"))
-  (using ((fields :- :list))
+  (using (fields :- :list)
     (lambda (raw)
       (def delayed (map (lambda (field) (cons (car field) (delay ((cdr field) raw)))) fields))
       (lambda (slot)
@@ -121,13 +121,13 @@
 ;; Observe raw state without the final cooked boundary; all updates remain functional.
 (def (approximate (snapshot : prepared) base seed depth)
   (check-depth depth)
-  (using ((depth :- :integer))
+  (using (depth :- :integer)
     (iterate (prepared-program snapshot) (prepared-cook snapshot) base seed depth)))
 ;; Capture snapshot/base/depth once as a Gerbil Reader/FUN action. Repeated calls
 ;; may use DIFFERENT seeds; no observed value or admission is cached by this binder.
 (def (bind-observer (snapshot : prepared) base depth) => :procedure
   (check-depth depth)
-  (using ((depth :- :integer))
+  (using (depth :- :integer)
     (def program (prepared-program snapshot)) (def cook (prepared-cook snapshot))
     (lambda (seed) (cook (iterate program cook base seed depth)))))
 ;; Capture only the immutable program/cook/depth. Read BOTH base and seed from
@@ -135,7 +135,7 @@
 ;; or reuse an old policy/value. Selectors must be pure and source stays immutable.
 (def (bind-context-observer (snapshot : prepared) depth (context-base : :procedure) (context-seed : :procedure)) => :procedure
   (check-depth depth)
-  (using ((depth :- :integer))
+  (using (depth :- :integer)
     (def program (prepared-program snapshot)) (def cook (prepared-cook snapshot))
     ;; Gerbil identity selectors need neither captured selector nor two callbacks.
     ;; Specialize only the known standard identity; arbitrary selectors stay general.
@@ -147,8 +147,8 @@
 ;; only to invoke it immediately. The same iterate/cook semantics remain shared.
 (def (observe (snapshot : prepared) base seed depth)
   (check-depth depth)
-  (using ((depth :- :integer))
+  (using (depth :- :integer)
     ((prepared-cook snapshot)
       (iterate (prepared-program snapshot) (prepared-cook snapshot) base seed depth))))
 ;; Lift one compiled observation into the Gerbil FUN composition chain.
-(def observation-action bind-observer)
+(defalias observation-action bind-observer)

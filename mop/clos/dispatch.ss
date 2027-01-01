@@ -136,7 +136,7 @@
              (and (length=? source methods) (andmap eq? source methods))))
        (let* ((index (dispatch-publication-positions plan))
               (rows (make-vector (method-positions-size index) #f)))
-         (using ((rows :- :vector))
+         (using (rows :- :vector)
            (for-each (lambda (entry)
                        (vector-set! rows (%method-position index (car entry)) entry))
                      ranked)
@@ -232,7 +232,7 @@
     ;; the method hash. Keep ranks private to this call and in specificity order.
     (if (> size (* 2 count)) (hash-lookup)
       (let (rows (make-vector size #f))
-        (using ((rows :- :vector))
+        (using (rows :- :vector)
           (if (andmap
                 (lambda (entry)
                   (let (position (%method-position positions (car entry)))
@@ -549,7 +549,7 @@
 ;;; method follows in specificity order.
 (def (clos-next-method? frame) => :boolean
   (require-frame frame)
-  (using ((frame :- object))
+  (using (frame :- object)
     (if (and (memq (.ref frame 'qualifier) '(around primary long))
              (.ref frame 'next))
       #t #f)))
@@ -566,7 +566,7 @@
 
 (def (call-next-method frame (replacement : :list))
   (require-frame frame)
-  (using ((frame :- object))
+  (using (frame :- object)
     (unless (memq (.ref frame 'qualifier) '(around primary long))
       (frame-fail frame 'next-forbidden-in-auxiliary))
     (let* ((effective-method (.ref frame 'effective-method))

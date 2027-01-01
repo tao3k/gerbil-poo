@@ -1,12 +1,12 @@
 ;; : (Object A) <- (IndexedList ? ((Pair s (A s)) <- s:Symbol)) \
 ;;     supers: ? (ConsTreeOf (Object ?)) defaults: ? (Table ? Symbol)
 (def (object<-alist a supers: (supers '()) defaults: (defaults '()))
-  (using ((a : :list))
+  (using (a : :list)
     (make-object slots: (for/collect (([k . v] a)) (cons k ($constant-slot-spec v)))
                  supers: supers defaults: defaults)))
 
 (def (object<-hash h supers: (supers '()) defaults: (defaults '()))
-  (using ((h :~ hash-table?))
+  (using (h :~ hash-table?)
     (object<-alist (hash->list/sort h symbol<?) supers: supers defaults: defaults)))
 
 (extern namespace: clan/poo/object/prototype-map %stock-struct-construction? %bulk-generated-prototype-map)

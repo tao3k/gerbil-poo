@@ -21,7 +21,7 @@
 ;; contents stay registered sources. New catalog membership needs a fresh instance.
 ;; Whole-class/cross-field constraints still need explicit instantiate after edits.
 (def (make-declared-instance class . plist)
-  (using ((class : object))
+  (using (class : object)
     (def value (apply make-instance class plist))
     (validate class (object<-declarations (.alist (.@ class effective-slots)) supers: [value]))))
 ;; Receiver-local metadata uses the existing persistent map and invalidation

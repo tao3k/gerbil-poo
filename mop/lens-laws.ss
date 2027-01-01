@@ -31,10 +31,10 @@
 ;; Mutable components hidden inside composed-lens closures need explicit sources.
 (defstruct law-check (focus values sources versions) final: #t)
 ;; Recognize only finite operational check descriptors made by this module.
-(def lens-check? law-check?)
+(defalias lens-check? law-check?)
 ;; Inspect the captured lens for focused computation; dependency/version storage
 ;; stays private and every use must remain inside with-lens-checks.
-(def lens-check-focus law-check-focus)
+(defalias lens-check-focus law-check-focus)
 ;; Register the Gerbil lens plus explicit dependencies; domain points are immutable
 ;; caller inputs. Empty value domains cannot exercise either put law and refuse.
 (def (lens-check focus values sources: (sources [])) => law-check
@@ -49,13 +49,13 @@
 ;; dynamic coverage still does not prove universal laws or callback termination.
 (def (lens-check-current? check) => :boolean
   (if (and (lens-check? check)
-           (using ((check :- law-check))
+           (using (check :- law-check)
              (%object-revisions-current? (law-check-sources check) (law-check-versions check))))
     #t #f))
 (def (run-lens-check check states extra-values: (extra-values []))
   (unless (lens-check-current? check)
     (error "stale or invalid lens check"))
-  (using ((check :- law-check))
+  (using (check :- law-check)
     (parameterize ((active-object-constructions (append (law-check-sources check) (active-object-constructions))))
       (check-lens-laws (law-check-focus check) states (append (law-check-values check) extra-values)))))
 ;; Protect all check dependencies through a complete staged operation, including
@@ -64,7 +64,7 @@
 (def (with-lens-checks checks (action : :procedure))
   (unless (and (list? checks) (andmap lens-check-current? checks))
     (error "stale or invalid lens checks"))
-  (using ((checks :- :list))
+  (using (checks :- :list)
     (parameterize ((active-object-constructions
         (append (apply append (map law-check-sources checks)) (active-object-constructions))))
       (action))))

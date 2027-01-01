@@ -24,7 +24,7 @@
 ;; Validate a symbol name and construct a named axis specializer.
 (def (prototype name) => specializer
   (unless (symbol? name) (error "prototype name must be a symbol" name))
-  (using ((name :- :symbol))
+  (using (name :- :symbol)
     (make-specializer name)))
 ;; Immutable method payload and optional per-call Boolean applicability guard.
 (defstruct method-candidate ((predicate :- (Maybe :procedure)) method) final: #t)
@@ -107,7 +107,7 @@
 (def (shape! (generic : multimethod) shape) => :list
   (unless (and (list? shape) (= (length shape) (multimethod-arity generic)))
     (fail 'arity (multimethod-arity generic) (if (list? shape) (length shape) shape)))
-  (using ((shape :- :list))
+  (using (shape :- :list)
     (for (order shape)
       (unless (and (list? order) (andmap symbol? order)) (error "invalid dispatch precedence" order)))
     shape))
@@ -145,7 +145,7 @@
 ;; Build a fresh generic after a validated edit; invalidate all shape-cache entries.
 (def (edit (generic : multimethod) path predicate method (replace? : :boolean)) => multimethod
   (unless (and (list? path) (andmap specializer? path)) (error "invalid specializer tuple" path))
-  (using ((path :- :list))
+  (using (path :- :list)
     (unless (= (length path) (multimethod-arity generic))
       (fail 'arity (multimethod-arity generic) (length path)))
     (when predicate (unless (procedure? predicate) (error "predicate must be a procedure")))
@@ -248,7 +248,7 @@
 ;; resolution cache; guarded shapes reselect AND prepare for every invocation.
 (def (prepared (generic : multimethod) prepare) => multimethod
   (unless (procedure? prepare) (error "effective preparation must be a procedure"))
-  (using ((prepare :- :procedure))
+  (using (prepare :- :procedure)
     (def compiler
       (if (multimethod-signature generic)
         (lambda (methods)
@@ -264,7 +264,7 @@
 ;; Context-sensitive dispatch must stay in Args; state is an invocation parameter.
 (def (prepared-context (generic : multimethod) prepare context-type context) => multimethod
   (unless (procedure? prepare) (error "effective preparation must be a procedure"))
-  (using ((prepare :- :procedure))
+  (using (prepare :- :procedure)
     (validate Type context-type)
     (def state (make-context-state context-type (validate context-type context)))
     (def compiler
@@ -282,9 +282,9 @@
   (def inv (multimethod-invocation generic))
   (unless (and inv (context-state? (invocation-state inv)))
     (error "expected prepared context generic"))
-  (using ((inv :- invocation))
+  (using (inv :- invocation)
     (def previous (invocation-state inv))
-    (using ((previous :- context-state))
+    (using (previous :- context-state)
       (def current (validate (context-state-type previous) context))
       (if (eq? current (context-state-value previous)) generic
         (with-invocation generic (make-invocation (invocation-prepare inv) (invocation-invoke inv)
@@ -375,14 +375,14 @@
 ;; Validate inputs before resolution or effective-cache hits, then return result
 ;; and the complete immutable successor (outer resolution plus nested caches).
 (def (call generic . args)
-  (using ((generic : multimethod))
+  (using (generic : multimethod)
     (def checked (arguments! generic args))
     (defvalues (resolved next) (resolve generic checked))
     (invoke-resolved next resolved checked)))
 ;; Uncached semantic control: reselect/prepare with current args and retain no
 ;; successor. For prepared generics this still compiles anew on each reference call.
 (def (reference-call generic . args)
-  (using ((generic : multimethod))
+  (using (generic : multimethod)
     (def checked (arguments! generic args))
     (def shape (shape! generic ((multimethod-precedence generic) checked)))
     (let-values (((result _) (invoke-resolved generic (make-resolution (collect generic shape) #f) checked))) result)))

@@ -34,7 +34,7 @@
 ;; callbacks must be pure because arbitrary callback side effects are not rolled back.
 (def (materialize (source : object) keys (prepare-inputs : :procedure) (construct : :procedure) previous policy view execute (available : :procedure)) => family
   (unless (and (list? keys) (andmap symbol? keys)) (error "contract keys must be symbols"))
-  (using ((keys :- :list))
+  (using (keys :- :list)
     (def prior (and previous (eq? source (family-source previous)) previous))
     ;; Validate the entire support before any shared preparation or construction.
     (def seen (make-hash-table-eq))

@@ -13,7 +13,7 @@
 ;; Registered sources and immutable receipt data remain part of the reuse premise.
 (defstruct group (prepared closed checks) final: #t)
 ;; Recognize a whole feedback group; arbitrary cached values cannot substitute for it.
-(def feedback-group? group?)
+(defalias feedback-group? group?)
 ;; Build one atomic feedback group using the existing Reader and explicit seed.
 ;; A dirty group is reconstructed in full; there is no per-node cycle skipping.
 (def (close-feedback-group prepared base seed budget checks: (checks [])) => group

@@ -99,7 +99,7 @@
 
 (def (ensure-current-instance-state! instance-value (update? #t))
   (unless (clos-instance? instance-value) (clos-fail 'invalid-instance))
-  (using ((instance-value :- object))
+  (using (instance-value :- object)
     (let* ((state (.ref instance-value '%clos-state))
            (class-value (.ref state 'class)))
       (if (= (.ref state 'generation) (.ref class-value 'generation))
@@ -241,7 +241,7 @@
 (def (%clos-slot-value instance-value slot-name (update? : :boolean))
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (using ((slot-name :- :symbol))
+  (using (slot-name :- :symbol)
     (let* ((state (ensure-current-instance-state! instance-value update?))
            (class-value (.ref state 'class))
            (slot (clos-find-effective-slot class-value slot-name))
@@ -255,7 +255,7 @@
 (def (clos-set-slot-value! instance-value slot-name new-value)
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (using ((slot-name :- :symbol))
+  (using (slot-name :- :symbol)
     (let* ((class-value (clos-class-of instance-value))
            (cell (instance-slot-cell instance-value slot-name)))
       (if cell
@@ -268,7 +268,7 @@
 (def (clos-slot-bound? instance-value slot-name) => :boolean
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (using ((slot-name :- :symbol))
+  (using (slot-name :- :symbol)
     (let* ((class-value (clos-class-of instance-value))
            (cell (instance-slot-cell instance-value slot-name)))
       (if cell
@@ -279,14 +279,14 @@
 (def (clos-slot-exists? instance-value slot-name) => :boolean
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (using ((slot-name :- :symbol))
+  (using (slot-name :- :symbol)
     (if (clos-find-effective-slot
          (clos-class-of instance-value) slot-name) #t #f)))
 
 (def (clos-slot-makunbound! instance-value slot-name)
   (unless (symbol? slot-name)
     (clos-fail 'invalid-slot-name slot: (failure-name slot-name)))
-  (using ((slot-name :- :symbol))
+  (using (slot-name :- :symbol)
     (let* ((class-value (clos-class-of instance-value))
            (cell (instance-slot-cell instance-value slot-name)))
       (if cell
@@ -297,15 +297,15 @@
                            'slot-makunbound '()))
       instance-value)))
 
-(def initialization-argument-list? clos-initarg-list?)
+(defalias initialization-argument-list? clos-initarg-list?)
 
-(def initialization-argument-names clos-initarg-names)
+(defalias initialization-argument-names clos-initarg-names)
 
 ;; One ordered index replaces a full initarg scan for every effective slot.
 ;; Each entry retains the leftmost position because CLOS initarg lookup does.
-(def initialization-argument-index clos-initarg-index)
+(defalias initialization-argument-index clos-initarg-index)
 
-(def slot-initialization-argument clos-initarg-index-first-of)
+(defalias slot-initialization-argument clos-initarg-index-first-of)
 
 (def (slot-initarg-index (class-value : object))
   (let (index (make-hash-table-eq))

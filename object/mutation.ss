@@ -98,7 +98,7 @@
 ;; carbon copy / clone c...
 ;; : (Object A') <- (Object A) <<TODO: type for overrides from A to A' ...>>
 (def (.cc self . overrides)
-  (using ((self : object))
+  (using (self : object)
     (def added-hash (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def added
     (with-list-builder (c)

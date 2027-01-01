@@ -11,11 +11,11 @@
 ;; distinctly. No partial raw prefix or speculative cooked interface is returned.
 (defstruct closure-failure (kind steps cause) final: #t)
 ;; Inspect the actual retained raw fixed point, not a sampled callable observation.
-(def closed-raw closed-fragments-raw)
+(defalias closed-raw closed-fragments-raw)
 ;; Consume the cooked snapshot from the successful raw closure and same source owner.
-(def closed-interface closed-fragments-interface)
+(defalias closed-interface closed-fragments-interface)
 ;; Count all raw transitions, including the final adjacent-equality verification.
-(def closed-steps closed-fragments-steps)
+(defalias closed-steps closed-fragments-steps)
 ;; Check optional finite lens domains on every visited raw state. This is additional
 ;; operational admission; general laws require the separate universal Lean premises.
 (def (check-state (checks : :list) state)

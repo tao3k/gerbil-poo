@@ -48,7 +48,7 @@
 ;; finalizer on subsets. Descriptor edits invalidate the owning preparation.
 (def (fragment-descriptors prepared)
   (with-fragment-sources prepared (lambda ()
-    (using ((prepared :- prepared-fragments))
+    (using (prepared :- prepared-fragments)
       (map identity (gp.prepared-fragments (prepared-fragments-snapshot prepared)))))))
 ;; Stable source admission applies to zero-depth observation and cooking too.
 ;; Supported writes during callbacks refuse; external effects are never rolled back.
@@ -61,7 +61,7 @@
   (fragment-sources-current? prepared))
 (def (with-fragment-sources prepared (action : :procedure))
   (unless (prepared-fragments? prepared) (error "prepared fragment source required"))
-  (using ((prepared :- prepared-fragments))
+  (using (prepared :- prepared-fragments)
     (unless (fragment-sources-current? prepared)
       (error "stale generalized declaration sources"))
     (parameterize ((active-object-constructions
@@ -108,19 +108,19 @@
 (def (observe-fragments prepared base seed depth)
   (with-fragment-sources prepared
     (lambda ()
-      (using ((prepared :- prepared-fragments))
+      (using (prepared :- prepared-fragments)
         (gp.observe (prepared-fragments-snapshot prepared) base seed depth)))))
 ;; One actual raw transition for controlled closure; no cooking of the result or
 ;; equality guess is performed here. It has the same source guard as observation.
 (def (step-fragments prepared final base)
   (with-fragment-sources prepared
     (lambda ()
-      (using ((prepared :- prepared-fragments))
+      (using (prepared :- prepared-fragments)
         (gp.step (prepared-fragments-snapshot prepared) final base)))))
 ;; Bind as Gerbil FUN Reader, reusing the existing observer and checking current
 ;; registered source versions on EACH seed; no result/approval is cached across calls.
 (def (bind-fragments prepared base depth) => :procedure
   (unless (prepared-fragments? prepared) (error "prepared fragment source required"))
-  (using ((prepared :- prepared-fragments))
+  (using (prepared :- prepared-fragments)
     (def action (gp.bind-observer (prepared-fragments-snapshot prepared) base depth))
     (lambda (seed) (with-fragment-sources prepared (lambda () (action seed))))))

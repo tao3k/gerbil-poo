@@ -112,8 +112,8 @@
 
 ;; Callbacks must be pure with respect to already published values. External
 ;; callback side effects are outside this value-publication/rollback contract.
-(def version-source version-plan)
-(def version-cache version-result)
+(defalias version-source version-plan)
+(defalias version-cache version-result)
 (def (finish old source materialized cook methods admit contracts-builder readmit (admission-source #f) (contract-refresh #f))
   (def phase 'cooking)
   (try
