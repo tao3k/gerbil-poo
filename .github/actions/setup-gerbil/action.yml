@@ -22,18 +22,18 @@ runs:
       id: release
       with:
         path: ${{ runner.temp }}/gerbil-release.tar.gz
-        key: gerbil-linux-x86_64-0de8a5e38d8616aadc01d36e62f3ec39c101874a659226f3a1391b19561904ad
+        key: gerbil-linux-x86_64-ecc63377561236f5e22b4f350f5f082285dd711cde7943475475457610669ee4
     - name: Download the compiled compiler
       if: steps.release.outputs.cache-hit != 'true'
       shell: bash
       run: >-
         curl --fail --location --retry 3
         --output "${{ runner.temp }}/gerbil-release.tar.gz"
-        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-db116c7ae00374c07048b7e16e2246cda8d1a4ed-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch30964fccec56-build7dac9c2a188f/gerbil-v0.19-db116c7ae00374c07048b7e16e2246cda8d1a4ed-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch30964fccec56-build7dac9c2a188f.tar.gz
+        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8.tar.gz
     - name: Verify and activate the released compiler
       shell: bash
       run: |
-        echo "0de8a5e38d8616aadc01d36e62f3ec39c101874a659226f3a1391b19561904ad  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
+        echo "ecc63377561236f5e22b4f350f5f082285dd711cde7943475475457610669ee4  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
         mkdir -p "${{ runner.temp }}/gerbil"
         tar -xzf "${{ runner.temp }}/gerbil-release.tar.gz" --strip-components=1 -C "${{ runner.temp }}/gerbil"
         source "${{ runner.temp }}/gerbil/activate"
