@@ -14,6 +14,8 @@
 ;; Each endpoint contributes an existing lifecycle phase and optional source edits.
 ;; This is ordinary POO metadata, not a new graph/closure representation.
 (define-type (Change. @ [] phase) inputs: [])
+(instantiate-object! Change.)
+(.@ Change. inputs)
 ;; Observe current settlement from a single captured authoritative bundle.
 (def (value snapshot endpoint) (service.value (joint.head snapshot endpoint) 'settlement))
 ;; Whole-family admission relates actual settlements under the proposed budget.

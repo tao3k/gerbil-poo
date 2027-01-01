@@ -1,9 +1,13 @@
 ;; Independent feedback never rebuilds while coordinators create competing heads.
-(def builder (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+(def builder
+  (let (b (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+    (instantiate-object! b) (.@ b allow) (.@ b .run) b))
 ;; Pre-cook immutable proposed metadata before sharing it across coordinator threads.
 (def (policy owner ceiling budget)
   (def value (.cc (joint.approval (joint.current owner) 'shared) limit: ceiling budget: budget))
-  (instantiate-object! value) value)
+  (instantiate-object! value)
+  (for-each (cut .ref value <>) (.all-slots value))
+  value)
 ;; Source construction and publication genuinely occur on two coordinators.
 (def joint-coordination-test
   (test-suite "independent coordinators restage and publish through six SCC rounds"

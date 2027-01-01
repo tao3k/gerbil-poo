@@ -18,7 +18,9 @@
 ;; Cook before sharing proposed metadata across coordinator threads.
 (def (policy owner ceiling budget)
   (def value (.cc (joint.approval (joint.current owner) 'shared) limit: ceiling budget: budget))
-  (instantiate-object! value) value)
+  (instantiate-object! value)
+  (for-each (cut .ref value <>) (.all-slots value))
+  value)
 ;; Each phase admits exactly the named live participants in arbitrary arrival order.
 (def (collect next phase names)
   (def results (map (lambda (_) (next make-checkpoint)) names))

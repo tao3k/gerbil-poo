@@ -1,5 +1,7 @@
 ;; Independent feedback cannot rebuild during any concurrent lifecycle round.
-(def builder (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+(def builder
+  (let (b (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+    (instantiate-object! b) (.@ b allow) (.@ b .run) b))
 ;; Existing phase descriptors carry both services' declared support/source edits.
 (def (changes phase) (map (lambda (key) (cons key (.cc service.Change. phase: phase))) '(a b)))
 ;; Construct a distinct proposed shared policy; installed metadata is immutable.
@@ -73,7 +75,30 @@
         before-release: (lambda () (raise failure))) (lambda (caught) (eq? caught failure)))
       (check (eq? before (joint.current owner)) => #t)
       (def outcomes (concurrent.install-concurrently owner [receipt receipt]))
-      (check-equal? (length (successes outcomes)) 1))))
+      (check-equal? (length (successes outcomes)) 1))
+    (test-case "concurrent SMP threads approve cold shared fragments, recipes and cooked policies without slot races"
+      (def owner (service.start))
+      (for-each (lambda (row)
+        (def phase (car row)) (def ceiling (cadr row)) (def budget (caddr row))
+        (def shared (policy owner ceiling budget))
+        (instantiate-object! shared)
+        (for-each (cut .ref shared <>) (.all-slots shared))
+        (def ready (make-channel)) (def go (make-channel))
+        (def workers
+          (map (lambda (i)
+                 (thread-start!
+                   (make-thread (lambda ()
+                     (channel-put ready i)
+                     (channel-get go)
+                     (car (receipts.approve-revisions owner [(changes phase)] shared builder))))))
+               '(0 1 2 3 4 5 6 7)))
+        (for-each (lambda (_) (channel-get ready)) workers)
+        (for-each (lambda (_) (channel-put go 'go)) workers)
+        (def receipts (map thread-join! workers))
+        (check-equal? (length receipts) 8)
+        (defvalues (_ failure) (joint.install! owner (car receipts)))
+        (check-equal? failure #f))
+        '((merge 24 48) (replace 16 32) (restore 12 24))))))
 
 ;; Return the original suites from this lexical scope.
 (values joint-concurrency-test)

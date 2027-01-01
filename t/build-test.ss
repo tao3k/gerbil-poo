@@ -237,23 +237,46 @@
             (write '(export value) port) (newline port)
             (write '(begin-foreign (c-declare "#error expected-backend-refusal")) port) (newline port)
             (write '(def value #f) port) (newline port)))
-        ;; An interrupted Gerbil invocation can leave this compiler-owned
-        ;; marker. The public build must refuse before starting another compiler.
+        ;; An active Gerbil build holds an advisory flock/lockf lock on this
+        ;; compiler-owned marker (and leaves the unheld inode behind on exit).
+        ;; The public build must refuse while held, and proceed once unheld.
         (let* ((static (path-expand "package/lib/static" project))
                (lock (path-expand "clan__poo__testing__broken.o.lock" static))
+               (ready (path-expand "lock.ready" project))
                (status #f))
           (create-directory* static)
           (call-with-output-file lock void)
-          (let (output (run-process
-            ["env" (string-append "GERBIL_PATH=" (path-expand "package" project))
-             "just" "--justfile" task-file "--working-directory" project "build-core"]
-            directory: project stderr-redirection: #t
-            check-status: (lambda (code _settings) (set! status code))))
-            (check (and (exact-integer? status) (not (zero? status))) => #t)
-            (check (and (rx-search (compile-rx "BUILD-LOCK") output) #t) => #t)
-            (check (rx-search (compile-rx "BUILD-CONCURRENCY") output) => #f)
-            (check (file-exists? lock) => #t))
-          (delete-file lock))
+          (let ((holder
+                  (open-process
+                    [path: "bash"
+                     arguments: ["-c"
+                                 "lock=\"$1\"; ready=\"$2\"; if command -v flock >/dev/null 2>&1; then exec flock \"$lock\" bash -c 'touch \"$1\"; cat >/dev/null' _ \"$ready\"; else exec lockf -k \"$lock\" bash -c 'touch \"$1\"; cat >/dev/null' _ \"$ready\"; fi"
+                                 "_" lock ready]
+                     stdin-redirection: #t stdout-redirection: #f stderr-redirection: #f])))
+            (unwind-protect
+              (begin
+                (let wait ((n 0))
+                  (unless (file-exists? ready)
+                    (when (>= n 200) (error "lock holder did not acquire lock"))
+                    (thread-sleep! 0.02)
+                    (wait (+ n 1))))
+                (let (output (run-process
+                  ["env" (string-append "GERBIL_PATH=" (path-expand "package" project))
+                   "just" "--justfile" task-file "--working-directory" project "build-core"]
+                  directory: project stderr-redirection: #t
+                  check-status: (lambda (code _settings) (set! status code))))
+                  (check (and (exact-integer? status) (not (zero? status))) => #t)
+                  (check (and (rx-search (compile-rx "BUILD-LOCK") output) #t) => #t)
+                  (check (rx-search (compile-rx "BUILD-CONCURRENCY") output) => #f)
+                  (check (file-exists? lock) => #t)))
+              (begin
+                (with-catch void (cut close-output-port holder))
+                (with-catch void (cut process-status holder))
+                (with-catch void (cut close-port holder))
+                (when (file-exists? ready) (delete-file ready)))))
+          ;; Keep the unheld .o.lock inode on disk for the next build check to
+          ;; verify that completed flock/lockf lockfiles do not falsely block.
+          (check (file-exists? lock) => #t))
         (for (_ (in-range 2))
           (def status #f)
           ;; The real public compiler must fail BOTH attempts, never admit

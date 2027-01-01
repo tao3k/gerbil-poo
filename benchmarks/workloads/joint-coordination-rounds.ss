@@ -11,7 +11,9 @@
 (export coordinate-revisions observation observation? make-observation
         observation-receipt observation-snapshot observation-failure)
 ;; Never reconstruct the independent shared dependency while revising SCCs.
-(def builder (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+(def builder
+  (let (b (.cc cache.Builder. allow: (lambda (key) (not (eq? key 'stable)))))
+    (instantiate-object! b) (.@ b allow) (.@ b .run) b))
 ;; Preserve receipt identity, whole snapshots and explicit refusal reasons.
 (defstruct observation (receipt snapshot failure) final: #t)
 ;; Every coordinator owns its own installation scope and counter/receive channel.

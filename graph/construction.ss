@@ -23,6 +23,7 @@
 (define-type (Builder. @ [])
   allow: (lambda (_) #t)
   .run: (lambda (key resolve) (unless (allow key) (error "component builder refused" key)) (resolve)))
+(instantiate-object! Builder.)
 (def default-builder-revision (object-revision Builder.))
 (def (%default-builder-current?) => :boolean
   (if (and (= default-builder-revision (object-revision Builder.))
@@ -33,7 +34,9 @@
   (unless (or (not value) (and (some? value)
               (or (computation.success? (some-value value)) (computation.error? (some-value value)))))
     (error "component resolver must return an optional outcome")) value)
-(def default-builder (.cc Builder.))
+(def default-builder
+  (let (b (.cc Builder.))
+    (instantiate-object! b) (.@ b allow) (.@ b .run) b))
 (def missing-value (gensym 'missing-component-value))
 (def pending-value (gensym 'pending-component-value))
 (extern (schedule-program-action clan/poo/graph/schedule#%schedule-program-action))

@@ -15,11 +15,18 @@
 ;; Stable original recipes restore both deleted endpoints explicitly; no latent
 ;; provider is allowed to reappear merely because a name is added back.
 (def template (source 0 0))
+(instantiate-object! template)
 ;; Joining bridge nodes uses exactly the earlier validated merge recipe family.
 (def merged [(revision.fragment '(e f) [] (membership.code-edits #t))])
 ;; E/F already exist after merging. Reuse replacement service contributions while
 ;; keeping their independent code namespaces and deleting the old B/D endpoints.
-(def replaced (map (lambda (part) (.cc part added: [])) migration.contributions))
+(def replaced
+  (map (lambda (part)
+         (let (updated (.cc part added: []))
+           (instantiate-object! updated)
+           (.@ updated added) (.@ updated removed) (.@ updated codes) (.@ updated bases)
+           updated))
+       migration.contributions))
 ;; Returning to compact support restores A as well as shared/B/C/D/settlement;
 ;; A's replacement recipe otherwise retains a dangling read of deleted E.
 (def restored [(revision.fragment '(b d) '(e f)

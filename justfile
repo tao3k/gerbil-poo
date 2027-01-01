@@ -28,12 +28,22 @@ _build-root package:
     #!/usr/bin/env bash
     set -euo pipefail
     test -n "{{ timeout-executable }}" || { echo "GNU timeout is required" >&2; exit 127; }
-    # Gerbil waits on these compiler-owned files without a deadline. Refuse a
-    # busy or interrupted prefix before launching another build into it.
+    # Gerbil holds advisory flock/lockf locks on compiler-owned .o.lock inodes
+    # and keeps the unheld marker file after completion. Refuse only when an
+    # owning build actively holds the lock.
     for lock in "$GERBIL_PATH"/lib/static/*.o.lock; do
         [[ -e "$lock" ]] || continue
-        printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
-        exit 1
+        if command -v flock >/dev/null 2>&1; then
+            if ! flock --nonblock "$lock" true; then
+                printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
+                exit 1
+            fi
+        elif command -v lockf >/dev/null 2>&1; then
+            if ! lockf -k -t 0 "$lock" true 2>/dev/null; then
+                printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
+                exit 1
+            fi
+        fi
     done
     if [[ "$1" != core ]]; then cd "$1"; fi
     entry=(gerbil {{ test-runtime-options }})
