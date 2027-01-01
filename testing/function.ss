@@ -65,13 +65,13 @@
     ;; Finite declaration rows own their spines, without deriving child samplers.
     (def (inputs owner name)
       (read owner name (lambda (row)
-        (using (row :~ proper-list?)
+        (using (row : :list)
           (def owned (list-copy row)) (retain! owned) owned))))
     ;; Keyword pairs and their returned Types are captured in the same action.
     ;; map itself builds the owned outer spine; no preceding row copy is needed.
     (def (keywords owner)
       (read owner 'keywords (lambda (entries)
-        (using (entries :~ proper-list?)
+        (using (entries : :list)
           (def owned (map (lambda (entry) (cons (car entry) (cdr entry))) entries))
           (retain! (map cdr owned)) owned))))
     ;; Rest absence is false, while a present Type acquires its first epoch now.

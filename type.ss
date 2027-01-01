@@ -25,7 +25,7 @@
   (only-in ./support/io u8vector<-<-marshal <-u8vector<-unmarshal write-u8vector*
            write-uint-u8vector read-uint-u8vector unmarshal-n-u8)
   (only-in ./support/json json-normalize string<-json json<-string)
-  (only-in ./object .@ .ref object<-alist .slot? .call .o .putslot! seal-object! object::t object?)
+  (only-in ./object object .@ .ref .ref/object object<-alist .slot? .slot?/object .call .o .putslot! seal-object! object::t object?)
   (only-in ./mop/prototype define-type Type Type. Class. Any Bool Object
            MonomorphicObject. MonomorphicObject ObjectObject Function. Function CaseFunction Fun
            TypeError TypeError? raise-type-error validate element? :sexp sexp<- json<- <-json)
@@ -35,7 +35,7 @@
            methods.marshal<-fixed-length-bytes methods.string<-json
            marshal unmarshal string<- <-string))
 
-(export (except-out #t %owned-list-slot-spec %ref-owned-list)
+(export (except-out #t %owned-list-slot-spec %ref-owned-list object .ref/object .slot?/object)
         Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
         Function. Function CaseFunction Fun
         Type Type. define-type element? validate TypeError TypeError? raise-type-error

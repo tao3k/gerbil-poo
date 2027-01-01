@@ -8,16 +8,22 @@
 ;; Private model records hold ordinary callbacks, not POO descriptors. Trace
 ;; laws require pure model transitions. The shared source boundary also refuses
 ;; declared revisions between actions without retaining wrappers or run checks.
-(defstruct reference (initial enabled advance observe accept normalize) final: #t)
+(defstruct reference
+  ((initial :- :procedure) (enabled :- :procedure) (advance :- :procedure)
+   (observe :- :procedure) (accept :- :procedure) (normalize :- :procedure))
+  final: #t)
 ;; Each fixture supplies owned state and its actual transition/observation functions.
-(defstruct fixture (initial step observe) final: #t)
+(defstruct fixture (initial (step :- :procedure) (observe :- :procedure)) final: #t)
 ;; Presence is separate from payload so false remains a valid command.
-(defstruct trace-report (matched? phase index has-command? command expected actual) final: #t)
+(defstruct trace-report
+  ((matched? :- :boolean) (phase :- :symbol) (index :- :fixnum)
+   (has-command? :- :boolean) command expected actual)
+  final: #t)
 
 ;; Public recognizers retain ordinary Gerbil record identity.
-(def model? reference?)
+(defalias model? reference?)
 ;; An actual fixture remains private to its scoped caller.
-(def system? fixture?)
+(defalias system? fixture?)
 
 ;; The model's normalization and membership are explicit domain responsibilities.
 (def (make-model (initial : :procedure) (enabled : :procedure) (advance : :procedure)
@@ -58,7 +64,7 @@
   (if (prepare-trace model commands) #t #f))
 ;; Finite spine admission precedes initialization. Dependency retirement uses
 ;; the same fold and never treats an improper tail as a completed prefix.
-(def (repair-trace (model :~ model?) (commands :~ proper-list?))
+(def (repair-trace (model : reference) (commands : :list))
   (reverse (cdr (fold-trace model commands (lambda (state raw)
     (if (judgment (with-sources [] ((reference-accept model) raw)) "command predicate must return a boolean")
       (let (command (with-sources [] ((reference-normalize model) raw)))
@@ -69,7 +75,7 @@
 ;; participates. The shared sequence policy enforces finite parameter lists
 ;; before any candidate is repaired; callback causes keep their identity.
 ;; The runner alone decides domain admission, strict descent, falsity and budgets.
-(def (shrink-trace (model :~ model?) commands (shrink : :procedure))
+(def (shrink-trace (model : reference) commands (shrink : :procedure))
   (map (cut repair-trace model <>) (data-list-shrinks commands shrink 0)))
 ;; Exact natural limits exclude the iterator's valid reverse/fractional ranges.
 ;; This predicate is a contract on configuration, not on generated commands.
@@ -77,7 +83,7 @@
 ;; Gerbil contracts admit the entire configuration before model initialization.
 ;; Two-value drawing and the existing state fold retain their order and causes;
 ;; zero cap still initializes once but invokes no draw/command callback.
-(def (draw-trace (model :~ model?) (draw : :procedure)
+(def (draw-trace (model : reference) (draw : :procedure)
                  (steps :~ trace-limit?) (random : :procedure) (size :~ trace-limit?))
   (let/cc done
     (def progress (for/fold (progress (cons (with-sources [] ((reference-initial model))) [])) (_ (in-range (min steps size)))
@@ -113,7 +119,7 @@
 ;; draw limits and callback contracts precede initialization. Standard generator
 ;; options pass unchanged to their existing owner, including current?/sources.
 (def (trace-generator model draw shrink steps . options)
-  (using ((model :~ model?) (draw : :procedure) (shrink : :procedure) (steps :~ trace-limit?))
+  (using ((model : reference) (draw : :procedure) (shrink : :procedure) (steps :~ trace-limit?))
     (apply core.make-generator (lambda (random size) (draw-trace model draw steps random size))
       (lambda (commands) (trace-neighborhood model commands shrink)) options)))
 
@@ -123,7 +129,7 @@
 ;; or fixture entry. Callback arity, purity and termination remain caller laws.
 ;; Scope and first-difference execution are generic. The same? callback receives
 ;; phase/expected/actual, permitting typed domains to normalize at that boundary.
-(def (check-trace (model :~ model?) (commands :~ proper-list?) (with-system : :procedure)
+(def (check-trace (model : reference) (commands : :list) (with-system : :procedure)
                   same?: (same? : :procedure := (lambda (_phase left right) (equal? left right)))
                   prepare-system: (prepare : :procedure := identity))
   (def prepared (prepare-trace model commands))

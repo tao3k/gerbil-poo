@@ -17,7 +17,7 @@
                  '()
                  [(.o kind: 'class-type-mismatch path: location expected: class-type)])))
 
-(def (ClassType (type-descriptor :~ class-type?) (sexp #f))
+(def (ClassType (type-descriptor : :class) (sexp #f))
   (def label (or sexp `(ClassType ,(class-type-id type-descriptor))))
   {(:: @ ClassType.) class-type: type-descriptor sexp: label})
 

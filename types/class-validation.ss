@@ -1,6 +1,6 @@
 ;;; Recursive Class validation through its current effective Slot protocols.
 (import (only-in :std/list/list filter-map)
-        (only-in ../object .o .slot? .get .ref .call .all-slots object?)
+        (only-in ../object object .o .slot? .slot?/object .get .ref .ref/object .call .all-slots object?)
         (only-in ../object/slot-observation %slot-read-active?)
         (only-in ./validation-rebinding rebind-validation finish-validation)
         (only-in ./value-diagnostics diagnose-structure diagnose-value))
@@ -64,7 +64,7 @@
 ;; A standard Slot checks required/optional presence and constants before its
 ;; declared child Type. Missing optional fields never demand their child Type.
 ;; Custom Slot classes may override this method along with their validator.
-(def (class-slot-shape (slot :~ object?) (name : :symbol) (candidate :~ object?) (location : :list) (check-field : :procedure))
+(def (class-slot-shape (slot : object) (name : :symbol) (candidate : object) (location : :list) (check-field : :procedure))
   (def field-path (append location (list name)))
   (cond
     ((not (.slot? candidate name))
@@ -80,12 +80,12 @@
 ;; Only present fields reach this method; Class owns optional absence handling.
 ;; The inherited raw value is explicit so custom validators can read other checked
 ;; receiver fields without recursively demanding their own active field.
-(def (class-slot-validate (slot :~ object?) _name original _receiver)
+(def (class-slot-validate (slot : object) _name original _receiver)
   (if (.slot? slot 'type) (.call (.get slot type) .validate original) original))
 
 ;; Inspect only inventory names for sealed extras; do not force unknown values.
 ;; Each effective Slot dispatches through its own metaclass's shape method.
-(def (class-shape (descriptor :~ object?) candidate (location : :list) (check-field : :procedure))
+(def (class-shape (descriptor : object) candidate (location : :list) (check-field : :procedure))
   (if (not (object? candidate)) [(.o kind: 'expected-object path: location)]
     (let* ((slots (.get descriptor effective-slots)) (names (.all-slots slots)))
       (append
@@ -107,7 +107,7 @@
 
 ;; Full diagnostics retain custom Class membership and Slot checker refusals.
 ;; Structural traversal alone remains available for wrapping nested refinements.
-(def (class-diagnostics (descriptor :~ object?) candidate (location : :list))
+(def (class-diagnostics (descriptor : object) candidate (location : :list))
   (def failures (class-shape descriptor candidate location diagnose-value))
   (cond ((pair? failures) failures)
         ((.call descriptor .element? candidate) '())
@@ -115,7 +115,7 @@
 
 ;; Expose receiver-bound checks for ordinary validation and finite graph closure.
 ;; Only present effective fields participate; optional absence remains untouched.
-(def (class-validation-fields (descriptor :~ object?) (candidate :~ object?))
+(def (class-validation-fields (descriptor : object) (candidate : object))
   (def slots (.get descriptor effective-slots))
   (filter-map (lambda (name)
                 (and (.slot? candidate name)
@@ -127,7 +127,7 @@
 ;; Complete shape admission precedes receiver-bound Slot normalization. All
 ;; checks finish before final membership; computed dependencies use the rebound
 ;; receiver and ordinary inherited specification/override/cache semantics.
-(def (validate-class (descriptor :~ object?) candidate (refuse : :procedure))
+(def (validate-class (descriptor : object) candidate (refuse : :procedure))
   (def shape (diagnose-structure descriptor candidate '()))
   (unless (null? shape) (refuse descriptor candidate shape))
   (let* ((checks (class-validation-fields descriptor candidate))

@@ -20,7 +20,7 @@
     (set! (replay-codec-current self) current)))
 (seal-class! replay-codec::t)
 ;; Recognize codec records without inspecting callbacks or mutable sources.
-(def codec? replay-codec?)
+(defalias codec? replay-codec?)
 ;; Application identities should include format, specification and generator revisions.
 (def (make-codec identity (encode : :procedure) (decode : :procedure)
                  current?: (current (lambda () #t)) nodes: (nodes 4096) depth: (depth 64)) => replay-codec
@@ -81,7 +81,7 @@
 ;; The port boundary is not a transaction: an I/O failure may leave partial bytes.
 ;; Explicit invocation authority joins existing per-stage checks without becoming
 ;; codec identity, serialized data or a persistent owner on another report.
-(def (write-counterexample (report :~ report?) (codec :~ codec?) (port :~ output-port?)
+(def (write-counterexample (report :~ report?) (codec : replay-codec) (port :~ output-port?)
                           current?: (guard : :procedure := (lambda () #t)))
   (unless (eq? (report-status report) 'failed) (error "failed property report required"))
   (def (current) (and (live? guard) (report-current? report)))
@@ -98,7 +98,7 @@
 ;; Source preflight precedes reading. Identity admission precedes decoding or
 ;; property callbacks; each later stage retains its own currentness boundary.
 ;; Argument contracts reject malformed requests before reading or decoding.
-(def (read-counterexample (codec :~ codec?) (port :~ input-port?)
+(def (read-counterexample (codec : replay-codec) (port :~ input-port?)
                           (specification :~ specification?) (property : :procedure)
                           policy: (policy :~ policy? := (make-policy)))
   ;; Reject stale preparation before consuming a caller-owned input. A read or

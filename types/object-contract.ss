@@ -5,7 +5,7 @@
         (only-in ./value-diagnostics diagnose-structure)
         (only-in ./validation-rebinding rebind-validation finish-validation)
         (prefix-in (only-in ../fun Observation.) fun.)
-        (only-in ../object .o .cc .get .ref .slot? .all-slots .call object::t object?
+        (only-in ../object object .o .cc .get .ref .ref/object .slot? .slot?/object .all-slots .call object::t object?
                  compute-precedence-list!)
         (only-in ../mop/prototype Type Type. define-type .defgeneric element? validate raise-type-error))
 
@@ -39,21 +39,21 @@
 ;; Prepare the selected Type validators once per descriptor. Rebind inherited
 ;; computations to the checked receiver rather than freezing raw getter results.
 ;; Every check finishes before obligations; Function bodies remain deferred.
-(def (validation-fields (fields :~ object?))
+(def (validation-fields (fields : object))
   (map (lambda (name)
          (def type (.ref fields name))
          (cons name (lambda (original _receiver) (validate type original))))
        (.all-slots fields)))
 
 ;; Capture selected checks once; ordinary validation retains its no-change path.
-(def (prepare-validation (fields :~ object?)) => :procedure
+(def (prepare-validation (fields : object)) => :procedure
   (def checks (validation-fields fields))
   (lambda (candidate) (rebind-validation candidate checks)))
 
 ;; Gate wrapping on structural success, then recheck the final checked object.
 ;; Constraints/refinements observe wrapped fields, never an intermediate copy.
 ;; Recognition stays separate: diagnose does not wrap or cache accepted values.
-(def (validate-object (descriptor :~ object?) candidate)
+(def (validate-object (descriptor : object) candidate)
   (def shape (diagnose-structure descriptor candidate '()))
   (unless (null? shape) (raise-type-error descriptor candidate shape))
   (let (checked ((.get descriptor prepared-validation) candidate))
@@ -110,7 +110,7 @@
 
 ;; Inspect names before unknown values. Only declared fields and explicit
 ;; constraints demand values; ancestry refusal never demands candidate fields.
-(def (object-shape-issues (descriptor-value :~ object?) value (location : :list) (check-field : :procedure))
+(def (object-shape-issues (descriptor-value : object) value (location : :list) (check-field : :procedure))
   (cond
     ((not (object? value)) (list (issue 'expected-object location)))
     ((let (prototype (.get descriptor-value required-prototype))

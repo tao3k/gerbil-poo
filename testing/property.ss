@@ -43,7 +43,7 @@
                   labels: (labels (lambda (_) [])) required: (required []) discard-budget: (budget 0)) => trial-policy
   (make-trial-policy name precondition labels required budget))
 ;; Identity recognition stays with the standard record implementation.
-(def policy? trial-policy?)
+(defalias policy? trial-policy?)
 ;; Property names are diagnostic identity, never source-currentness authority.
 (def (report-name (r : report)) (trial-policy-name r.policy))
 ;; A discarded trial is explicit, Boolean and separate from descriptor refusal.
@@ -65,7 +65,7 @@
         policy.required)
     #t #f))
 ;; Specifications have ordinary Gerbil record identity.
-(def specification? domain?)
+(defalias specification? domain?)
 ;; Identity marks the built-in observer, whose result needs no field callback.
 (def (immutable-current) => :boolean #t)
 ;; Callback construction uses Gerbil's existing procedure contracts.
@@ -113,7 +113,7 @@
 ;; Declare fixed domains in order before constructing a named property's generator.
 ;; The existing action scope protects all previously admitted domains, including
 ;; nested producer pulls. Only preparation is scoped; no checker enters a tree.
-(def (call-with-specifications (builders :~ proper-list?) (build : :procedure))
+(def (call-with-specifications (builders : :list) (build : :procedure))
   (unless (every procedure? builders) (error "specification constructors required"))
   (def pending (list-copy builders))
   (def observed [])
@@ -492,15 +492,15 @@
 ;; rerun, while its new report owns only that rerun's observations. An explicit
 ;; invocation guard joins this transient authority, not the new report's sources;
 ;; lasting ownership still belongs on the generator/domain or typed source row.
-(def (replay-property (report :~ report?) current?: (guard : :procedure := (lambda () #t)))
-  (def (current) (and (live? guard) (live? (report-size-current report))
-    (current? (report-specification report) (report-generator report) (report-sources report))))
+(def (replay-property (r : report) current?: (guard : :procedure := (lambda () #t)))
+  (def (current) (and (live? guard) (live? r.size-current)
+    (current? r.specification r.generator r.sources)))
   (unless (current) (error "stale property replay"))
   (call-with-random-checkpoints
-    (cut execute (report-generator report) (report-property report) (report-specification report)
-      (report-seed report) (report-cases report) (report-size report) (report-size-limit report) (report-shrink-budget report)
-      (report-classify report) current (report-size-current report) (report-policy report))
-    (report-checkpoints report)))
+    (cut execute r.generator r.property r.specification
+      r.seed r.cases r.size r.size-limit r.shrink-budget
+      r.classify current r.size-current r.policy)
+    r.checkpoints))
 
 ;; Concrete witnesses are admitted by their captured precondition/domain, not by
 ;; generation coverage. Each callback shares the existing source boundary.
@@ -519,8 +519,8 @@
 ;; witness provenance and earlier visited sources retain their original stamps.
 ;; Extra invocation authority uses the same checked callback owner, preserving
 ;; original exceptions rather than adding an outer post-check over a report.
-(def (replay-counterexample (report :~ report?) current?: (guard : :procedure := (lambda () #t)))
-  (unless (eq? (report-status report) 'failed) (error "failed property report required"))
-  (check-counterexample (report-counterexample report) (report-property report)
-    (report-specification report) policy: (report-policy report)
-    current?: (lambda () (and (live? guard) (report-current? report)))))
+(def (replay-counterexample (r : report) current?: (guard : :procedure := (lambda () #t)))
+  (unless (eq? r.status 'failed) (error "failed property report required"))
+  (check-counterexample r.counterexample r.property
+    r.specification policy: r.policy
+    current?: (lambda () (and (live? guard) (report-current? r)))))

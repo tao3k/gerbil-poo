@@ -25,15 +25,15 @@
 ;; Stale source refusal is classified before domain-specific exception mapping.
 (defstruct stale () final: #t)
 ;; Public recognition preserves ordinary Gerbil record identity.
-(def generator? generation?)
+(defalias generator? generation?)
 ;; Public recognition does not expose node mutators.
-(def sample? sample-node?)
+(defalias sample? sample-node?)
 ;; Values and factories retain their existing public accessors.
-(def sample-value sample-node-value)
+(defalias sample-value sample-node-value)
 ;; Child factories are invoked only by positive-budget consumers.
-(def sample-children sample-node-children)
+(defalias sample-children sample-node-children)
 ;; Only the precise source refusal is classified as stale generation.
-(def stale-generation? stale?)
+(defalias stale-generation? stale?)
 ;; Immutable defaults contribute no source leaves and allocate no per-node guard.
 (def (immutable-current) => :boolean #t)
 ;; Explicit callbacks are leaves. Hash deduplication uses callback identity;
@@ -190,7 +190,7 @@
   (make-sample-node (sample-value tree) (sample-children tree)
     (merge-sources observed (sample-node-sources tree))))
 ;; Signed shrinking is a general value algorithm independent of POO Types.
-(def (integer-shrinks (value :~ exact-integer?))
+(def (integer-shrinks (value : :integer))
   (if (zero? value) []
     (delete-duplicates/hash (list 0 (quotient value 2) (- value (if (> value 0) 1 -1))))))
 ;; Lift value callbacks once; do not force child factories while constructing roots.
@@ -264,7 +264,7 @@
 ;; Admit finite topology before mapping or source discovery, then own its spine.
 ;; Retain the established bind/map checkpoint owner and split schedule: a direct
 ;; iterative draw candidate did not pass the full-workflow GC cost acceptance.
-(def (sampled-sequence (generators :~ proper-list?)) => generation
+(def (sampled-sequence (generators : :list)) => generation
   (unless (every generator? generators) (error "product generators required"))
   (def fields (list-copy generators))
   (def roots
@@ -429,7 +429,7 @@
   (cond ((and lower (> lower 0)) lower) ((and upper (< upper 0)) upper) (else 0)))
 ;; Shrink distance on the same side of the captured anchor. Every proposal stays
 ;; on that closed segment, without filtering, wrapping arithmetic or resampling.
-(def (integer-range-shrinks (anchor :~ exact-integer?) (value :~ exact-integer?))
+(def (integer-range-shrinks (anchor : :integer) (value : :integer))
   (map (if (< value anchor) (lambda (distance) (- anchor distance))
                               (lambda (distance) (+ anchor distance)))
     (integer-shrinks (abs (- value anchor)))))
@@ -525,7 +525,7 @@
 ;; Snapshot the caller-owned spine before exposing the lazy iterator. Minimum
 ;; constrains length rather than privileging any particular retained prefix.
 (def (list-deletions items minimum)
-  (using (items :~ proper-list?) (sequence-deletions (list-copy items) minimum)))
+  (using (items : :list) (sequence-deletions (list-copy items) minimum)))
 ;; Capture one explicitly finite parameter neighborhood inside its source action.
 ;; Standard multiple values carry either an owned spine or the original using
 ;; refusal. Defer that refusal until returning observers have kept their priority.
@@ -536,14 +536,14 @@
       (def returned (shrink value))
       (if (list? returned) (values (list-copy returned) #f)
         (values #f (with-catch values (lambda ()
-          (using (returned :~ proper-list?) returned))))))))
+          (using (returned : :list) returned))))))))
     (unless children (raise refused))
     children))
 ;; The whole finite policy owns ONE input spine before any parameter callback.
 ;; Structural and coordinate phases retain their order and shared payloads. Both
 ;; eager lists and lazy model traces use the SAME finite parameter capture.
 (def (data-list-shrinks items (shrink : :procedure) minimum)
-  (using (items :~ proper-list?)
+  (using (items : :list)
     (def owned (list-copy items))
     (def structural (for/collect (candidate (sequence-deletions owned minimum)) candidate))
     (append structural
@@ -660,7 +660,7 @@
 ;; Admit and capture the caller's row before any source callback can retarget
 ;; it. Payloads remain shared; unknown rows retain the ordinary lookup error.
 (def (function-apply (value : function-value) arguments)
-  (using (arguments :~ proper-list?) (function-results value (list-copy arguments))))
+  (using (arguments : :list) (function-results value (list-copy arguments))))
 ;; Gerbil owns this fresh rest row, keyword forwarding and multiple-value
 ;; delivery. Reuse lookup directly: no second row copy or validation wrapper.
 (def (function-procedure (value : function-value)) => :procedure

@@ -6,7 +6,7 @@
 
 ;; Snapshot and check the remaining positional names before allocating a receiver.
 ;; Metadata is explicit: names are unique symbols and cannot replace .parameters.
-(def (parameters (prototype :~ object?))
+(def (parameters (prototype : object))
   (def names (.ref prototype '.parameters))
   (unless (and (list? names) (andmap symbol? names)
                (not (memq '.parameters names))
@@ -20,7 +20,7 @@
 ;; cannot alter the derived object's arity. Parameter values keep their identity.
 ;; No result/approval is memoized: computed slots use the new receiver, and Type
 ;; validation or FUN effects remain the consumer's existing checked boundary.
-(def (specialize (prototype :~ object?) . arguments)
+(def (specialize (prototype : object) . arguments)
   (specialize/checked prototype arguments void))
 
 ;; Admit the SAME copied names used by the persistent binder, without another
@@ -28,7 +28,7 @@
 ;; the admission callback must retain this snapshot unchanged. Original callback
 ;; failures propagate and no receiver is allocated after refusal. Ordinary public
 ;; specialization supplies void and keeps its zero/excess/prefix behavior.
-(def (specialize/checked (prototype :~ object?) (arguments : :list) (admit : :procedure))
+(def (specialize/checked (prototype : object) (arguments : :list) (admit : :procedure))
   (def names (parameters prototype))
   (admit names)
   (def count (length arguments))

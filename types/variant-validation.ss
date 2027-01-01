@@ -1,7 +1,7 @@
 ;;; Recursive validation of existing Pair, Map, Sum and Union representations.
 (import :std/iter
         (only-in :std/list/list find append-map map-in-order)
-        (only-in ../object .o .get .ref .slot? object? object<-alist)
+        (only-in ../object object .o .get .ref .ref/object .slot? .slot?/object object? object<-alist)
         (only-in ../mop/prototype validate element? raise-type-error)
         (only-in ./value-diagnostics diagnose-value diagnose-structure)
         (only-in ./validation validate-container))
@@ -75,7 +75,7 @@
 
 ;; Sum dispatch checks carrier and tag before demanding its payload. Only the
 ;; selected payload is traversed; extra source slots retain the existing policy.
-(def (sum-shape descriptor (variants :~ object?) candidate (location : :list) (check-field : :procedure))
+(def (sum-shape descriptor (variants : object) candidate (location : :list) (check-field : :procedure))
   (cond
     ((not (and (object? candidate) (.slot? candidate 'tag) (.slot? candidate 'value)))
      [(.o kind: 'expected-sum path: location expected: descriptor)])
@@ -87,7 +87,7 @@
 ;; Batch payload replacement inherits the original Sum object, retaining tag,
 ;; extra lazy slots and ancestry. Freeze the chosen tag too: an inherited tag may
 ;; otherwise recompute from the wrapped payload. Unknown tags gate validators.
-(def (validate-sum descriptor (variants :~ object?) candidate)
+(def (validate-sum descriptor (variants : object) candidate)
   (validate-container descriptor candidate
     (lambda (source)
       (def selected-tag (.get source tag))

@@ -28,7 +28,7 @@
 ;; Jointly check direct source revisions after ALL getters/consumers. This pure
 ;; fence invokes no getter or Type callback and charges the existing work quota.
 ;; Supported changes propagate through the established object revision protocol.
-(def (check-binding-revisions (prototype :~ object?) (revision : :integer) (bound : :list) (work : :procedure))
+(def (check-binding-revisions (prototype : object) (revision : :integer) (bound : :list) (work : :procedure))
   (unless (= revision (object-revision prototype))
     (refuse-type 'bounds "Bound parameter source changed"))
   (for-each (lambda (binding)
@@ -39,7 +39,7 @@
 
 ;; Check the current parameter fields and direct descriptor revisions under one
 ;; quota. These snapshots do not certify transitive callback/Type behavior.
-(def (check-bindings (prototype :~ object?) bound (variables : :list) (work : :procedure))
+(def (check-bindings (prototype : object) bound (variables : :list) (work : :procedure))
   (def revision (object-revision prototype))
   (bounded-type-data bound work)
   (unless (and (list? bound)
@@ -63,7 +63,7 @@
 ;; invalidate an earlier check; successful results escape only after ALL effects.
 ;; Original failures propagate before the success fence, without effect rollback.
 ;; Newly compiled bindings join that same final fence with their original stamps.
-(def (with-checked-bindings (prototype :~ object?) bound (variables : :list) (work : :procedure) (consume : :procedure) (added : :list := []))
+(def (with-checked-bindings (prototype : object) bound (variables : :list) (work : :procedure) (consume : :procedure) (added : :list := []))
   (def revision (object-revision prototype))
   (def checked (check-bindings prototype bound variables work))
   (def result (consume checked))
@@ -72,18 +72,18 @@
 
 ;; Return copied bound names after rechecking the current receiver and Type
 ;; descriptors. The same check guards residual inference and final publication.
-(def (bound-parameters (instance :~ object?) (budget 8192))
+(def (bound-parameters (instance : object) (budget 8192))
   (bound-parameters/checked instance (type-work budget)))
 
 ;; Internal publication checks consume the caller's existing request quota.
 ;; A fresh public inspection still owns its independent validated budget.
-(def (bound-parameters/checked (instance :~ object?) (work : :procedure))
+(def (bound-parameters/checked (instance : object) (work : :procedure))
   (with-bound-parameters/checked instance work identity))
 
 ;; Compose a source consumer with the SAME binding admission. Its successful
 ;; result escapes only after a joint, callback-free revision/metadata check;
 ;; original consumer errors propagate without replacement or effect rollback.
-(def (with-bound-parameters/checked (instance :~ object?) (work : :procedure) (consume : :procedure))
+(def (with-bound-parameters/checked (instance : object) (work : :procedure) (consume : :procedure))
   (def revision (object-revision instance))
   (def original (.get instance bound-parameters))
   (def captured (capture-type-data original work))
@@ -98,14 +98,14 @@
 ;; Capture an immutable syntax snapshot before any specialization or computed
 ;; prototype field executes. Variable names are exactly existing .parameters;
 ;; bounds are pairs (Self Super), denoting Self <: Super as in the appendix.
-(def (prototype-type (prototype :~ object?) variables expression bounds (budget 8192))
+(def (prototype-type (prototype : object) variables expression bounds (budget 8192))
   (def work (type-work budget))
   (call-with-current-catalogs work
     (cut prepare-prototype-type prototype variables expression bounds work) #t))
 
 ;; Revalidate and snapshot public schema metadata for every inference/instance.
 ;; No mutable descriptor record is trusted as an enduring proof certificate.
-(def (prepare-prototype-type (prototype :~ object?) variables expression bounds (work : :procedure) (bound []))
+(def (prepare-prototype-type (prototype : object) variables expression bounds (work : :procedure) (bound []))
   (call-with-current-catalogs work (lambda ()
     ;; Own every finite syntax spine before parameter getters or Type admission
     ;; can run. Leaf descriptor identities/private binding stamps stay unchanged.
@@ -134,7 +134,7 @@
 ;; positional continuation then binds THAT owned snapshot, never a later getter
 ;; result. All explicit, prefix and inferred construction share this gate/quota.
 ;; Reordered/added/removed names refuse bounds before any receiver is returned.
-(def (bind-type-parameters (scheme :~ object?) (added : :list) (work : :procedure))
+(def (bind-type-parameters (scheme : object) (added : :list) (work : :procedure))
   (def expected (.get scheme variables))
   (def prototype (.get scheme prototype))
   (def values (map (lambda (binding) (type-binding-descriptor (cdr binding))) added))
@@ -151,7 +151,7 @@
 ;; Remaining expressions/bounds stay explicit residual obligations, not approvals.
 ;; A complete prefix checks all bounds before cloning; partial bounds are checked
 ;; by later complete instantiation/inference. Every syntax/copy/build shares work.
-(def (specialize-prototype-type (schema :~ object?) arguments (budget 8192))
+(def (specialize-prototype-type (schema : object) arguments (budget 8192))
   (def work (type-work budget))
   (call-with-current-catalogs work (lambda ()
     (let (arguments (capture-type-data arguments work))
@@ -172,7 +172,7 @@
 
 ;; Validate ordered substitutions and all declared bounds before touching the
 ;; prototype. Rejection returns no partially specialized receiver or descriptor.
-(def (checked-substitution (scheme :~ object?) arguments (work : :procedure))
+(def (checked-substitution (scheme : object) arguments (work : :procedure))
   (bounded-type-data arguments work)
   (unless (and (list? arguments) (= (length arguments) (length (.get scheme variables))))
     (refuse-type 'malformed "Type substitution arity mismatch"))
@@ -193,13 +193,13 @@
 ;; Use ordinary persistent positional specialization, with existing Type values
 ;; in parameter slots. The resulting receiver retains inherited/computed formulas;
 ;; its signature is the substituted existing Function/container descriptor.
-(def (instantiate-prototype (scheme :~ object?) arguments (budget 8192))
+(def (instantiate-prototype (scheme : object) arguments (budget 8192))
   (def work (type-work budget))
   (call-with-current-catalogs work (cut instantiate/checked scheme arguments work) #t))
 
 ;; Internal assembly shares the inference quota through compilation and binding.
 ;; Metadata is an explicit caller-owned schema, not an authenticated proof token.
-(def (instantiate/checked (scheme :~ object?) arguments (work : :procedure))
+(def (instantiate/checked (scheme : object) arguments (work : :procedure))
   (call-with-current-catalogs work (lambda ()
     (let (arguments (capture-type-data arguments work))
       (def prepared (prepare-prototype-type (.get scheme prototype) (.get scheme variables)
@@ -213,7 +213,7 @@
 ;; candidate syntax/ground/bounds were already admitted with this request's quota.
 ;; Copy ground/substitution independently so public report mutation cannot revise
 ;; the instance or share mutable syntax with another reported alternative.
-(def (instantiate-solution (scheme :~ object?) (solution : inference-solution) (work : :procedure))
+(def (instantiate-solution (scheme : object) (solution : inference-solution) (work : :procedure))
   ;; infer/checked owns this already captured schema. Refresh its live references,
   ;; rather than reparsing and cloning immutable syntax into another schema object.
   (def prototype (.get scheme prototype))
@@ -229,7 +229,7 @@
 ;; Both explicit instantiation and accepted inference use the same compiler,
 ;; positional specialization and fresh direct-revision bindings. No new sharing
 ;; is introduced: intrinsic leaves retain library identity; composite Types stay fresh.
-(def (assemble-instance (scheme :~ object?) (arguments : :list) (substitution : :list) expression (work : :procedure))
+(def (assemble-instance (scheme : object) (arguments : :list) (substitution : :list) expression (work : :procedure))
   (def descriptor (compile-expression expression work))
   (def revision (object-revision descriptor))
   (def added (compile-bindings (.get scheme variables) arguments work))
@@ -247,13 +247,13 @@
 ;; never chooses the first of several solutions or generalizes observed values.
 ;; Only a unique complete search instantiates the prototype; callbacks are not
 ;; executed during candidate enumeration, and an exhausted search raises.
-(def (infer-prototype (scheme :~ object?) candidates queries (budget 8192))
+(def (infer-prototype (scheme : object) candidates queries (budget 8192))
   (def work (type-work budget))
   (call-with-current-catalogs work (cut infer-prototype/checked scheme candidates queries work) #t))
 
 ;; Internal declaration composition retains the same quota through publication.
 ;; The caller supplies the existing work closure, as in subtype/checked?.
-(def (infer-prototype/checked (scheme :~ object?) candidates queries (work : :procedure))
+(def (infer-prototype/checked (scheme : object) candidates queries (work : :procedure))
   (call-with-current-catalogs work (lambda ()
     (let ((candidates (capture-type-data candidates work)) (queries (capture-type-data queries work)))
       (def captured (prepare-prototype-type (.get scheme prototype) (.get scheme variables)
@@ -272,7 +272,7 @@
 
 ;; The same finite solver accepts bounds on BOTH sides of a call constraint.
 ;; All callers pass one captured schema and one shared quota through construction.
-(def (infer/checked (scheme :~ object?) candidates queries (work : :procedure) (derive #f) (queries-checked? #f))
+(def (infer/checked (scheme : object) candidates queries (work : :procedure) (derive #f) (queries-checked? #f))
   (let ()
     (bounded-type-data candidates work)
     (require-value candidates list? (lambda () (refuse-type 'malformed "Type candidates must be a list")))
@@ -321,7 +321,7 @@
 ;; any projection, so candidate visits only collect constraints. Inputs contribute
 ;; actual <: formal; expected outputs contribute formal <: expected, including
 ;; nested Function variance.
-(def (call-constraints (scheme :~ object?) (observation : :list) (work : :procedure) (template #f) (candidate? #f))
+(def (call-constraints (scheme : object) (observation : :list) (work : :procedure) (template #f) (candidate? #f))
   (def term (or template (function-expression (.get scheme expression) (car observation) work
                           (if candidate? 'bounds 'unsupported))))
   (def clauses (function-signatures term))
@@ -368,13 +368,13 @@
 ;; and recursive admission. Each accepted alternative retains its own evidence.
 ;; Bounds failures reject candidates; malformed/unsupported syntax and exhaustion
 ;; remain whole-request errors. No builder or Type validator runs during search.
-(def (infer-prototype-calls (scheme :~ object?) candidates observations (budget 8192))
+(def (infer-prototype-calls (scheme : object) candidates observations (budget 8192))
   (def work (type-work budget))
   (call-with-current-catalogs work (cut infer-prototype-calls/checked scheme candidates observations work) #t))
 
 ;; The unified declaration driver supplies one counter for sibling projection,
 ;; exhaustive inference, binding and the final guarded signature admission.
-(def (infer-prototype-calls/checked (scheme :~ object?) candidates observations (work : :procedure))
+(def (infer-prototype-calls/checked (scheme : object) candidates observations (work : :procedure))
   (call-with-current-catalogs work (lambda ()
     (let ((candidates (capture-type-data candidates work)) (calls (capture-type-data observations work)))
       (def captured (prepare-prototype-type (.get scheme prototype) (.get scheme variables)

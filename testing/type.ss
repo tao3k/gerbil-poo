@@ -135,7 +135,7 @@
     (lambda () (and (stamps-current? owned)
       (or (not hook) (and (core.live? hook) (stamps-current? owned)))))))
 ;; Public guards retain their detached epochs and optional hook in all cases.
-(def (source-guard (sources :~ proper-list?) (sampler #f))
+(def (source-guard (sources : :list) (sampler #f))
   (bind-source-guard sources sampler #f))
 ;; Bind from one admitted snapshot. Metadata getters and the optional owned
 ;; factory are separate actions: an obsolete getter cannot invoke its result,
@@ -178,7 +178,7 @@
 (def (retain-source-stamps! (ledger :~ hash-table?) (stamps : :list))
   (delete-duplicates/hash stamps table: ledger key: car from-end?: #t))
 ;; Products share draw/shrink/measure composition for tuples, pairs and call rows.
-(def (product-generator descriptor (children :~ proper-list?) (unpack : :procedure) (pack : :procedure))
+(def (product-generator descriptor (children : :list) (unpack : :procedure) (pack : :procedure))
   (set! children (list-copy children))
   (unless (object? descriptor) (validate Type descriptor))
   (for (child children) (unless (object? child) (validate GeneratorRecord child)))
@@ -578,7 +578,7 @@
       (core.with-sources []
         (core.with-sources [] (admit))
         (core.with-sources []
-          (using (declared (.get report sources) :~ proper-list?)
+          (using (declared (.get report sources) : :list)
             (set! sources (copy-source-stamps declared))))
         ;; A derived sampler absent from the declared row still owns its metadata
         ;; during this call. Capture before returning checks, without publishing
@@ -592,7 +592,7 @@
     (use execution sources sampler current)))
 ;; Seed replay retains the captured typed owners on the new report. Only the
 ;; generic runner observes the supplied predicate and classifies callback failure.
-(def (replay-property (report :~ object?))
+(def (replay-property (report : object))
   (call-with-replay-execution report
     (lambda () (unless (.get report replayable?) (error "property report has no replayable generator")))
     (lambda (execution sources sampler current)
@@ -600,14 +600,14 @@
 
 ;; Pure argument contracts precede all computed report metadata. The same owner
 ;; reaches confirmation, encoding and delivery via the existing codec protocol.
-(def (write-counterexample (report :~ object?) (codec :~ replay.codec?) (port :~ output-port?))
+(def (write-counterexample (report : object) (codec :~ replay.codec?) (port :~ output-port?))
   (call-with-replay-execution report
     (lambda () (unless (.get report replayable?) (error "property report has no replayable generator")))
     (lambda (execution _sources _sampler current)
       (replay.write-counterexample execution codec port current?: current))))
 ;; Reuse the sampler's bounded domain without drawing or opening a new runner.
 ;; Application codecs reconstruct ordinary validated Record/Function carriers.
-(def (read-counterexample (sampler :~ object?) (codec :~ replay.codec?) (port :~ input-port?)
+(def (read-counterexample (sampler : object) (codec :~ replay.codec?) (port :~ input-port?)
                           (property : :procedure) policy: (policy :~ testing.policy? := (testing.make-policy)))
   (def sources (snapshot sampler []))
   (replay.read-counterexample codec port (property-specification sampler sources) property policy: policy))
@@ -659,7 +659,7 @@
 ;; Concrete replay reuses revision/domain admission but consumes no PRNG draws.
 ;; A passing/error/stale report cannot impersonate a valid false witness. Source
 ;; currentness is checked again after successful execution; callback errors escape.
-(def (replay-counterexample (report :~ object?))
+(def (replay-counterexample (report : object))
   (call-with-replay-execution report
     (lambda () (unless (eq? (.get report status) 'failed) (error "failed property report required")))
     (lambda (execution _sources _sampler current)
@@ -742,7 +742,7 @@
 ;; Pure configuration contracts precede computed model metadata and snapshots.
 (def (trace-generator command-type model
                       steps: (steps :~ (lambda (n) (and (fixnum? n) (<= 0 n 65536))) := 64)
-                      dependencies: (dependencies :~ proper-list? := []))
+                      dependencies: (dependencies : :list := []))
   (def source model)
   ;; Capture owner identities before metadata can mutate the caller's spine;
   ;; the same model scope registers their first epochs before reading fields.
@@ -796,7 +796,7 @@
 ;; Preflight the whole normalized command list before opening a fresh scoped
 ;; fixture. Compare initial state, then each reply/state exactly once; stop on
 ;; first divergence. Reports contain observations, never actual fixture owners.
-(def (check-trace model (commands :~ proper-list?) (with-system : :procedure)
+(def (check-trace model (commands : :list) (with-system : :procedure)
                   same?: (same? : :procedure := equal?))
   ;; Record normalization consumes the admitted row, never a metadata-edited alias.
   (def owned (list-copy commands))
