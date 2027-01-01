@@ -22,18 +22,18 @@ runs:
       id: release
       with:
         path: ${{ runner.temp }}/gerbil-release.tar.gz
-        key: gerbil-linux-x86_64-4515b3dd3622e7373a7ea96a33c38be0d95a3601eb345ce3a651e35589f1e0a0
+        key: gerbil-linux-x86_64-4dc8ff62545d4ba802d0182e9ef0bf9538846c86d2482e6437c535c6279bb53d
     - name: Download the compiled compiler
       if: steps.release.outputs.cache-hit != 'true'
       shell: bash
       run: >-
         curl --fail --location --retry 3
         --output "${{ runner.temp }}/gerbil-release.tar.gz"
-        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-3f128e0160849dc656a95e4bbd7eb3c4401ba61b-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patchbc5dcd4790d7-build17c426751411/gerbil-v0.19-3f128e0160849dc656a95e4bbd7eb3c4401ba61b-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patchbc5dcd4790d7-build17c426751411.tar.gz
+        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-3c6894da72f703255dd86dc343bfe9527fade730-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch9f6bb5e3df5b-build107dbcc1c0eb/gerbil-v0.19-3c6894da72f703255dd86dc343bfe9527fade730-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch9f6bb5e3df5b-build107dbcc1c0eb.tar.gz
     - name: Verify and activate the released compiler
       shell: bash
       run: |
-        echo "4515b3dd3622e7373a7ea96a33c38be0d95a3601eb345ce3a651e35589f1e0a0  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
+        echo "4dc8ff62545d4ba802d0182e9ef0bf9538846c86d2482e6437c535c6279bb53d  ${{ runner.temp }}/gerbil-release.tar.gz" | sha256sum --check
         mkdir -p "${{ runner.temp }}/gerbil"
         tar -xzf "${{ runner.temp }}/gerbil-release.tar.gz" --strip-components=1 -C "${{ runner.temp }}/gerbil"
         source "${{ runner.temp }}/gerbil/activate"
