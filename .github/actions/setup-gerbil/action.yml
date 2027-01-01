@@ -29,7 +29,7 @@ runs:
       run: >-
         curl --fail --location --retry 3
         --output "${{ runner.temp }}/gerbil-release.tar.gz"
-        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8.tar.gz
+        https://github.com/tao3k/gerbil-bazel/releases/download/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8/gerbil-v0.19-399a05673732c6d693ebcda2441cdbb14856b90f-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch5580aa883673-buildde1da47256b8.tar.gz
     - name: Verify and activate the released compiler
       shell: bash
       run: |
