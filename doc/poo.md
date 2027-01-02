@@ -813,8 +813,54 @@ and `definstance` to specialize parametric staged record families into distinct
 compiled carriers and `StructRecord.` descriptors.
 
 POO objects and type descriptors implement native Gerbil interfaces (`PooObject`,
-`PooType`, `PooCodec`, `PooLens`, exported via `interface-out` from
-`:clan/poo/type`) with extension methods (`valid?`, `gerbil-type`, `json-roundtrip`,
-`update`), allowing typed Gerbil callers to use dotted interface dispatch while
-preserving POO's dynamic prototype semantics and slot-read observation.
+`PooType`, `PooCodec`, `PooLens`, `PooPrism`, exported via `interface-out` from
+`:clan/poo/type`) with extension methods (`valid?`, `gerbil-type`,
+`roundtrip-bytes`, `modify`, `compose-lens`, `matching?`, `preview-or`,
+`modify-if`, `compose-prism`, `iter`), allowing typed Gerbil callers to use
+dotted interface dispatch while preserving POO's dynamic prototype semantics
+and slot-read observation.
+
+## Staged Algebraic Sums, Optics, and Exhaustive Matching
+
+`StructSum.` is the staged algebraic sum dual of `StructRecord.`: it pairs a
+compiled Gerbil abstract base struct and sealed final variant structs (each with
+its own `StructRecord.` descriptor) with a first-class POO descriptor supporting
+zero-copy validation, structured diagnostics, JSON/binary/s-expression codecs,
+bidirectional conversion to open POO `Sum` objects (`.object<-` / `.<-object`),
+canonical finite row-syntax projection (`.row-syntax` and `sum-subtype?`),
+variant prisms (`.variant-prism`), and property-based test generation
+(`check-property`).
+
+`defsum` defines the abstract base struct, sealed variant structs, per-variant
+`StructRecord.` descriptors, native Gerbil union alias (`<Name>::U`),
+`<Name>.` `StructSum.` descriptor, and compile-time variant metadata from a
+single declaration:
+
+```scheme
+(defsum Shape
+  (Circle (radius : Real))
+  (Rect (w : Real) (h : Real))
+  (Origin))
+
+(match-sum Shape s
+  ((Circle r) (* r r))
+  ((Rect w h) (* w h))
+  ((Origin) 0))
+```
+
+`match-sum` validates variant names, duplicate clauses, and exhaustiveness at
+compile time before expanding directly into Gerbil's native `match`.
+`defsum-template` and `defsum-instance` lift parametric algebraic sums onto
+Gerbil's `deftemplate` and `definstance` while preserving nominal isolation
+across concrete instances.
+
+First-class optics extend `Lens` with:
+- `Prism.` (`prism-of`, `.preview` returning `:std/struct/option` `Some` / `#f`
+  so `#f` payloads preserve both Prism laws, `.review`, `.matching?`,
+  `.modify-if`, `.compose`) and the native `PooPrism` interface;
+- `SkewLens.` (`skew-lens-of`, `id-skew-lens`, `lens->skew-lens`, `.compose`,
+  `focus-extension`) for asymmetric modular-extension refocusing;
+- `field-lens*` for composing typed field lenses down nested `Record.` /
+  `StructRecord.` chains, `record-update` for pure validated `struct-copy`
+  updates, and `in-object` / `PooObject-iter` for native `:std/iter` traversal.
 

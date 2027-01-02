@@ -5,6 +5,7 @@
         :std/iter
         (only-in :std/list/list map-in-order)
         (only-in ../mop/prototype Any element?)
+        (only-in ../type struct-variant-spec-tag struct-variant-spec-predicate)
         ../object
         (prefix-in ../recursive/evaluation recursive.)
         ./generation-graph
@@ -43,6 +44,7 @@
     ((struct-record)
      (core.with-sources []
        ((.get (node-descriptor node) .<-tuple-list) children)))
+    ((struct-sum) (car children))
     ((maybe) (if (null? children) (void) (car children)))
     ((or-false) (and (pair? children) (car children)))))
 ;; Combine one concrete constructor with already finite child derivations.
@@ -145,7 +147,7 @@
                (let* ((minimum (cost (car ids) lower))
                       (width (if minimum (min size (quotient available minimum)) 0)))
                  (make-list (random (+ width 1)) (car ids))))
-              ((union sum)
+              ((union sum struct-sum)
                (let* ((choices (filter (lambda (branch)
                          (let (n (cost (cdr branch) lower)) (and n (<= n available)))) (node-branches node)))
                       (selected (list-ref choices (random (length choices)))))
@@ -187,6 +189,21 @@
                (constructed index node (list (answer-value child)) (car branch) value)) (answer-remaining child)))
              (recursive.request (list 'inspect (cdr branch) lower available 0
                (core.with-sources [] (.get value value)))))
+           (recursive.value (make-answer #f available))))
+        ((eq? (node-kind node) 'struct-sum)
+         (def specs (.get (node-descriptor node) variant-specs))
+         (def found
+           (let loop ((rest specs))
+             (cond
+              ((null? rest) #f)
+              (((struct-variant-spec-predicate (car rest)) value) (car rest))
+              (else (loop (cdr rest))))))
+         (def branch (and found (assq (struct-variant-spec-tag found) (node-branches node))))
+         (if branch
+           (recursive.map-interaction (lambda (child)
+             (make-answer (and (answer-value child)
+               (constructed index node (list (answer-value child)) (car branch) value)) (answer-remaining child)))
+             (recursive.request (list 'inspect (cdr branch) lower available 0 value)))
            (recursive.value (make-answer #f available))))
         (else
           (def values

@@ -303,7 +303,9 @@
       "domain": "record-and-interface-alignment",
       "roots": [
         "types/associative.ss",
-        "types/gerbil-types.ss",
+        "types/nominal.ss",
+        "types/record.ss",
+        "types/interfaces.ss",
         "types/relation.ss",
         "types/object-contract.ss",
         "testing/generation-graph.ss",
@@ -313,7 +315,8 @@
       "scope": "acrossFiles",
       "requiredTokens": [
         "(define-type (Record. @ Class.)",
-        "(define-type (StructRecord. @ ClassType. class-type field-specs constructor sealed)",
+        "(define-type (StagedType. @ [methods.bytes<-marshal methods.string<-json ClassType.] class-type)",
+        "(define-type (StructRecord. @ StagedType. class-type field-specs constructor sealed)",
         "(defsyntax (defrecord stx)",
         "(defsyntax (defrecord-template stx)",
         "(defsyntax (defrecord-instance stx)",
@@ -325,6 +328,38 @@
         "(def (record->contract (descriptor : object))",
         "((memq StructRecord. ancestors)",
         "((struct-record)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "staged-struct-sum-optics-and-exhaustive-match",
+      "domain": "staged-algebraic-sums-and-optics",
+      "roots": [
+        "types/optics.ss",
+        "types/record.ss",
+        "types/sum.ss",
+        "types/interfaces.ss",
+        "types/relation.ss",
+        "testing/generation-graph.ss",
+        "testing/recursive-generation.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(define-type (Prism. @ Class.)",
+        "(define-type (SkewLens. @ Class.)",
+        "(def (field-lens* (root : object) . fields)",
+        "(def (record-update (desc : object) inst . plist)",
+        "(define-type (StructSum. @ StagedType. class-type variant-specs)",
+        "(defsyntax (defsum stx)",
+        "(defsyntax (defsum-template stx)",
+        "(defsyntax (defsum-instance stx)",
+        "(defsyntax (match-sum stx)",
+        "(interface PooPrism",
+        "(def (in-object (obj : object)) => Iterator",
+        "(def (sum-subtype? source target (budget 8192)) => :boolean",
+        "((memq StructSum. ancestors)",
+        "((struct-sum) (car children))"
       ]
     },
     {
@@ -354,7 +389,8 @@
             "smp-locked-caches-and-zero-cc-predicates",
             "continuation-free-table-trie-and-locked-weak-caches",
             "zero-alloc-hash-iteration-and-continuation-free-certification",
-            "staged-struct-record-and-native-poo-interfaces"
+            "staged-struct-record-and-native-poo-interfaces",
+            "staged-struct-sum-optics-and-exhaustive-match"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -371,7 +407,8 @@
             "g-smp-locked-caches-and-zero-cc-predicates",
             "g-continuation-free-table-trie-and-locked-weak-caches",
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
-            "g-staged-struct-record-and-native-poo-interfaces"
+            "g-staged-struct-record-and-native-poo-interfaces",
+            "g-staged-struct-sum-optics-and-exhaustive-match"
           ]
         },
         {
@@ -391,7 +428,8 @@
             "g-smp-locked-caches-and-zero-cc-predicates",
             "g-continuation-free-table-trie-and-locked-weak-caches",
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
-            "g-staged-struct-record-and-native-poo-interfaces"
+            "g-staged-struct-record-and-native-poo-interfaces",
+            "g-staged-struct-sum-optics-and-exhaustive-match"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

@@ -24,7 +24,7 @@
         (only-in :clan/poo/graph/schedule declaration)
         (only-in :clan/poo/graph/computation need both)
         (only-in :clan/poo/mop/prototype MonomorphicObject)
-        (only-in :clan/poo/types/relation record-subtype?)
+        (only-in :clan/poo/types/relation record-subtype? sum-subtype? expression-type)
         (only-in :clan/poo/testing/type check-property)
         (only-in :clan/poo/types/object-contract ObjectContract. diagnose refine record->contract))
 
@@ -84,6 +84,70 @@
 
 ;; Generic compiled helper over the parametric BoxedRec template.
 (def {T} (boxed-rec-value (b : (BoxedRec T))) => T b.value)
+
+;; Single-source-of-truth staged defsum (0-field, 1-field, multi-field variants)
+;; plus narrower subtype sum for sum-subtype? verification.
+(defsum StagedShape
+  (ShapeCircle (radius : Integer))
+  (ShapeRect (w : Integer) (h : Integer))
+  (ShapeOrigin))
+
+(defsum PositiveShape
+  (PosCircle (radius : UInt))
+  (PosRect (w : UInt) (h : UInt))
+  (PosOrigin))
+
+(defsum TaggedShapeUInt
+  (ShapeCircleU (radius : UInt))
+  (ShapeOriginU))
+
+(defsum FlaggedValue
+  (FlagBool (flag : Bool))
+  (FlagInt (n : Integer)))
+
+;; Parametric defsum-template / defsum-instance backed by Gerbil v0.19.1 deftemplate/definstance.
+(defsum-template {T E} StagedResult
+  (Ok (value : T))
+  (Err (error : E)))
+
+(defsum-instance IntStrResult (StagedResult Integer String))
+(defsum-instance AltIntStrResult (StagedResult Integer String))
+(defsum-instance BoolIntResult (StagedResult Bool Integer))
+
+;; Generic compiled helper accepting any instantiation of StagedResult.
+(def {T E} (staged-result-instance? (r : (StagedResult T E))) => :boolean
+  (if (StagedResult::instance? r) #t #f))
+
+;; Typed native union helper accepting StagedShape::U and using compile-time exhaustive match-sum.
+(def (shape-measure (s : StagedShape::U)) => :integer
+  (match-sum StagedShape s
+    ((ShapeCircle r) (* r r))
+    ((ShapeRect w h) (* w h))
+    ((ShapeOrigin) 0)))
+
+(def (shape-has-area? (s : StagedShape)) => :boolean
+  (match-sum StagedShape s
+    ((ShapeOrigin) #f)
+    (_ #t)))
+
+(def (int-result-unwrap-or (r : IntStrResult::U) (fallback : :integer)) => :integer
+  (match-sum IntStrResult r
+    ((IntStrResult-Ok v) v)
+    ((IntStrResult-Err _msg) fallback)))
+
+;; Typed interface helper exercising PooPrism vtable dispatch + extension methods.
+(def (interface-prism-roundtrip (p : PooPrism) sample other)
+  (list (p.matching? sample)
+        (p.matching? other)
+        (p.preview-or sample 'miss)
+        (p.preview-or other 'miss)
+        (p.review (p.preview-or sample 'miss))))
+
+;; Nested compiled record for field-lens* & record-update testing.
+(defrecord StagedSegment
+  ((start : StagedPoint.)
+   (end : StagedPoint.))
+  sealed: #t)
 
 ;; Typed interface helper exercising compiled vtable dispatch + extension methods.
 (def (interface-roundtrip-codec (codec : PooCodec) val)
@@ -571,4 +635,204 @@
           seed: 17 cases: 30 size: 10 shrink-budget: 50))
       (check-eq? (.@ prop-fail status) 'failed)
       (check (OpenBasePoint? (.@ prop-fail counterexample)) => #t)
-      (check-equal? (OpenBasePoint-x (.@ prop-fail counterexample)) 1))))
+      (check-equal? (OpenBasePoint-x (.@ prop-fail counterexample)) 1))
+    (test-case "Prism, PooPrism, SkewLens, field-lens*, record-update, and in-object"
+      ;; Prism laws including Boolean #f payload (Option distinguishes Some #f from mismatch #f).
+      (def bool-prism (.call FlaggedValue. .variant-prism 'FlagBool))
+      (def int-prism (.call FlaggedValue. .variant-prism 'FlagInt))
+      (def false-flag (FlagBool #f))
+      (def true-flag (FlagBool #t))
+      (def num-flag (FlagInt 42))
+      (check (Some? (.call Prism. .preview bool-prism false-flag)) => #t)
+      (check-equal? (Some-value (.call Prism. .preview bool-prism false-flag)) false-flag)
+      (check (.call Prism. .preview bool-prism num-flag) => #f)
+      (check-equal? (.call Prism. .review bool-prism false-flag) false-flag)
+      (check (.call Prism. .matching? bool-prism false-flag) => #t)
+      (check (.call Prism. .matching? bool-prism num-flag) => #f)
+      (check-equal? (.call Prism. .modify-if bool-prism (lambda (fb) (FlagBool (not (FlagBool-flag fb)))) false-flag) true-flag)
+      (check-eq? (.call Prism. .modify-if bool-prism (lambda (fb) (FlagBool (not (FlagBool-flag fb)))) num-flag) num-flag)
+      ;; Dynamic Sum. also exposes .variant-prism with #f payload safety.
+      (def DynFlag (Sum bool: Bool num: Integer))
+      (def dyn-bool-prism (.call DynFlag .variant-prism 'bool))
+      (def dyn-false (.call DynFlag make 'bool #f))
+      (def dyn-num (.call DynFlag make 'num 7))
+      (check (Some? (.call Prism. .preview dyn-bool-prism dyn-false)) => #t)
+      (check-equal? (Some-value (.call Prism. .preview dyn-bool-prism dyn-false)) #f)
+      (check (.call Prism. .preview dyn-bool-prism dyn-num) => #f)
+      (check-equal? (.@ (.call Prism. .review dyn-bool-prism #f) value) #f)
+      ;; Prism composition preserves both Prism laws.
+      (def even-int-prism
+        (prism-of (lambda (n) (and (integer? n) (even? n) (Some (quotient n 2))))
+                  (lambda (k) (* 2 k))))
+      (def dyn-num-prism (.call DynFlag .variant-prism 'num))
+      (def dyn-even-prism (.call Prism. .compose dyn-num-prism even-int-prism))
+      (def even-reviewed (.call Prism. .review dyn-even-prism 6))
+      (check-equal? (Some-value (.call Prism. .preview dyn-even-prism even-reviewed)) 6)
+      (check (.call Prism. .preview dyn-even-prism (.call DynFlag make 'num 5)) => #f)
+      ;; Native PooPrism interface + extension methods.
+      (def circle-prism (.call StagedShape. .variant-prism 'ShapeCircle))
+      (def c5 (ShapeCircle 5))
+      (def r23 (ShapeRect 2 3))
+      (check-equal? (interface-prism-roundtrip (PooPrism circle-prism) c5 r23)
+                    (list #t #f c5 'miss c5))
+      (check-equal? (PooPrism-modify-if (PooPrism circle-prism) (lambda (c) (ShapeCircle (+ (ShapeCircle-radius c) 2))) c5)
+                    (ShapeCircle 7))
+      (check-eq? (PooPrism-modify-if (PooPrism circle-prism) (lambda (c) (ShapeCircle (+ (ShapeCircle-radius c) 2))) r23)
+                 r23)
+      ;; PooPrism compose-prism.
+      (def radius-even-prism
+        (prism-of (lambda (c) (and (ShapeCircle? c) (even? (ShapeCircle-radius c)) (Some (quotient (ShapeCircle-radius c) 2))))
+                  (lambda (k) (ShapeCircle (* 2 k)))))
+      (def composed-pp (PooPrism-compose-prism (PooPrism circle-prism) (PooPrism radius-even-prism)))
+      (check-equal? (PooPrism-preview-or composed-pp (ShapeCircle 10) 'miss) 5)
+      (check-equal? (PooPrism-preview-or composed-pp (ShapeCircle 9) 'miss) 'miss)
+      (check-equal? (PooPrism-review composed-pp 4) (ShapeCircle 8))
+      ;; LTUO Ch. 9 SkewLens: identity, composition associativity, lens->skew-lens, focus-extension.
+      (def x-skew (lens->skew-lens (.call StagedPoint. .field-lens 'x)))
+      (def pt0 (StagedPoint 3 4 "ok"))
+      (check-equal? (.call SkewLens. .view id-skew-lens pt0) pt0)
+      (check-equal? (.call SkewLens. .view (.call SkewLens. .compose id-skew-lens x-skew) pt0) 3)
+      (check-equal? (.call SkewLens. .view (.call SkewLens. .compose x-skew id-skew-lens) pt0) 3)
+      (def lifted-inc (focus-extension x-skew (lambda (ctx super-val) (+ ctx super-val 1))))
+      (check-equal? (StagedPoint-x (lifted-inc pt0 pt0)) 7)
+      (check-equal? (StagedPoint-y (lifted-inc pt0 pt0)) 4)
+      ;; field-lens* nested across Record. -> StructRecord. -> StructRecord..
+      (def seg0 (StagedSegment (StagedPoint 1 2 #f) (StagedPoint 9 8 "end")))
+      (def seg-start-x (field-lens* StagedSegment. 'start 'x))
+      (check-equal? (.call Lens .get seg-start-x seg0) 1)
+      (def seg2 (.call Lens .set seg-start-x 11 seg0))
+      (check-equal? (StagedPoint-x (StagedSegment-start seg2)) 11)
+      (check-equal? (StagedPoint-x (StagedSegment-start seg0)) 1)
+      (def OuterRec (Record seg: [StagedSegment.]))
+      (def deep-lens (field-lens* OuterRec 'seg 'end 'y))
+      (def outer-v (.o seg: seg0))
+      (check-equal? (.call Lens .get deep-lens outer-v) 8)
+      (check-equal? (StagedPoint-y (StagedSegment-end (.@ (.call Lens .set deep-lens 88 outer-v) seg))) 88)
+      ;; record-update functional copy-update + validation + immutability + unknown field refusal.
+      (def pt1 (record-update StagedPoint. pt0 x: 42 label: "moved"))
+      (check-equal? pt1 (StagedPoint 42 4 "moved"))
+      (check-equal? pt0 (StagedPoint 3 4 "ok"))
+      (check-eq? (record-update StagedPoint. pt0) pt0)
+      (check-exception (record-update StagedPoint. pt0 x: "bad") TypeError?)
+      (check-exception (record-update StagedPoint. pt0 bogus: 1) Error?)
+      ;; Direct in-memory StructRecord .<-json / .json<- roundtrip (walist + hash).
+      (check-equal? (.call StagedPoint. .<-json (.call StagedPoint. .json<- pt1)) pt1)
+      ;; Native :std/iter in-object + PooObject-iter with read-observation parity.
+      (def iter-obj (.o a: 1 b: 2 c: 3))
+      (check-equal? (for/collect ([k . v] (in-object iter-obj)) (list k v))
+                    '((a 1) (b 2) (c 3)))
+      (defvalues (iter-sum iter-reads)
+        (%call-with-recorded-slot-reads
+          (lambda ()
+            (for/fold (acc 0) ([_k . v] (PooObject-iter (PooObject iter-obj))) (+ acc v)))))
+      (check-equal? iter-sum 6)
+      (check (pair? iter-reads) => #t))
+    (test-case "Staged StructSum, defsum, defsum-template, match-sum, sum-subtype?, and PBT"
+      ;; Basic predicates, zero-copy validate, diagnostics, codecs, open-POO Sum isomorphism.
+      (def c (ShapeCircle 6))
+      (def r (ShapeRect 3 4))
+      (def o (ShapeOrigin))
+      (check (sum-type? StagedShape.) => #t)
+      (check (sum-type? (Sum a: Integer)) => #t)
+      (check (sum-type? StagedPoint.) => #f)
+      (check (StagedShape? c) => #t)
+      (check (StagedShape? r) => #t)
+      (check (StagedShape? o) => #t)
+      (check-eq? (type-gerbil-descriptor StagedShape.) StagedShape::t)
+      (check (element? StagedShape. c) => #t)
+      (check (element? StagedShape. r) => #t)
+      (check (element? StagedShape. o) => #t)
+      (check (element? StagedShape. 'nope) => #f)
+      (check-eq? (validate StagedShape. c) c)
+      (check-eq? (validate StagedShape. r) r)
+      (check-eq? (validate StagedShape. o) o)
+      (check-equal? (diagnose StagedShape. c '()) '())
+      (check-equal? (length (diagnose StagedShape. 'bad '())) 1)
+      ;; Codecs: sexp, direct json, json string, binary bytes (all arities 0, 1, 2).
+      (for-each
+        (lambda (v)
+          (check-equal? (.call StagedShape. .<-json (.call StagedShape. .json<- v)) v)
+          (check-equal? (.call StagedShape. .<-string (.call StagedShape. .string<- v)) v)
+          (check-equal? (.call StagedShape. .<-bytes (.call StagedShape. .bytes<- v)) v)
+          ;; Native PooCodec interface works directly on StructSum..
+          (def codec-out (interface-roundtrip-codec StagedShape. v))
+          (check-equal? (list-ref codec-out 0) #t)
+          (check-equal? (list-ref codec-out 3) v)
+          (check-equal? (list-ref codec-out 4) v)
+          ;; Open-POO Sum roundtrip + exact membership in compiled .row-syntax Sum!
+          (def open-obj (.call StagedShape. .object<- v))
+          (def compiled-sum (expression-type (.call StagedShape. .row-syntax)))
+          (check (element? compiled-sum open-obj) => #t)
+          (check-equal? (.call StagedShape. .<-object open-obj) v))
+        (list c r o))
+      (check-equal? (.call StagedShape. .sexp<- c) '(ShapeCircle 6))
+      (check-equal? (.call StagedShape. .sexp<- r) '(ShapeRect 3 4))
+      (check-equal? (.call StagedShape. .sexp<- o) '(ShapeOrigin))
+      ;; Compile-time exhaustive match-sum (full match and wildcard fallback).
+      (check-equal? (shape-measure c) 36)
+      (check-equal? (shape-measure r) 12)
+      (check-equal? (shape-measure o) 0)
+      (check (shape-has-area? c) => #t)
+      (check (shape-has-area? r) => #t)
+      (check (shape-has-area? o) => #f)
+      ;; Parametric defsum-template / defsum-instance + nominal isolation + match-sum.
+      (def ok1 (IntStrResult-Ok 99))
+      (def err1 (IntStrResult-Err "boom"))
+      (def alt-ok (AltIntStrResult-Ok 99))
+      (def bool-false-ok (BoolIntResult-Ok #f))
+      (check (IntStrResult? ok1) => #t)
+      (check (IntStrResult? err1) => #t)
+      (check (IntStrResult? alt-ok) => #f)
+      (check (staged-result-instance? ok1) => #t)
+      (check (staged-result-instance? alt-ok) => #t)
+      (check (element? IntStrResult. ok1) => #t)
+      (check (element? IntStrResult. err1) => #t)
+      (check (element? IntStrResult. alt-ok) => #f)
+      (check-equal? (int-result-unwrap-or ok1 0) 99)
+      (check-equal? (int-result-unwrap-or err1 -1) -1)
+      (check-equal? (.call IntStrResult. .<-bytes (.call IntStrResult. .bytes<- ok1)) ok1)
+      (check-equal? (.call IntStrResult. .<-bytes (.call IntStrResult. .bytes<- err1)) err1)
+      (check-equal? (.call IntStrResult. .<-object (.call IntStrResult. .object<- ok1)) ok1)
+      ;; Prism on parametric defsum-instance with #f payload.
+      (def ok-bool-prism (.call BoolIntResult. .variant-prism 'Ok))
+      (check (Some? (.call Prism. .preview ok-bool-prism bool-false-ok)) => #t)
+      (check-equal? (BoolIntResult-Ok-value (Some-value (.call Prism. .preview ok-bool-prism bool-false-ok))) #f)
+      ;; sum-subtype? across dynamic Sum. and compiled StructSum. (covariant payload subtyping).
+      (def UIntSum (Sum ok: UInt err: String))
+      (def IntSum (Sum ok: Integer err: String))
+      (check (sum-subtype? UIntSum IntSum) => #t)
+      (check (sum-subtype? IntSum UIntSum) => #f)
+      (def StructUIntSum
+        (StructSum StagedShape::t
+                   (list (list 'ShapeCircle PosCircle. PosCircle? make-PosCircle)
+                         (list 'ShapeRect PosRect. PosRect? make-PosRect)
+                         (list 'ShapeOrigin PosOrigin. PosOrigin? make-PosOrigin))))
+      (check (sum-subtype? StructUIntSum StagedShape.) => #t)
+      (check (sum-subtype? StagedShape. StructUIntSum) => #f)
+      (check (sum-subtype? TaggedShapeUInt. StagedShape.) => #f)
+      ;; Automatic PBT check-property directly on compiled defsum (StagedShape.) & defsum-instance (IntStrResult.).
+      (def shape-prop-ok
+        (check-property StagedShape.
+          (lambda (s)
+            (and (StagedShape? s)
+                 (equal? (.call StagedShape. .<-bytes (.call StagedShape. .bytes<- s)) s)
+                 (equal? (.call StagedShape. .<-object (.call StagedShape. .object<- s)) s)))
+          seed: 23 cases: 24 size: 8))
+      (check-eq? (.@ shape-prop-ok status) 'passed)
+      (def res-prop-ok
+        (check-property IntStrResult.
+          (lambda (v)
+            (and (IntStrResult? v)
+                 (equal? (.call IntStrResult. .<-string (.call IntStrResult. .string<- v)) v)))
+          seed: 29 cases: 20 size: 8))
+      (check-eq? (.@ res-prop-ok status) 'passed)
+      (def shape-prop-shrink
+        (check-property StagedShape.
+          (lambda (s)
+            (match-sum StagedShape s
+              ((ShapeCircle r) (not (> r 0)))
+              (_ #t)))
+          seed: 31 cases: 60 size: 10 shrink-budget: 80))
+      (check-eq? (.@ shape-prop-shrink status) 'failed)
+      (check (ShapeCircle? (.@ shape-prop-shrink counterexample)) => #t)
+      (check-equal? (ShapeCircle-radius (.@ shape-prop-shrink counterexample)) 1))))

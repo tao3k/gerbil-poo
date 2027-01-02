@@ -7,14 +7,14 @@
         (only-in ../number Number Real Float Z/ Integer UInt IntegerRange UIntN IntN UInt256 JsInt)
         ../object
         (prefix-in ../recursive/evaluation recursive.)
-        (only-in ../type Rational TypeValuePair first-index-hash<-vector List Tuple Maybe OrFalse Pair Map Sum Union Or RecordSlot Record. StructRecord. record-type? poo-type->row-syntax nominal-class-subtype? String Symbol Keyword Null Unit Bytes BytesN Bytes32 Bytes64 Exactly Enum.)
+        (only-in ../type Rational TypeValuePair first-index-hash<-vector List Tuple Maybe OrFalse Pair Map Sum Union Or RecordSlot Record. StructRecord. StructSum. record-type? sum-type? poo-type->row-syntax nominal-class-subtype? String Symbol Keyword Null Unit Bytes BytesN Bytes32 Bytes64 Exactly Enum.)
         (prefix-in ./function-signature signature.)
         (only-in ./object-contract ObjectContract.)
         (only-in ./optional-validation type-value-catalog capture-type-values
                  catalog-type? catalog-current! catalog-descriptor catalog-contract link-catalog-sources! call-with-current-catalogs)
         ./syntax)
 
-(export check-function-path capture-type-catalog capture-type-data function-covers? function-signatures type-refusal? type-refusal-kind refuse-type bounded-type-data type-work scalar-recognizer type-constructor? type-expression substitute-type subtype-expression? subtype/checked? record-subtype? nominal-class-subtype? expression-type compile-expression normalize-type function-options function-expression function-template copy-type canonical-type)
+(export check-function-path capture-type-catalog capture-type-data function-covers? function-signatures type-refusal? type-refusal-kind refuse-type bounded-type-data type-work scalar-recognizer type-constructor? type-expression substitute-type subtype-expression? subtype/checked? record-subtype? sum-subtype? nominal-class-subtype? expression-type compile-expression normalize-type function-options function-expression function-template copy-type canonical-type)
 
 ;; Bottom has no inhabitants. Crossing a finite recursive approximation boundary
 ;; is ordinary type refusal, not work exhaustion or evidence of global emptiness.
@@ -945,4 +945,11 @@
 (def (record-subtype? source target (budget 8192)) => :boolean
   (unless (record-type? source) (error "Record or StructRecord source required" source))
   (unless (record-type? target) (error "Record or StructRecord target required" target))
+  (subtype-expression? (poo-type->row-syntax source) (poo-type->row-syntax target) budget))
+
+;; Decide finite variant-skeleton + covariant payload subtyping between two Sum.
+;; or StructSum. descriptors by projecting both to canonical finite Sum syntax.
+(def (sum-subtype? source target (budget 8192)) => :boolean
+  (unless (sum-type? source) (error "Sum or StructSum source required" source))
+  (unless (sum-type? target) (error "Sum or StructSum target required" target))
   (subtype-expression? (poo-type->row-syntax source) (poo-type->row-syntax target) budget))

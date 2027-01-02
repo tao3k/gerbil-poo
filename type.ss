@@ -2,7 +2,7 @@
 ;;; More types on top of POO and its MOP
 
 (import
-  (prefix-in (only-in :gerbil/core @method Maybe) core.)
+  (prefix-in (only-in :gerbil/core @method Maybe U deftype match) core.)
   (for-syntax :gerbil/expander)
   (only-in :gerbil/runtime/mop class-type? class-instance? class-type-final? class-type-slot-list
            class-type-id class-type-name class-type-struct? subclass? struct-copy new-instance
@@ -19,7 +19,7 @@
   (only-in :std/list/list pop! map-in-order append-map)
   (only-in :std/list/list-builder with-list-builder)
   (only-in :std/list/alist acons plist->alist)
-  (only-in :std/list/walist walist)
+  (only-in :std/list/walist walist WrappedAList? walist->list)
   (only-in :std/number/misc n-bits->n-u8)
   (only-in :std/encoding/hex hex-decode hex-encode)
   (only-in :std/func compose)
@@ -28,6 +28,7 @@
   ./types/variant-validation
   ./types/optional-validation
   (only-in ./support/base λ invalid ignore-errors)
+  (only-in ./support/option Some Some? Some-value)
   (only-in ./support/io u8vector<-<-marshal <-u8vector<-unmarshal write-u8vector*
            write-uint-u8vector read-uint-u8vector unmarshal-n-u8)
   (only-in ./support/json json-normalize string<-json json<-string)
@@ -46,10 +47,11 @@
 
 (export (except-out #t %owned-list-slot-spec %ref-owned-list object .ref/object .slot?/object .all-slots/object
                     object-revision/object object-instantiated?/object)
-        (interface-out PooObject PooType PooCodec PooLens)
+        (interface-out PooObject PooType PooCodec PooLens PooPrism)
         Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
         Function. Function CaseFunction Fun
         Type Type. define-type element? validate TypeError TypeError? raise-type-error
+        Lens lens-of-get-set
         :sexp sexp<- json<- <-json)
 
 (include "types/sequences.ss")
@@ -64,6 +66,12 @@
 
 (include "types/associative.ss")
 
+(include "types/nominal.ss")
+
+(include "types/optics.ss")
+
+(include "types/record.ss")
+
 (include "types/sum.ss")
 
-(include "types/gerbil-types.ss")
+(include "types/interfaces.ss")

@@ -6,7 +6,7 @@
         (only-in ../mop/prototype Type validate)
         ../object
         (only-in ../support/base require-value)
-        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum. StructRecord. struct-field-spec-type)
+        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum. StructRecord. StructSum. struct-field-spec-type struct-variant-spec-tag struct-variant-spec-record)
         (only-in ./property/generator with-sources with-generation-check boolean-result))
 
 (export generator-sources
@@ -134,6 +134,11 @@
      (carrier 'union (.get descriptor types)))
     ((memq StructRecord. ancestors)
      (carrier 'struct-record (map struct-field-spec-type (.get descriptor field-specs))))
+    ((memq StructSum. ancestors)
+     (def specs (.get descriptor variant-specs))
+     (def tags (map struct-variant-spec-tag specs))
+     (def recs (map struct-variant-spec-record specs))
+     (values 'struct-sum (declare-children recs) #f tags))
     ((memq Maybe. ancestors) (fields 'maybe '(type)))
     ((memq OrFalse. ancestors) (fields 'or-false '(type)))
     (else (as-leaf))))
@@ -174,7 +179,7 @@
               (case n.kind
                 ((leaf list maybe or-false) 1)
                 ((tuple pair struct-record) (and (every identity costs) (min cap (+ 1 (apply + costs)))))
-                ((union sum) (let (known (filter identity costs)) (and (pair? known) (min cap (+ 1 (apply min known))))))
+                ((union sum struct-sum) (let (known (filter identity costs)) (and (pair? known) (min cap (+ 1 (apply min known))))))
                 (else #f)))))
         (vector-set! table level row)))
     table))
@@ -242,7 +247,7 @@
       (let (type (vector-ref types index))
         (let-values (((kind children sampler tags) (with-sources [] (describe type scalar capture! discover declare-children own-directory))))
           (vector-set! rows index (make-node type kind children sampler
-            (if (memq kind '(union sum)) (map cons (or tags (make-list (length children) #f)) children) [])))
+            (if (memq kind '(union sum struct-sum)) (map cons (or tags (make-list (length children) #f)) children) [])))
           (when sampler (set! samplers (cons sampler samplers)))
           (check!)))
       (loop (+ index 1))))
