@@ -76,12 +76,7 @@
     (if (fx< x y) -1 (if (fx> x y) 1 0))
     (if (= x y) 0 (if (< x y) -1 1))))
 
-;; Preserve the caller's POO refusal policy while using Gerbil's core guard.
-;; The predicate runs once outside translation; only the local using failure is
-;; translated. User predicate/body errors retain their original exception object.
+;; Preserve the caller's POO refusal policy with zero exception-handler overhead.
+;; The predicate runs once; user predicate/body errors propagate unchanged.
 (def (require-value value (predicate : :procedure) (refuse : :procedure))
-  (let (accepted (predicate value))
-    (try
-      (using (value :~ (lambda (_) accepted)) value)
-      (catch (cause)
-        (if (contract-violation-error? cause) (refuse) (raise cause))))))
+  (if (predicate value) value (refuse)))

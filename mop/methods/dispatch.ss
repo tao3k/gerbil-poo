@@ -8,10 +8,11 @@
         ../../object
         (only-in ../../object compute-precedence-list!)
         (only-in ../../type Unit)
-        (prefix-in ./combination combination.))
+        (prefix-in ./combination combination.)
+        (prefix-in ./protocol protocol.))
 
-(export make make-function function-signature standard simple forwarding-standard inner simula multimethod? prototype any register contribute register-when erase
-        prepared prepared-standard prepared-simple prepared-forwarding-standard prepared-inner prepared-simula nested nested-state
+(export make make-function function-signature standard simple forwarding-standard inner simula with-combination multimethod? prototype any register contribute register-when erase
+        prepared prepared-standard prepared-simple prepared-forwarding-standard prepared-inner prepared-simula prepared-with-combination nested nested-state
         prepared-context bind-context prepare-shape call reference-call cache-size effective-cache-size cache-capacity index-shared? prototype-precedence
         dispatch-error? dispatch-error-kind dispatch-error-expected dispatch-error-actual
         inspect)
@@ -36,7 +37,7 @@
 (def empty-index (make-method-index [] []))
 ;; Private generic signature, carrier validator, persistent index and bounded candidate cache.
 (defstruct multimethod
-  ((arity :- :integer) (inputs :- :list) output
+  ((arity :- :fixnum) (input-count :- :fixnum) (inputs :- :list) output
    (precedence :- :procedure) (combine :- :procedure) (method-type :- :procedure)
    (index :- method-index) (cache :- :list) invocation signature)
   final: #t)
@@ -54,7 +55,8 @@
     (error "invalid multimethod signature"))
   (using ((inputs :- :list) (arity :- :integer) (precedence :- :procedure) (combine :- :procedure) (method-type :- :procedure))
     (for-each (cut validate Type <>) (cons output inputs))
-    (make-multimethod arity (map identity inputs) output precedence combine method-type empty-index [] #f #f)))
+    (def copied (map identity inputs))
+    (make-multimethod arity (length copied) copied output precedence combine method-type empty-index [] #f #f)))
 ;; Construct rich typed dispatch over the SAME sparse index and negative watches.
 ;; Calls return a checked result list plus owner; invoke-declared exposes the user
 ;; values followed by that owner, including zero or one user outputs.
@@ -63,7 +65,7 @@
   (unless (and (.has? descriptor signatures) (pair? (.get descriptor signatures)))
     (error "expected Function signature"))
   (make [] Any precedence combine arity method-type)
-  (make-multimethod arity [] Any precedence combine method-type empty-index [] #f descriptor))
+  (make-multimethod arity 0 [] Any precedence combine method-type empty-index [] #f descriptor))
 ;; Read the immutable call signature; false denotes the fixed one-result carrier.
 (def (function-signature (generic : multimethod)) (multimethod-signature generic))
 ;; Construct Appendix B standard qualified dispatch over the EXISTING sparse
@@ -99,18 +101,62 @@
 ;; parts share typed arguments; cache and negative watches retain body data only.
 (def (simula inputs precedence (arity (length inputs))) => multimethod
   (make inputs Unit precedence combination.simula-effective arity combination.simula-body?))
+;; First-class MOP MethodCombination dispatcher over the existing sparse MethodIndex.
+;; Supports Standard, Simple (any order/qualifier/identity-with-one-argument),
+;; Qualified user-defined groups, Monadic combinations, and custom MOP subclasses.
+(def (with-combination inputs output precedence (combination : object) (arity (length inputs))) => multimethod
+  (unless (protocol.method-combination? combination)
+    (error "expected MethodCombination descriptor" combination))
+  (def admit (.@ combination .admit?))
+  (def combine (.@ combination .combine))
+  (make inputs output precedence combine arity admit))
 ;; Compute existing object C4 order and map identities to stable symbolic dispatch names.
 (def (prototype-precedence (obj : object) (name : :procedure))
   ;; name must be a stable, injective map from this C4 graph to symbols.
   (map name (compute-precedence-list! obj)))
-;; Validate dispatch axis count and symbol-only precedence rows; reject malformed shapes.
+;; Validate dispatch axis count and symbol-only precedence rows in one tight loop.
+(def (symbol-list-valid? xs) => :boolean
+  (let loop ((rest xs))
+    (cond
+      ((null? rest) #t)
+      ((and (pair? rest) (symbol? (car rest))) (loop (cdr rest)))
+      (else #f))))
 (def (shape! (generic : multimethod) shape) => :list
-  (unless (and (list? shape) (= (length shape) (multimethod-arity generic)))
-    (fail 'arity (multimethod-arity generic) (if (list? shape) (length shape) shape)))
-  (using (shape :- :list)
-    (for (order shape)
-      (unless (and (list? order) (andmap symbol? order)) (error "invalid dispatch precedence" order)))
-    shape))
+  (def arity (multimethod-arity generic))
+  (let loop ((rest shape) (remaining arity))
+    (cond
+      ((null? rest)
+       (if (fx= remaining 0) shape (fail 'arity arity (length shape))))
+      ((not (pair? rest))
+       (fail 'arity arity shape))
+      ((fx= remaining 0)
+       (fail 'arity arity (if (list? shape) (length shape) shape)))
+      (else
+       (let (order (car rest))
+         (unless (symbol-list-valid? order)
+           (error "invalid dispatch precedence" order))
+         (loop (cdr rest) (fx- remaining 1)))))))
+;; Fast symbol-matrix equality for validated dispatch shapes (avoids generic equal?).
+(def (symbol-list=? (a : :list) (b : :list)) => :boolean
+  (let loop ((xs a) (ys b))
+    (cond
+      ((eq? xs ys) #t)
+      ((and (pair? xs) (pair? ys))
+       (and (eq? (car xs) (car ys)) (loop (cdr xs) (cdr ys))))
+      (else #f))))
+(def (shape-equal? (a : :list) (b : :list)) => :boolean
+  (let loop ((xs a) (ys b))
+    (cond
+      ((eq? xs ys) #t)
+      ((and (pair? xs) (pair? ys))
+       (and (symbol-list=? (car xs) (car ys)) (loop (cdr xs) (cdr ys))))
+      (else #f))))
+;; Single-pass fixed-arity argument validation avoiding double length scans.
+(def (validate-fixed-args (types : :list) (args : :list)) => :list
+  (let loop ((ts types) (as args) (acc []))
+    (if (null? ts)
+      (reverse! acc)
+      (loop (cdr ts) (cdr as) (cons (validate (car ts) (car as)) acc)))))
 ;; Validate fixed input row length and each Gerbil Type before any candidate/body runs.
 (def (arguments! (generic : multimethod) (args : :list))
   (def descriptor (multimethod-signature generic))
@@ -120,10 +166,12 @@
       (unless selected (raise-type-error descriptor args))
       (signature.normalize-arguments selected args
         (ormap (lambda (clause) (pair? (.get clause keywords))) signatures) validate))
-    (begin
-      (unless (= (length args) (length (multimethod-inputs generic)))
-        (fail 'arity (length (multimethod-inputs generic)) (length args)))
-      (map validate (multimethod-inputs generic) args))))
+    (let ((expected (multimethod-input-count generic)))
+      (unless (let check ((rest args) (rem expected))
+                (if (null? rest) (fx= rem 0)
+                  (and (fx> rem 0) (check (cdr rest) (fx- rem 1)))))
+        (fail 'arity expected (length args)))
+      (validate-fixed-args (multimethod-inputs generic) args))))
 ;; A rich result carrier is explicit and separate from the immutable cache owner.
 ;; The selected clause is determined by shape only, never by returned value Types.
 (def (checked-result (generic : multimethod) (checked : :list) result)
@@ -150,7 +198,8 @@
       (fail 'arity (multimethod-arity generic) (length path)))
     (when predicate (unless (procedure? predicate) (error "predicate must be a procedure")))
     (def candidate (and method (make-method-candidate predicate method)))
-    (make-multimethod (multimethod-arity generic) (multimethod-inputs generic) (multimethod-output generic)
+    (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
+      (multimethod-inputs generic) (multimethod-output generic)
       (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic)
       (alter (multimethod-index generic) (map specializer-name path)
         (lambda (old) (if candidate (cons candidate (if replace? [] old)) []))) [] (multimethod-invocation generic) (multimethod-signature generic))))
@@ -186,7 +235,7 @@
   (def predicate (method-candidate-predicate candidate))
   (if (not predicate) #t
     (let (accepted (apply predicate args))
-      (require-value accepted boolean? (lambda () (error "method predicate must return a Boolean")))
+      (unless (boolean? accepted) (error "method predicate must return a Boolean"))
       (if accepted #t #f))))
 ;; Filter ordered candidates by current guards, preserving their carrier data and order.
 (def (select (candidates : :list) (args : :list))
@@ -195,7 +244,8 @@
       (when (applies? candidate args) (add (method-candidate-method candidate))))))
 ;; Retain signature/carrier/index identity while replacing bounded candidate-cache state.
 (def (with-cache (generic : multimethod) (cache : :list)) => multimethod
-  (make-multimethod (multimethod-arity generic) (multimethod-inputs generic) (multimethod-output generic)
+  (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
+    (multimethod-inputs generic) (multimethod-output generic)
     (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic) (multimethod-index generic) cache (multimethod-invocation generic) (multimethod-signature generic)))
 ;; A cached resolution retains candidate data and, only for unconditional
 ;; shapes, a compiled effective method. Both share one bounded LRU entry/key.
@@ -240,7 +290,8 @@
 ;; Replace invocation state without changing definition/index identity. A hot
 ;; nested hit returns the exact owner; no global or hidden mutable cache exists.
 (def (with-invocation (generic : multimethod) (inv : invocation)) => multimethod
-  (make-multimethod (multimethod-arity generic) (multimethod-inputs generic) (multimethod-output generic)
+  (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
+    (multimethod-inputs generic) (multimethod-output generic)
     (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic)
     (multimethod-index generic) (multimethod-cache generic) inv (multimethod-signature generic)))
 ;; Opt into precompiled effective methods over the existing typed sparse generic.
@@ -307,6 +358,12 @@
 ;; Compile Simula prefix/suffix callbacks once per unconditional shape.
 (def (prepared-simula inputs precedence (arity (length inputs))) => multimethod
   (prepared (simula inputs precedence arity) combination.prepare-simula))
+;; Prepared dispatcher driven by any first-class MOP MethodCombination descriptor.
+(def (prepared-with-combination inputs output precedence (combination : object) (arity (length inputs))) => multimethod
+  (unless (protocol.method-combination? combination)
+    (error "expected MethodCombination descriptor" combination))
+  (prepared (with-combination inputs output precedence combination arity)
+            (.@ combination .prepare)))
 ;; A nested generic owns ONE child generic, which can itself own a child. Methods
 ;; receive (child . current-args), return result/child-successor, and may compose
 ;; arbitrary Gerbil calls with let-values. Only cache transport is accepted: a
@@ -326,22 +383,32 @@
 ;; Ordinary calls still retain guarded candidates and select with current args.
 ;; Private cache construction keeps shape keys unique. Standard arem removes the
 ;; sole old entry on promotion; the retained key and untouched payloads are shared.
+(def (find-cached-shape (shape : :list) (cache : :list))
+  (let loop ((rest cache))
+    (and (pair? rest)
+         (let (entry (car rest))
+           (if (shape-equal? shape (car entry)) entry
+             (loop (cdr rest)))))))
+
 (def (resolve-shape (generic : multimethod) (shape : :list) (prepare-only? #f))
   (def cache (multimethod-cache generic))
-  (def entry (assoc shape cache))
-  (cond
-   ((and entry (or (eq? entry (car cache)) (and prepare-only? (not (resolution-effective (cdr entry))))))
-    (values (cdr entry) generic))
-   (else
-    (def resolved (if entry (cdr entry)
-      (let* ((candidates (collect generic shape)) (inv (multimethod-invocation generic))
-             (unconditional? (and inv (andmap (lambda (candidate) (not (method-candidate-predicate candidate))) candidates))))
-        (and (or (not prepare-only?) unconditional?)
-          (make-resolution candidates
-            (and unconditional? ((invocation-prepare inv) (map method-candidate-method candidates))))))))
-    (def key (if entry (car entry) (map (lambda (order) (map identity order)) shape)))
-    (def recent (cons (cons key resolved) (arem shape cache)))
-    (values resolved (if resolved (with-cache generic (take recent (min cache-capacity (length recent)))) generic)))))
+  ;; MRU 1st-entry fast path avoids scanning the cache or allocating on warm hits.
+  (if (and (pair? cache) (shape-equal? shape (caar cache)))
+    (values (cdar cache) generic)
+    (let (entry (and (pair? cache) (find-cached-shape shape (cdr cache))))
+      (cond
+       ((and entry prepare-only? (not (resolution-effective (cdr entry))))
+        (values (cdr entry) generic))
+       (else
+        (def resolved (if entry (cdr entry)
+          (let* ((candidates (collect generic shape)) (inv (multimethod-invocation generic))
+                 (unconditional? (and inv (andmap (lambda (candidate) (not (method-candidate-predicate candidate))) candidates))))
+            (and (or (not prepare-only?) unconditional?)
+              (make-resolution candidates
+                (and unconditional? ((invocation-prepare inv) (map method-candidate-method candidates))))))))
+        (def key (if entry (car entry) (map (lambda (order) (map identity order)) shape)))
+        (def recent (cons (cons key resolved) (arem shape cache)))
+        (values resolved (if resolved (with-cache generic (take recent (min cache-capacity (length recent)))) generic)))))))
 ;; Ordinary resolution derives/validates C4 from current typed arguments before
 ;; reusing the shared shape resolver. No declared shape substitutes for this step.
 (def (resolve (generic : multimethod) (args : :list))

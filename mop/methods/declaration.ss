@@ -17,10 +17,12 @@
         (prefix-in ../declarative-metadata metadata.)
         ../prototype
         (prefix-in ./combination combination.)
+        (prefix-in ./protocol protocol.)
         (prefix-in ./dispatch dispatch.)
         (prefix-in ./extension extension.))
 
-(export MethodDeclaration. method-fragment standard-combination simple-combination
+(export MethodDeclaration. method-fragment qualified-fragment method-combination
+        standard-combination simple-combination
         forwarding-combination inner-combination simula-combination
         typed-method-fragment invoke-declared declared-snapshot
         instantiate-declared infer-declared infer-declared-calls instance-signature)
@@ -156,6 +158,11 @@
 (def (method-fragment name contributions (accept combination.standard-contribution?) (hidden? #f))
   (declaration-form 'method name
     (object<-alist (list (cons 'contributions contributions) (cons 'admit accept) (cons 'hidden hidden?)))))
+;; Declare fragments targeting any first-class MOP MethodCombination descriptor.
+(def (qualified-fragment name contributions (comb : object) (hidden? #f))
+  (unless (protocol.method-combination? comb)
+    (error "expected MethodCombination descriptor" comb))
+  (method-fragment name contributions (.@ comb .admit?) hidden?))
 ;; Typed declarations enter the SAME method form, merge/finalize and inherited
 ;; Slot path. The existing certified seed owns types, policy, C4 and watches.
 ;; Keep it shared across compatible fragments; a fresh certificate is a new signature.
@@ -163,27 +170,78 @@
   (unless (extension.certificate? certified) (error "invalid declared generic signature"))
   (declaration-form 'method name (.o
     (signature certified) (contributions declarations) (admit metadata.declaration?) (hidden hidden?))))
-;; Standard, simple, forwarding, inner and Simula adapters all reuse existing
-;; interpreters. They are functions suitable for .defgeneric's combination: option.
-(def (standard-combination parts (arguments : :list))
-  (combination.effective (admit-contributions combination.standard-contribution? parts) arguments
-    (lambda (_) (error "no primary method"))))
-;; Custom simple policies retain their existing short-circuit/failure semantics.
-(def (simple-combination (policy : object)) => :procedure
-  (lambda (parts arguments)
-    (combination.simple-effective policy (admit-contributions combination.simple-contribution? parts) arguments)))
+;; Convert any first-class MOP MethodCombination into a revision-verified cached combiner
+;; suitable for .defgeneric's combination: option.
+(def (method-combination (comb : object)) => :procedure
+  (protocol.combiner-of comb))
+;; Weak-keyed + lock-free MRU interning for default-option simple/forwarding combiners,
+;; so inline (.defgeneric ... combination: (simple-combination sum)) allocates zero
+;; POO objects or hash tables on repeated calls while preserving full revision safety.
+(defstruct combiner-mru ((key :- object) (fn :- :procedure)) final: #t)
+(def %simple-combiner-cache (make-hash-table-eq weak-keys: #t))
+(def %simple-combiner-lock (make-mutex 'simple-combiner-cache))
+(def %simple-combiner-mru #f)
+(def %forwarding-combiner-cache (make-hash-table-eq weak-keys: #t))
+(def %forwarding-combiner-lock (make-mutex 'forwarding-combiner-cache))
+(def %forwarding-combiner-mru #f)
+
+;; Standard, simple, forwarding, inner and Simula adapters all reuse first-class
+;; MethodCombination. prototypes with revision-verified prepared effective-method caching.
+(def standard-combination
+  (protocol.combiner-of (protocol.standard-method-combination)))
+;; Custom simple policies retain their existing short-circuit/failure/order semantics.
+(def (simple-combination (policy : object)
+                         order: (order #f)
+                         qualifier: (qualifier #f)
+                         identity-with-one-argument?: (id-one? #f)) => :procedure
+  (if (and (not order) (not qualifier) (not id-one?))
+    (let (mru %simple-combiner-mru)
+      (if (and (combiner-mru? mru)
+               (using (mru :- combiner-mru) (eq? mru.key policy)))
+        (using (mru :- combiner-mru) mru.fn)
+        (let ()
+          (mutex-lock! %simple-combiner-lock)
+          (def cached (hash-get %simple-combiner-cache policy))
+          (mutex-unlock! %simple-combiner-lock)
+          (if (procedure? cached)
+            (using (cached :- :procedure)
+              (set! %simple-combiner-mru (make-combiner-mru policy cached))
+              cached)
+            (let (fresh (protocol.combiner-of (protocol.simple-method-combination policy)))
+              (mutex-lock! %simple-combiner-lock)
+              (hash-put! %simple-combiner-cache policy fresh)
+              (mutex-unlock! %simple-combiner-lock)
+              (set! %simple-combiner-mru (make-combiner-mru policy fresh))
+              fresh)))))
+    (protocol.combiner-of
+      (protocol.simple-method-combination policy
+        order: order qualifier: qualifier identity-with-one-argument?: id-one?))))
 ;; Forwarding validates every replacement payload through the supplied Type.
 (def (forwarding-combination (payload-type : object)) => :procedure
-  (lambda (parts arguments)
-    (combination.forward-effective (admit-contributions combination.forward-contribution? parts) arguments
-      (lambda (_) (error "no forwarding primary method")) (cut validate payload-type <>))))
+  (let (mru %forwarding-combiner-mru)
+    (if (and (combiner-mru? mru)
+             (using (mru :- combiner-mru) (eq? mru.key payload-type)))
+      (using (mru :- combiner-mru) mru.fn)
+      (let ()
+        (mutex-lock! %forwarding-combiner-lock)
+        (def cached (hash-get %forwarding-combiner-cache payload-type))
+        (mutex-unlock! %forwarding-combiner-lock)
+        (if (procedure? cached)
+          (using (cached :- :procedure)
+            (set! %forwarding-combiner-mru (make-combiner-mru payload-type cached))
+            cached)
+          (let (fresh (protocol.combiner-of (protocol.forwarding-method-combination payload-type)))
+            (mutex-lock! %forwarding-combiner-lock)
+            (hash-put! %forwarding-combiner-cache payload-type fresh)
+            (mutex-unlock! %forwarding-combiner-lock)
+            (set! %forwarding-combiner-mru (make-combiner-mru payload-type fresh))
+            fresh))))))
 ;; Inner bodies use their existing next-thunk calling convention and terminal.
 (def (inner-combination (terminal : :procedure)) => :procedure
-  (lambda (parts arguments)
-    (combination.inner-chain (admit-contributions procedure? parts) arguments terminal)))
+  (protocol.combiner-of (protocol.inner-method-combination terminal)))
 ;; Simula descriptors keep superclass-first prefixes and reverse suffix unwinding.
-(def (simula-combination parts (arguments : :list))
-  (combination.simula-effective (admit-contributions combination.simula-body? parts) arguments))
+(def simula-combination
+  (protocol.combiner-of (protocol.simula-method-combination)))
 
 ;; Private source stamp binds the checked field expression/path to its exact
 ;; compiled Function descriptor and direct revision. This is factory provenance,

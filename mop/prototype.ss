@@ -116,9 +116,11 @@
                            ;; procedure-check order before invoking the combiner;
                            ;; no per-call variadic forwarding procedure is needed.
                            #'(let* ((combiner combine) (fragments method))
-                               (unless (procedure? combiner)
-                                 (error "generic combination must be a procedure"))
-                               (combiner fragments row)))
+                               (cond
+                                 ((procedure? combiner) (combiner fragments row))
+                                 ((and (object? combiner) (.has? combiner .as-combiner))
+                                  ((.ref combiner '.as-combiner) fragments row))
+                                 (else (error "generic combination must be a procedure")))))
                          (if (and (stx-null? #'formals) (eq? from 'instance))
                            #'method
                            (call<-formals #'(method selfvar ...) #'formals)))))

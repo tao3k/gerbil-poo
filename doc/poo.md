@@ -864,3 +864,37 @@ First-class optics extend `Lens` with:
   `StructRecord.` chains, `record-update` for pure validated `struct-copy`
   updates, and `in-object` / `PooObject-iter` for native `:std/iter` traversal.
 
+## First-Class Method Combinations and Monadic Composition
+
+`:clan/poo/mop/methods/protocol` elevates method combinations from standalone
+functions into a first-class POO MOP prototype hierarchy (`MethodCombination.`)
+and native Gerbil interface (`PooMethodCombination`), directly unifying
+prototype `.defgeneric ... combination:`, `MethodDeclaration.` fragments
+(`qualified-fragment`, `method-combination`), and sparse multi-dispatch
+(`dispatch.with-combination`, `dispatch.prepared-with-combination`):
+
+- **Standard, Forwarding, Inner, and Simula Prototypes**: `StandardCombination.`,
+  `ForwardingCombination.`, `InnerCombination.`, and `SimulaCombination.` share
+  single-pass qualifier partitioning, empty-layer core specialization, and
+  revision-verified prepared combiner caching (invalidated immediately on
+  contribution, list-spine, type, policy, or group revision changes).
+- **Extended Simple Method Combinations**: `SimpleCombination.` and
+  `SimplePolicy.` support `sum` (`+`), `product` (`*`), `progn-policy`,
+  `collect` (`list`), O(n) linear persistent `append-policy`, `all-policy`
+  (`and`), `any-policy` (`or`), `last-policy`, `maximum`, and `minimum`, with
+  `order:` (`'most-specific-first` / `'most-specific-last`), named `qualifier:`,
+  and `identity-with-one-argument?: #t` multiple-value passthrough.
+- **Declarative User-Defined Multi-Group Combinations**: `QualifierGroup.` and
+  `QualifiedCombination.` partition contributions in one O(M + G) vector-bucketed
+  pass with exact symbol, list, predicate, and wildcard (`'*`) matchers,
+  per-group ordering, and required-group enforcement—powering built-in
+  `layered-standard-combination` (`outer-around` → `around` → `before` →
+  `primary` → reversed `after`) and `simula-qualified-combination`.
+- **Pure Functional Monadic Combinations**: `Monad.` (`IdentityMonad.`,
+  `OptionMonad.`, `ResultMonad.`, `StateMonad.`, `ListMonad.`) and
+  `MonadicCombination.` execute standard `around` / `before` / `primary` /
+  reversed `after` chains inside any user-chosen monad, short-circuiting cleanly
+  on `before` or `primary` failures and threading pure state in chronological
+  order.
+
+

@@ -363,6 +363,40 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "ltuo-method-combination-protocol-and-optimizations",
+      "domain": "method-combinations-and-hot-paths",
+      "roots": [
+        "support/base.ss",
+        "mop/methods/combination.ss",
+        "mop/methods/protocol.ss",
+        "mop/methods/dispatch.ss",
+        "mop/methods/declaration.ss",
+        "mop/clos/method-combination.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(if (predicate value) value (refuse))",
+        "(def (partition-standard (contributions : :list))",
+        "(def (prepare-standard-core (before : :list) (primary : :procedure) (after : :list)) => :procedure",
+        "(def (flatten-reversed-chunks (chunks : :list))",
+        "(def product (.cc SimplePolicy.",
+        "(def progn-policy (.cc SimplePolicy.",
+        "(interface PooMethodCombination",
+        "(define-type (MethodCombination. @ [] name .admit? .prepare)",
+        "(defstruct prepared-combiner-entry",
+        "(def (partition-qualified (groups : :list) (contributions : :list)) => :list",
+        "(define-type (MonadicCombination. @ MethodCombination. monad)",
+        "(def (prepare-monadic (monad : object) (contributions : :list)",
+        "(def (with-combination inputs output precedence (combination : object)",
+        "(def (prepared-with-combination inputs output precedence (combination : object)",
+        "(def (shape-equal? (a : :list) (b : :list)) => :boolean",
+        "(defstruct combiner-mru ((key :- object) (fn :- :procedure)) final: #t)",
+        "(def (clos-partition-standard-methods (ranked : :list))"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -390,7 +424,8 @@
             "continuation-free-table-trie-and-locked-weak-caches",
             "zero-alloc-hash-iteration-and-continuation-free-certification",
             "staged-struct-record-and-native-poo-interfaces",
-            "staged-struct-sum-optics-and-exhaustive-match"
+            "staged-struct-sum-optics-and-exhaustive-match",
+            "ltuo-method-combination-protocol-and-optimizations"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -408,7 +443,8 @@
             "g-continuation-free-table-trie-and-locked-weak-caches",
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
             "g-staged-struct-record-and-native-poo-interfaces",
-            "g-staged-struct-sum-optics-and-exhaustive-match"
+            "g-staged-struct-sum-optics-and-exhaustive-match",
+            "g-ltuo-method-combination-protocol-and-optimizations"
           ]
         },
         {
@@ -429,7 +465,8 @@
             "g-continuation-free-table-trie-and-locked-weak-caches",
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
             "g-staged-struct-record-and-native-poo-interfaces",
-            "g-staged-struct-sum-optics-and-exhaustive-match"
+            "g-staged-struct-sum-optics-and-exhaustive-match",
+            "g-ltuo-method-combination-protocol-and-optimizations"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

@@ -15,6 +15,7 @@
         (only-in ./funcs clos-normalize-qualifier))
 
 (export clos-methods-with-qualifier
+        clos-partition-standard-methods
         clos-partition-long-methods
         clos-execute-short-operator)
 
@@ -27,6 +28,21 @@
                   (and (equal? (clos-normalize-qualifier (.ref method 'qualifier)) expected)
                        method)))
               ranked))
+
+;;; Single-pass standard qualifier partitioning for quiet (observer-free) dispatch.
+;;; Preserves exact specificity order for every group in one traversal.
+(def (clos-partition-standard-methods (ranked : :list))
+  (let loop ((rest ranked) (around '()) (before '()) (primary '()) (after '()))
+    (if (null? rest)
+      (values (reverse! around) (reverse! before) (reverse! primary) (reverse! after))
+      (let* ((method (caar rest))
+             (q (clos-normalize-qualifier (.ref method 'qualifier))))
+        (case q
+          ((around)  (loop (cdr rest) (cons method around) before primary after))
+          ((before)  (loop (cdr rest) around (cons method before) primary after))
+          ((primary) (loop (cdr rest) around before (cons method primary) after))
+          ((after)   (loop (cdr rest) around before primary (cons method after)))
+          (else      (loop (cdr rest) around before primary after)))))))
 
 ;;; A proper pattern matches length exactly.  A dotted tail =*= accepts any
 ;;; number of remaining qualifiers, while an element =*= matches one position.
@@ -52,13 +68,6 @@
                (.ref group 'matchers))
       #t #f)))
 
-(def (add-ranked-to-group target (grouped : :list) entry)
-  (map (lambda (group-entry)
-         (if (eq? (car group-entry) target)
-           (cons target (cons entry (cdr group-entry)))
-           group-entry))
-       grouped))
-
 ;;; Equal specializer precedence with distinct qualifiers has no ANSI ordering
 ;;; inside one long-form group and is rejected before body execution.
 (def (ambiguous-ranked-group? (entries : :list)) => :boolean
@@ -70,42 +79,46 @@
                  (loop (cdr rest)))))
     #t #f))
 
-;;; Each applicable method joins only the first matching group.  Group-local
-;;; ordering is normalized after assignment and required groups fail before an
-;;; effective executor is published.
+;;; Each applicable method joins only the first matching group.  O(M + G)
+;;; vector-backed bucketing avoids rebuilding the group list per method while
+;;; preserving exact match order, ambiguity detection, and required-group checks.
 (def (clos-partition-long-methods (generic : object) (ranked : :list))
   (let* ((combination (.ref generic 'method-combination))
          (groups (.ref combination 'groups))
-         (initial (map (lambda (group) (cons group '())) groups))
-         (assigned
-          (foldl
-           (lambda (entry grouped)
-             (let (group
-                   (find (lambda (candidate)
-                           (method-group-matches? candidate (car entry)))
-                         groups))
-               (unless group
-                 (clos-fail 'invalid-method-qualifier
-                            generic: (.ref generic 'identity)
-                            qualifier: (.ref (car entry) 'qualifier)
-                            method: (.ref (car entry) 'identity)))
-               (add-ranked-to-group group grouped entry)))
-           initial ranked)))
-    (map
+         (gvec (list->vector groups))
+         (glen (vector-length gvec))
+         (buckets (make-vector glen '())))
+    (for-each
      (lambda (entry)
-       (let* ((group (car entry))
-              (ranked-values
-               (if (eq? (.ref group 'order) 'most-specific-last)
-                 (cdr entry)
-                 (reverse (cdr entry)))))
-         (when (ambiguous-ranked-group? ranked-values)
-           (clos-fail 'ambiguous-method-group-order
-                      generic: (.ref generic 'identity)))
-         (when (and (.ref group 'required?) (null? ranked-values))
-           (clos-fail 'required-method-group-empty
-                      generic: (.ref generic 'identity)))
-         (cons (.ref group 'identity) (map car ranked-values))))
-     assigned)))
+       (let ((method (car entry)))
+         (let find-group ((i 0))
+           (cond
+             ((fx= i glen)
+              (clos-fail 'invalid-method-qualifier
+                         generic: (.ref generic 'identity)
+                         qualifier: (.ref method 'qualifier)
+                         method: (.ref method 'identity)))
+             ((method-group-matches? (vector-ref gvec i) method)
+              (vector-set! buckets i (cons entry (vector-ref buckets i))))
+             (else
+              (find-group (fx+ i 1)))))))
+     ranked)
+    (let build ((i 0) (acc '()))
+      (if (fx= i glen)
+        (reverse! acc)
+        (let* ((group (vector-ref gvec i))
+               (raw (vector-ref buckets i))
+               (ranked-values
+                (if (eq? (.ref group 'order) 'most-specific-last)
+                  raw
+                  (reverse! raw))))
+          (when (ambiguous-ranked-group? ranked-values)
+            (clos-fail 'ambiguous-method-group-order
+                       generic: (.ref generic 'identity)))
+          (when (and (.ref group 'required?) (null? ranked-values))
+            (clos-fail 'required-method-group-empty
+                       generic: (.ref generic 'identity)))
+          (build (fx+ i 1) (cons (cons (.ref group 'identity) (map car ranked-values)) acc)))))))
 
 ;;; Control operators own evaluation order and therefore receive a deferred
 ;;; one-method invocation procedure.

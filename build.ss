@@ -88,6 +88,7 @@
     "types/relation"
     "types/prototype-types"
     "mop/methods/combination"
+    "mop/methods/protocol"
     "mop/methods/dispatch"
     "mop/methods/extension"
     "mop/declarative-metadata"
