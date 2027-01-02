@@ -46,13 +46,22 @@
      (let (fun ($computed-slot-spec-fun spec)) (lambda () (fun self superfun))))
     (else (error "No clause matching" spec))))
 
-(def (%live-object-instance self)
+(def {O} (%live-object-instance (self : O))
   (instantiate-object! self)
   (object-%instance self))
+(defspecializer {T} (%live-object-instance/object (self : object))
+  for: %live-object-instance
+  => :t
+  (instantiate-object! self)
+  self.%instance)
 
 ;; A caller can check readiness without forcing evaluation or borrowing cells.
-(def (object-instantiated? self) => :boolean
+(def {O} (object-instantiated? (self : O)) => :boolean
   (if (and (object? self) (object-%instance self)) #t #f))
+(defspecializer {T} (object-instantiated?/object (self : object))
+  for: object-instantiated?
+  => :boolean
+  (if self.%instance #t #f))
 
 ;; Authenticate the receiver's prepared route without handing out its table.
 (def (require-object-instance-route! (self : object) key)

@@ -1,6 +1,6 @@
 ;;; Recursive Class validation through its current effective Slot protocols.
 (import (only-in :std/list/list filter-map)
-        (only-in ../object object .o .slot? .slot?/object .get .ref .ref/object .call .all-slots object?)
+        (only-in ../object object .o .slot? .slot?/object .get .ref .ref/object .call .all-slots .all-slots/object object?)
         (only-in ../object/slot-observation %slot-read-active?)
         (only-in ./validation-rebinding rebind-validation finish-validation)
         (only-in ./value-diagnostics diagnose-structure diagnose-value))

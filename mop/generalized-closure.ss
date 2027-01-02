@@ -6,10 +6,10 @@
         closure-failure? closure-failure-kind closure-failure-steps closure-failure-cause)
 ;; Only a completed equality check followed by cooking constructs this receipt.
 ;; Returned raw data must remain immutable; this Gerbil provenance is not a proof seal.
-(defstruct closed-fragments (owner base raw interface steps) final: #t)
+(defstruct closed-fragments (owner base raw interface (steps :- :integer)) final: #t)
 ;; Report machine budget, finite lens counterexamples and source/callback errors
 ;; distinctly. No partial raw prefix or speculative cooked interface is returned.
-(defstruct closure-failure (kind steps cause) final: #t)
+(defstruct closure-failure ((kind :- :symbol) (steps :- :integer) cause) final: #t)
 ;; Inspect the actual retained raw fixed point, not a sampled callable observation.
 (defalias closed-raw closed-fragments-raw)
 ;; Consume the cooked snapshot from the successful raw closure and same source owner.

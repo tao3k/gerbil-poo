@@ -103,8 +103,13 @@
 (def (%depend-on-object-except-slot! (self :- object) (source :- object) slot)
   (depend-on-state! source.%state self self.%state slot))
 ;; Read-only revision identity for source-bound external caches.
-(def (object-revision self) => :fixnum
+(def {O} (object-revision (self : O)) => :fixnum
   (using (state (object-%state self) :- %object-state)
+    state.revision))
+(defspecializer {T} (object-revision/object (self : object))
+  for: object-revision
+  => :fixnum
+  (using (state self.%state :- %object-state)
     state.revision))
 ;; SOURCES is an ordered list of POO objects. REVISIONS is the list captured
 ;; by (map object-revision sources) when a Lens or fragment was prepared.

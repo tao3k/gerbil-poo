@@ -1,5 +1,5 @@
 ;;; Type diagnostics below the MOP bootstrap, shared by Class and containers.
-(import (only-in ../object .o .slot? .get .call))
+(import (only-in ../object .o .slot? .slot?/object .get .call))
 
 (export diagnose-value diagnose-structure)
 

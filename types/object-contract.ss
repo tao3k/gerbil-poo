@@ -5,7 +5,7 @@
         (only-in ./value-diagnostics diagnose-structure)
         (only-in ./validation-rebinding rebind-validation finish-validation)
         (prefix-in (only-in ../fun Observation.) fun.)
-        (only-in ../object object .o .cc .get .ref .ref/object .slot? .slot?/object .all-slots .call object::t object?
+        (only-in ../object object .o .cc .get .ref .ref/object .slot? .slot?/object .all-slots .all-slots/object .call object::t object?
                  compute-precedence-list!)
         (only-in ../mop/prototype Type Type. define-type .defgeneric element? validate raise-type-error))
 

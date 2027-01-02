@@ -1,19 +1,27 @@
-;;; Persistent rational-key dictionary backed by Gerbil V19's red-black tree.
+;;; Persistent rational-key dictionary backed by Gerbil v0.19.1's parametric RBTreeOf.
 
 (import :std/interface
         :std/iter
         :std/struct/rbtree
         (only-in ./base number-comparer))
 
-(export rationaldict? empty-rationaldict rationaldict-empty?
+(export RationalDictOf RationalDictOf::template RationalDictOf::instance?
+        rationaldict rationaldict::t make-rationaldict rationaldict?
+        rationaldict-tree empty-rationaldict rationaldict-empty?
         rationaldict-ref rationaldict-put rationaldict-remove
         rationaldict-has-key? rationaldict-keys rationaldict-values
         list->rationaldict rationaldict->list rationaldict-fold rationaldict-foldr rationaldict=?
         rationaldict-min-key rationaldict-max-key rationaldict-iter)
 
-(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-key Tree-value +empty+)
+(extern namespace: std/struct/rbtree RBTreeOf::template-root Tree-left Tree-right Tree-key Tree-value +empty+)
 
-(defstruct rationaldict ((tree :- RBTree)) transparent: #t final: #t)
+(deftemplate {V} RationalDictOf
+  (struct ()
+    ((tree :- (RBTreeOf :real V)))
+    transparent: #t final: #t))
+
+(definstance rationaldict (RationalDictOf :t))
+
 (defstruct rationaldict-from-iterator ((stack :- :list) from) final: #t)
 (def (push-rbtree-ge node from (stack :- :list)) => :list
   (let loop ((node node) (stack stack))
@@ -32,43 +40,55 @@
             (set! self.stack (push-rbtree-ge (Tree-right node) self.from (cdr stack)))
             (cons (Tree-key node) (Tree-value node)))))))))
 (seal-class! rationaldict-from-iterator::t)
+(implement Iterable RationalDictOf::template
+  (iter (lambda (self)
+          (using (self :- RationalDictOf::template)
+            (iter self.tree)))))
+
 ;; Standard RBTree requires a fixnum comparison result, even for rational/bignum
 ;; keys. Reuse the existing three-way numeric comparer instead of subtraction.
-(def empty-rationaldict (rationaldict (RBTree number-comparer)))
+(def empty-rationaldict (rationaldict (rationaldict::tree number-comparer)))
 (def absent (gensym 'absent))
 
-(def (rationaldict-empty? (dict : rationaldict)) => :boolean
+(def {V} (rationaldict-empty? (dict : (RationalDictOf V))) => :boolean
   (rbtree-empty? dict.tree))
-(def (rationaldict-ref (dict : rationaldict) (key : :real)
-                       (default : :procedure := (cut error "rationaldict-ref: missing key" dict key)))
+(def {V} (rationaldict-ref (dict : (RationalDictOf V)) (key : :real)
+                           (default : :procedure := (cut error "rationaldict-ref: missing key" dict key)))
   (def value (rbtree-ref dict.tree key absent))
   (if (eq? value absent) (default) value))
-(def (rationaldict-put (dict : rationaldict) (key : :real) value) => rationaldict
-  (rationaldict (rbtree-put dict.tree key value)))
-(def (rationaldict-remove (dict : rationaldict) (key : :real)) => rationaldict
-  (rationaldict (rbtree-remove dict.tree key)))
-(def (rationaldict-has-key? (dict : rationaldict) (key : :real)) => :boolean
+(def {V} (rationaldict-put (dict : (RationalDictOf V)) (key : :real) (value : V))
+  => (:- (RationalDictOf V))
+  (let (next (struct-copy dict) :- (RationalDictOf V))
+    (set! next.tree (rbtree-put dict.tree key value))
+    next))
+(def {V} (rationaldict-remove (dict : (RationalDictOf V)) (key : :real))
+  => (:- (RationalDictOf V))
+  (let (next (struct-copy dict) :- (RationalDictOf V))
+    (set! next.tree (rbtree-remove dict.tree key))
+    next))
+(def {V} (rationaldict-has-key? (dict : (RationalDictOf V)) (key : :real)) => :boolean
   (not (eq? absent (rbtree-ref dict.tree key absent))))
-(def (rationaldict-keys (dict : rationaldict)) => :list
+(def {V} (rationaldict-keys (dict : (RationalDictOf V))) => (:- (List :real))
   (rbtree-foldr (lambda (key _value acc) (cons key acc)) '() dict.tree))
-(def (rationaldict-values (dict : rationaldict)) => :list
+(def {V} (rationaldict-values (dict : (RationalDictOf V))) => (:- (List V))
   (rbtree-foldr (lambda (_key value acc) (cons value acc)) '() dict.tree))
 (def (list->rationaldict (entries : :list)) => rationaldict
   ;; V19 owns the transient construction path; only the completed tree escapes.
-  (rationaldict (list->rbtree number-comparer entries)))
-(def (rationaldict->list (dict : rationaldict))
+  (rationaldict (:> rationaldict::tree (list->rbtree number-comparer entries))))
+(def {V} (rationaldict->list (dict : (RationalDictOf V))) => (:- (AList :real V))
   (rbtree->list dict.tree))
-(def (rationaldict-iter (dict : rationaldict) (from #f))
+(def {V} (rationaldict-iter (dict : (RationalDictOf V)) (from #f)) => Iterator
   (if from
     (Iterator (make-rationaldict-from-iterator
-                (push-rbtree-ge (RBTree-root dict.tree) from '())
+                (push-rbtree-ge (RBTreeOf::template-root dict.tree) from '())
                 from))
     (iter dict.tree)))
-(def (rationaldict-fold (proc : :procedure) seed (dict : rationaldict))
+(def {V} (rationaldict-fold (proc : :procedure) seed (dict : (RationalDictOf V)))
   (rbtree-fold proc seed dict.tree))
-(def (rationaldict-foldr (proc : :procedure) seed (dict : rationaldict))
+(def {V} (rationaldict-foldr (proc : :procedure) seed (dict : (RationalDictOf V)))
   (rbtree-foldr proc seed dict.tree))
-(def (rationaldict=? (left : rationaldict) (right : rationaldict) (value=? : :procedure := equal?)) => :boolean
+(def {V1 V2} (rationaldict=? (left : (RationalDictOf V1)) (right : (RationalDictOf V2))
+                             (value=? : :procedure := equal?)) => :boolean
   (if (using ((left-entries (iter left.tree) :- Iterator)
               (right-entries (iter right.tree) :- Iterator))
         (let compare-next ()
@@ -82,15 +102,25 @@
             (compare-next))
            (else #f))))
     #t #f))
-(def (rationaldict-min-key (dict : rationaldict) (default #f))
-  (let (root (RBTree-root dict.tree))
-    (if (eq? root +empty+) default
-      (let loop ((node root))
-        (let (left (Tree-left node))
-          (if (eq? left +empty+) (Tree-key node) (loop left)))))))
-(def (rationaldict-max-key (dict : rationaldict) (default #f))
-  (let (root (RBTree-root dict.tree))
-    (if (eq? root +empty+) default
-      (let loop ((node root))
-        (let (right (Tree-right node))
-          (if (eq? right +empty+) (Tree-key node) (loop right)))))))
+(def* {V D} rationaldict-min-key
+  (((dict : (RationalDictOf V)))
+   => (Maybe :real)
+   (rationaldict-min-key dict #f))
+  (((dict : (RationalDictOf V)) (default : D))
+   => (:- (U :real D))
+   (let (root (RBTreeOf::template-root dict.tree))
+     (if (eq? root +empty+) default
+       (let loop ((node root))
+         (let (left (Tree-left node))
+           (if (eq? left +empty+) (Tree-key node) (loop left))))))))
+(def* {V D} rationaldict-max-key
+  (((dict : (RationalDictOf V)))
+   => (Maybe :real)
+   (rationaldict-max-key dict #f))
+  (((dict : (RationalDictOf V)) (default : D))
+   => (:- (U :real D))
+   (let (root (RBTreeOf::template-root dict.tree))
+     (if (eq? root +empty+) default
+       (let loop ((node root))
+         (let (right (Tree-right node))
+           (if (eq? right +empty+) (Tree-key node) (loop right))))))))

@@ -163,6 +163,48 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "parametric-template-nominal-preservation",
+      "domain": "containers",
+      "roots": ["support/rationaldict.ss", "support/option.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(deftemplate {V} RationalDictOf",
+        "(definstance rationaldict (RationalDictOf :t))",
+        "RBTreeOf::template-root",
+        "(struct-copy dict)",
+        "(implement Iterable RationalDictOf::template",
+        "(deftype (Option T) (Maybe (SomeOf T)))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "compile-time-specializer-coverage",
+      "domain": "specializers",
+      "roots": [
+        "support/option.ss",
+        "object/representation.ss",
+        "object/slot-values.ss",
+        "object/slot-access.ss",
+        "object/operations.ss",
+        "object/prototype-map.ss",
+        "mop/clos/dispatch.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defspecializer {T} (option-ref/some",
+        "(defspecializer {T} (map/option/some",
+        "(defspecializer {T} (object-revision/object",
+        "(defspecializer {T} (object-instantiated?/object",
+        "(defspecializer {T} (%prepared-vector-slot-ref/object",
+        "(defspecializer {T} (.all-slots/object",
+        "(defspecializer {V} (prototype-map-put/symbol",
+        "(defspecializer {T} (argument-clos-class/object"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -183,7 +225,9 @@
             "sealed-stack-iterators",
             "property-sealed-iterators-and-delay-relay",
             "single-lookup-override-sentinel",
-            "packed-rows-direction-fixnum"
+            "packed-rows-direction-fixnum",
+            "parametric-template-nominal-preservation",
+            "compile-time-specializer-coverage"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -194,7 +238,9 @@
             "g-recursive-active-set-paired",
             "g-property-sealed-iterators-and-delay-relay",
             "g-single-lookup-override-sentinel",
-            "g-packed-rows-direction-fixnum"
+            "g-packed-rows-direction-fixnum",
+            "g-parametric-template-nominal-preservation",
+            "g-compile-time-specializer-coverage"
           ]
         },
         {
@@ -208,7 +254,9 @@
             "g-recursive-active-set-paired",
             "g-property-sealed-iterators-and-delay-relay",
             "g-single-lookup-override-sentinel",
-            "g-packed-rows-direction-fixnum"
+            "g-packed-rows-direction-fixnum",
+            "g-parametric-template-nominal-preservation",
+            "g-compile-time-specializer-coverage"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

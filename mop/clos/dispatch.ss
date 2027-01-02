@@ -59,7 +59,7 @@
 
 ;;; Logical class precedence follows the identity-preserved class generation;
 ;;; POO prototypes remain the sole source of its C4 order.
-(def (argument-clos-class argument) => (Maybe object)
+(def {A} (argument-clos-class (argument : A)) => (Maybe object)
   (if (and (object? argument) (.slot? argument '%clos-state))
     (let (state (.ref argument '%clos-state))
       (if (element? ClosInstanceState state)
@@ -67,8 +67,18 @@
           (and cls (using (cls :- object) cls)))
         #f))
     #f))
+(defspecializer {T} (argument-clos-class/object (argument : object))
+  for: argument-clos-class
+  => (Maybe object)
+  (if (.slot? argument '%clos-state)
+    (let (state (.ref argument '%clos-state))
+      (if (element? ClosInstanceState state)
+        (let (cls (.ref state 'class))
+          (and cls (using (cls :- object) cls)))
+        #f))
+    #f))
 
-(def (class-target-distance target argument) => (Maybe :fixnum)
+(def {T A} (class-target-distance (target : T) (argument : A)) => (Maybe :fixnum)
   (and (object? argument)
        (let* ((argument-class (argument-clos-class argument))
               (index
@@ -76,8 +86,17 @@
                     (clos-class-precedence-position
                      argument-class target))))
          (and index (using (index :- :fixnum) (fx+ index 1))))))
+(defspecializer {T} (class-target-distance/object (target : T) (argument : object))
+  for: class-target-distance
+  => (Maybe :fixnum)
+  (let* ((argument-class (argument-clos-class argument))
+         (index
+          (and argument-class
+               (clos-class-precedence-position
+                argument-class target))))
+    (and index (using (index :- :fixnum) (fx+ index 1)))))
 
-(def (universal-specializer-distance argument) => :fixnum
+(def {A} (universal-specializer-distance (argument : A)) => :fixnum
   (fx+ 2 (if (object? argument)
            (let (argument-class (argument-clos-class argument))
              (length (if argument-class
@@ -85,6 +104,14 @@
                        (or (object-%precedence-list argument)
                            (compute-object-precedence! argument)))))
            0)))
+(defspecializer {T} (universal-specializer-distance/object (argument : object))
+  for: universal-specializer-distance
+  => :fixnum
+  (fx+ 2 (let (argument-class (argument-clos-class argument))
+           (length (if argument-class
+                     (clos-class-precedence-list argument-class)
+                     (or argument.%precedence-list
+                         (compute-object-precedence! argument)))))))
 
 ;;; Eql ranks before every class; a class rank is its runtime C4 distance; the
 ;;; universal specializer follows every applicable class.

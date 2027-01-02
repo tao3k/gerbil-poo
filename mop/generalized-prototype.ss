@@ -10,7 +10,7 @@
 (define-type (Protocol. @ [] cook compile))
 ;; Private compiled snapshot, owned by its exact protocol; callbacks and captured
 ;; declarations must remain immutable/pure. No global cache or serialized receipt.
-(defstruct prepared (protocol fragments program cook) final: #t)
+(defstruct prepared ((protocol :- object) (fragments :- :list) (program :- :procedure) (cook :- :procedure)) final: #t)
 ;; Recognize only snapshots made by prepare; this is provenance, not a proof seal.
 (defalias Prepared? prepared?)
 ;; Generated read-only selectors expose the owning protocol and ordered fragments.

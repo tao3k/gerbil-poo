@@ -3,12 +3,14 @@
 ;;; and subclassability checks.
 (import (only-in :gerbil/runtime/hash HashTable::interface)
         :std/error
+        :std/iter
         :std/test
         :clan/poo/number
         :clan/poo/object
         :clan/poo/object/prototype-map
         :clan/poo/object/slot-layout
         :clan/poo/object/state
+        (only-in :clan/poo/support/base number-comparer)
         :clan/poo/support/option
         :clan/poo/support/rationaldict
         :clan/poo/type
@@ -22,6 +24,37 @@
 
 ;; Sealed v0.19 struct used to verify ClassType + Record integration.
 (defstruct kernel-point (x y) transparent: #t final: #t)
+
+;; Custom nominal template instances verifying v0.19.1 deftemplate/definstance support.
+(definstance PriceDict (RationalDictOf :fixnum))
+(definstance IntOpt (SomeOf :fixnum))
+
+;; Typed helpers whose compiled call sites select exported v0.19.1 defspecializers.
+(def (typed-object-summary (o : object) (k : :symbol))
+  (list (object-revision o)
+        (object-instantiated? o)
+        (.slot? o k)
+        (.ref o k)
+        (object-instantiated? o)
+        (.all-slots o)
+        (eq? (force-object o) o)
+        (hash-ref (hash<-object o) k)))
+
+(def (dynamic-object-summary o k)
+  (list (object-revision o)
+        (object-instantiated? o)
+        (.slot? o k)
+        (.ref o k)
+        (object-instantiated? o)
+        (.all-slots o)
+        (eq? (force-object o) o)
+        (hash-ref (hash<-object o) k)))
+
+(def (typed-option-roundtrip (opt : IntOpt))
+  (list (option-ref opt) (option-ref (map/option (lambda (n) (fx+ n 1)) opt))))
+
+(def (typed-prototype-map-put (pm : %specifications) (k : :symbol) v)
+  (prototype-map-put pm k v))
 
 (def typed-kernel-test
   (test-suite "Gerbil v0.19 typed-kernel contracts, nullables, and type bridge"
@@ -154,4 +187,45 @@
       (check-eq? (using (n valid-node :~ node?) (.@ n origin)) pt)
       (check-exception (using (n (.o origin: 'bad index: ht) :~ node?) n) contract-violation-error?)
       (check-eq? (.@ (check-node valid-node) origin) pt)
-      (check-exception (type-predicate 'not-a-type) TypeError?))))
+      (check-exception (type-predicate 'not-a-type) TypeError?))
+
+    (test-case "v0.19.1 deftemplate/definstance RationalDictOf and SomeOf nominal preservation"
+      (def empty-prices (PriceDict (PriceDict::tree number-comparer)))
+      (check (PriceDict? empty-prices) => #t)
+      (check (rationaldict? empty-prices) => #f)
+      (check (RationalDictOf::instance? empty-prices) => #t)
+      (check (rationaldict-empty? empty-prices) => #t)
+      (check (rationaldict-min-key empty-prices) => #f)
+      (check (rationaldict-max-key empty-prices 'none) => 'none)
+      (def prices (rationaldict-put (rationaldict-put empty-prices 3/2 150) 1/2 50))
+      (check (PriceDict? prices) => #t)
+      (check (rationaldict? prices) => #f)
+      (check-equal? (rationaldict-ref prices 1/2) 50)
+      (check-equal? (rationaldict-min-key prices) 1/2)
+      (check-equal? (rationaldict-max-key prices) 3/2)
+      (check-equal? (for/collect (entry prices) entry) '((1/2 . 50) (3/2 . 150)))
+      (check-equal? (for/collect (entry (rationaldict-iter prices 1)) entry) '((3/2 . 150)))
+      (check-equal? (rationaldict=? prices (list->rationaldict '((1/2 . 50) (3/2 . 150)))) #t)
+      (check-exception (rationaldict-put prices 2 "not-a-fixnum") contract-violation-error?)
+      (def trimmed (rationaldict-remove prices 1/2))
+      (check (PriceDict? trimmed) => #t)
+      (check-equal? (rationaldict->list trimmed) '((3/2 . 150)))
+      (def opt (IntOpt 41))
+      (check (IntOpt? opt) => #t)
+      (check (Some? opt) => #f)
+      (check (option? opt) => #t)
+      (check-equal? (typed-option-roundtrip opt) '(41 42))
+      (check-equal? (option-get/default opt (lambda () 0)) 41)
+      (check-equal? (option-get/default #f (lambda () 0)) 0)
+      (check-eq? (map/option (lambda (n) (fx+ n 1)) #f) #f)
+      (check-exception (option-ref #f) Error?))
+
+    (test-case "v0.19.1 defspecializer compiled fast paths agree with generic entries"
+      (def o1 (.o a: 10 b: 20))
+      (def o2 (.o a: 10 b: 20))
+      (check-equal? (typed-object-summary o1 'a) (dynamic-object-summary o2 'a))
+      (def pm (prototype-map '((a . 1)) policy: 'compact))
+      (def pm-typed (typed-prototype-map-put pm 'b 2))
+      (def pm-dyn (prototype-map-put pm 'b 2))
+      (check-equal? (prototype-map-list pm-typed) (prototype-map-list pm-dyn))
+      (check-exception (prototype-map-put pm "not-a-symbol" 3) Error?))))

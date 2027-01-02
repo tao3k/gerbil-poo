@@ -41,7 +41,7 @@
   (if (%object-revisions-current? fragment-preparation-descriptors fragment-preparation-revisions) #t #f))
 ;; Only constructors in this module create prepared receipts; sources/versions are
 ;; private snapshots. This provenance is not a proof seal or raw mutation sandbox.
-(defstruct prepared-fragments (snapshot sources versions names) final: #t)
+(defstruct prepared-fragments (snapshot (sources :- :list) (versions :- :list) (names :- :list)) final: #t)
 ;; Return a fresh label list without exposing the receipt's source/version storage.
 (def (fragment-names (prepared : prepared-fragments)) (map identity (prepared-fragments-names prepared)))
 ;; Inspect the already expanded complete stream without rerunning a nonlocal

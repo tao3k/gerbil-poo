@@ -23,7 +23,7 @@
         feedback-graph-revision-action publish-feedback-graph-revision
         reconfigure-components feedback-component-revision-action)
 ;; Keep the frozen node source, admitted partition, builder identity and group DAG.
-(defstruct graph-cache (source partition build values owned group-keys guard stock-builder?) final: #t)
+(defstruct graph-cache (source partition build values owned (group-keys :- :list) guard (stock-builder? :- :boolean)) final: #t)
 (extern namespace: clan/poo/graph/construction %default-builder-current?)
 (extern (start-owned-cache-quotient clan/poo/graph/construction#%start-owned-quotient))
 (extern namespace: clan/poo/graph/computation %computation-constructor-current?)

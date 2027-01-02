@@ -6,7 +6,7 @@
 (export closure-focus focus-closure-action focused-closures-action publish-focused-closures)
 ;; A stage retains one existing preparation, captured outer lens, immutable local
 ;; base, transition budget and local law checks. Sources are guarded as one family.
-(defstruct focused-program (prepared check base budget checks) final: #t)
+(defstruct focused-program (prepared check base (budget :- :integer) (checks :- :list)) final: #t)
 ;; Describe a local closure without running it or inventing a new fragment compiler.
 ;; The outer lens-check captures mutable composed-lens dependencies explicitly.
 (def (closure-focus prepared check base budget checks: (checks [])) => focused-program

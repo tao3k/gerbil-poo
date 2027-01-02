@@ -1,6 +1,6 @@
 ;;; Receiver-bound recursive validation through ordinary computed Slot composition.
 (import (only-in :std/list/list any)
-        (only-in ../object make-object object-override-specifications $computed-slot-spec .ref))
+        (only-in ../object make-object object-override-specifications $computed-slot-spec .ref .ref/object))
 
 (export prepare-rebinding force-rebinding rebind-validation
         finish-validation with-deferred-validation)

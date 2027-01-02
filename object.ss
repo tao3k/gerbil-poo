@@ -41,22 +41,27 @@
                     %call-with-fresh-slot-read-group %admitted-vector-read-fields!
                     object-deliver-value require-object-read-route! object-issued-read-current?
                     call-with-issued-reads %call-with-current-slot-reads %replay-fresh-slot-reads! replay-read-list!
-                    active-read-replays issue-object-read %issue-read object-slot-names object-slot-present?
+                    active-read-replays issue-object-read %issue-read
+                    object-slot-names object-slot-names/object
+                    object-slot-present? object-slot-present?/object
                     object-read-key object-read-dependencies object-read-value
                     require-current-read-sweep! %projection-read-visit-index %pure-read-sweep? %read-index-size-effect-free?
                     record-key-field record-dependencies-field record-value-field
                     slot-spec-discards-super? compile-slot-specs prepare-declaration-specifications compute-object-precedence!
-                    %prepared-vector-slot-ref %prepared-vector-slots-ref %registered-field-reader
-                    %bind-current-slot-reads %prepared-slot-present?
+                    %prepared-vector-slot-ref %prepared-vector-slot-ref/object
+                    %prepared-vector-slots-ref %prepared-vector-slots-ref/object
+                    %registered-field-reader
+                    %bind-current-slot-reads %prepared-slot-present? %prepared-slot-present?/object
                     %register-slot-dependencies!
                     %with-slot-edit-protection %publish-slot-edits!
                     %put-assigned-slot! %depend-on-object-except-slot!
                     %owned-list-slot-spec %ref-owned-list define-slot-ref
                     %slot-ref-fast-object %slot-ref-slow %ref-owned-list/object %ref-inline-body
-                    %fast-present-slot-ref %fast-present-slot-ref/borrow
-                    define-fast-present-slot-ref
+                    %fast-present-slot-ref %fast-present-slot-ref/object
+                    %fast-present-slot-ref/borrow %fast-present-slot-ref/borrow/object
+                    %fast-present-slot-ref-body define-fast-present-slot-ref
                     instance-storage-info instance-native-table
-                    %live-object-instance %live-object-layout
+                    %live-object-instance %live-object-instance/object %live-object-layout
                     instantiate-for-demand! compile-slot-funs-for-demand!
                     current-constant-method? instantiate-with-preparation!
                     prepare-slot-values publish-preparation! compile-slot-funs-with!)

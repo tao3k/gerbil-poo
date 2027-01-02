@@ -10,7 +10,7 @@
   (if (required-slots? focus stored: (.get procedure?) (.set procedure?)) #t #f))
 
 ;; A failed law retains its precise name; it is not a universal proof certificate.
-(defstruct lens-law-failure (law) final: #t)
+(defstruct lens-law-failure ((law :- :symbol)) final: #t)
 ;; A finite check uses actual immutable carrier values and structural equality.
 ;; It establishes only these supplied points, not laws for every Scheme value.
 (def (check-lens-laws focus states values) => :boolean
@@ -29,7 +29,7 @@
     #t))
 ;; The constructor captures one immutable lens revision for repeatable checking.
 ;; Mutable components hidden inside composed-lens closures need explicit sources.
-(defstruct law-check (focus values sources versions) final: #t)
+(defstruct law-check ((focus :- object) (values :- :list) (sources :- :list) (versions :- :list)) final: #t)
 ;; Recognize only finite operational check descriptors made by this module.
 (defalias lens-check? law-check?)
 ;; Inspect the captured lens for focused computation; dependency/version storage

@@ -15,7 +15,7 @@
 (export (rename-out specifications (specifications %specifications))
         specifications::t
         prototype-map? prototype-map prototype-map-policy prototype-map-list prototype-map-keys
-        prototype-map-merge-first prototype-map-filter prototype-map-length prototype-map-ref prototype-map-for-each prototype-map-fold-key prototype-map-put prototype-map-remove
+        prototype-map-merge-first prototype-map-filter prototype-map-length prototype-map-ref prototype-map-for-each prototype-map-fold-key prototype-map-put prototype-map-put/symbol prototype-map-remove
         %empty-compact-prototype-map %make-compact-prototype-map)
 
 ;; Entries retain contribution order, including repeated methods for one slot.
@@ -293,8 +293,7 @@
               (consume (cdr (rbtree-ref entries at)) result))))))))
 ;; Copy a bounded compact vector or standard balanced-tree paths. Promotion keeps
 ;; every contribution in order; all later same-name methods retain their identity.
-(def (prototype-map-put (source : specifications) name value) => specifications
-  (unless (symbol? name) (error "symbolic specification required"))
+(def (%prototype-map-put-symbol (source :- specifications) (name :- :symbol) value) => specifications
   (def entries source.entries)
   (if (vector? entries)
     (let (index (small-index entries name))
@@ -319,6 +318,15 @@
           (rbtree-put source.names name next))
         (if index source.count (fx+ source.count 1))
         (if index next (fx+ next 1)) source.compact?))))
+
+(def {K V} (prototype-map-put (source : specifications) (name : K) (value : V)) => specifications
+  (unless (symbol? name) (error "symbolic specification required"))
+  (%prototype-map-put-symbol source name value))
+
+(defspecializer {V} (prototype-map-put/symbol (source : specifications) (name : :symbol) (value : V))
+  for: prototype-map-put
+  => specifications
+  (%prototype-map-put-symbol source name value))
 ;; Remove every direct contribution for a name; inherited contributions are untouched.
 ;; Compact filtering reuses std/vector. Tree deletion delegates only the indexed
 ;; ordinals to persistent RBTree removal; surviving ordinals are never renumbered.

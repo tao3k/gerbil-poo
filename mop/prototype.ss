@@ -25,8 +25,8 @@
         (only-in ../support/syntax call<-formals)
         (only-in ../support/repr repr pr)
         (only-in ../object replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance
-           make-object object object::t object? .def/ctx .cc .mix .ref .@ .get .has? .call
-           .all-slots with-slots .slot? .putslot! .putdefault! .for-each!
+           make-object object object::t object? .def/ctx .cc .mix .ref .ref/object .@ .get .has? .call
+           .all-slots .all-slots/object with-slots .slot? .slot?/object .putslot! .putdefault! .for-each!
            object-%precedence-list compute-precedence-list!
            object-precedence-ready? object-find-in-precedence
            object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?

@@ -5,7 +5,7 @@
         ./value-diagnostics
         (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!)
         (only-in ../object replay-slot-reads!)
-        (only-in ../object .o .slot? .get)
+        (only-in ../object .o .slot? .slot?/object .get)
         (only-in ../mop/prototype element? validate raise-type-error))
 
 (export list-shape tuple-shape validate-container validate-list validate-tuple validate-intersection)

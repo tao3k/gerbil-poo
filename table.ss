@@ -11,13 +11,13 @@
   (only-in :std/number/misc uint?)
   (only-in ./types/variant-validation validate-bindings rebuild-bindings)
   (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
-  (only-in ./support/option some some? option-ref option-get/default map/option some-value)
+  (only-in ./support/option some some? option-ref option-ref/some option-get/default map/option map/option/some some-value)
   (only-in ./brace @method @@method)
   (only-in ./io marshal)
   (only-in ./mop/prototype define-type Type. Function. Any validate element? raise-type-error TypeError? Lens lens-of-get-set)
   (only-in ./fun Wrapper. Wrap.)
   (only-in ./types/function-signature signature-shape?)
-  (only-in ./object .o object<-alist .all-slots .@ .ref .slot? .call .cc .mix .has? object-revision active-object-constructions instantiate-object!)
+  (only-in ./object .o object<-alist .all-slots .all-slots/object .@ .ref .ref/object .slot? .slot?/object .call .cc .mix .has? object-revision object-revision/object active-object-constructions instantiate-object!)
   (only-in ./type List Pair Sum Unit Bool))
 
 (export methods.table Set<-Table. PreZipping. Zipping. FocusableZipping.

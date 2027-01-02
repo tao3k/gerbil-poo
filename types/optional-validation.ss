@@ -1,7 +1,7 @@
 ;;; Existing Maybe/OrFalse sentinels and dependent TypeValuePair validation.
 (import (only-in :std/list/list delete-duplicates/hash map-in-order)
-        (only-in ../object .o .cc .ref .get .slot? .all-slots object?
-                 depend-on-object! replay-slot-reads! reobserve-slot-reads!)
+        (only-in ../object .o .cc .ref .ref/object .get .slot? .slot?/object .all-slots .all-slots/object object?
+                 depend-on-object! depend-on-object!/object replay-slot-reads! reobserve-slot-reads!)
         ../object/slot-observation
         ./value-diagnostics
         (only-in ../mop/prototype Type Class element? validate raise-type-error)

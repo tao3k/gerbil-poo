@@ -127,53 +127,63 @@
 ;; Single-pass unobserved presence+value probe for prepared non-protocol objects.
 ;; Returns absent-value whenever observation, protocol, bootstrap, or cold state
 ;; requires the ordinary .slot? + reader fallback.
-(defrule (define-fast-present-slot-ref name project)
-  (def (name self (slot : :symbol))
-    (if (and (not (current-read-scope))
-             (##structure? self)
-             (eq? (##structure-type self) object::t))
-      (using (self :- object)
-        (if (and (not self.%bootstrap) (not (object-protocol self)))
-          (let ((instance self.%instance)
-                (funs self.%slot-funs))
-            (if (and instance funs
-                     (##structure? funs)
-                     (eq? (##structure-type funs) %symbolic-table-wrapper-class)
-                     (eq? (##unchecked-structure-ref funs %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
-                          symbolic-table-ref)
-                     (##structure? instance)
-                     (eq? (##structure-type instance) %hashtable-wrapper-class)
-                     (eq? (##unchecked-structure-ref instance %hashtable-ref-offset %hashtable-wrapper-class #f)
-                          layout-value))
-              (let (backend (##unchecked-structure-ref instance 1 %hashtable-wrapper-class #f))
-                (if (and (##structure? backend) (eq? (##structure-type backend) layout::t))
-                  (using (backend :- %slot-layout)
-                    (let (dir backend.shape)
-                      (if (and (##structure? dir) (eq? (##structure-type dir) shape::t))
-                        (using (dir :- %slot-shape)
-                          (let ((raw dir.raw-indices)
-                                (indices dir.indices))
-                            (if (and raw
-                                     (##structure? indices)
-                                     (eq? (##structure-type indices) %symbolic-table-wrapper-class)
-                                     (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
-                                          symbolic-table-ref))
-                              (let (index (symbolic-table-ref raw slot #f))
-                                (if index
-                                  (let (value (##vector-ref backend.cells index))
-                                    (if (eq? value backend.missing) absent-value
-                                      (if (and (##structure? value) (eq? (##structure-type value) owned-list::t))
-                                        (project value) value)))
-                                  absent-value))
-                              absent-value)))
-                        absent-value)))
-                  absent-value))
+(defrule (%fast-present-slot-ref-body receiver slot project)
+  (using (obj receiver :- object)
+    (if (and (not obj.%bootstrap) (not (object-protocol obj)))
+      (let ((instance obj.%instance)
+            (funs obj.%slot-funs))
+        (if (and instance funs
+                 (##structure? funs)
+                 (eq? (##structure-type funs) %symbolic-table-wrapper-class)
+                 (eq? (##unchecked-structure-ref funs %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
+                      symbolic-table-ref)
+                 (##structure? instance)
+                 (eq? (##structure-type instance) %hashtable-wrapper-class)
+                 (eq? (##unchecked-structure-ref instance %hashtable-ref-offset %hashtable-wrapper-class #f)
+                      layout-value))
+          (let (backend (##unchecked-structure-ref instance 1 %hashtable-wrapper-class #f))
+            (if (and (##structure? backend) (eq? (##structure-type backend) layout::t))
+              (using (backend :- %slot-layout)
+                (let (dir backend.shape)
+                  (if (and (##structure? dir) (eq? (##structure-type dir) shape::t))
+                    (using (dir :- %slot-shape)
+                      (let ((raw dir.raw-indices)
+                            (indices dir.indices))
+                        (if (and raw
+                                 (##structure? indices)
+                                 (eq? (##structure-type indices) %symbolic-table-wrapper-class)
+                                 (eq? (##unchecked-structure-ref indices %symbolic-table-ref-offset %symbolic-table-wrapper-class #f)
+                                      symbolic-table-ref))
+                          (let (index (symbolic-table-ref raw slot #f))
+                            (if index
+                              (let (value (##vector-ref backend.cells index))
+                                (if (eq? value backend.missing) absent-value
+                                  (if (and (##structure? value) (eq? (##structure-type value) owned-list::t))
+                                    (project value) value)))
+                              absent-value))
+                          absent-value)))
+                    absent-value)))
               absent-value))
           absent-value))
       absent-value)))
 
-(define-fast-present-slot-ref %fast-present-slot-ref %owned-list-value)
-(define-fast-present-slot-ref %fast-present-slot-ref/borrow %borrow-owned-list)
+(defrule (define-fast-present-slot-ref name spec-name project)
+  (begin
+    (def {O} (name (self : O) (slot : :symbol))
+      (if (and (not (current-read-scope))
+               (##structure? self)
+               (eq? (##structure-type self) object::t))
+        (%fast-present-slot-ref-body self slot project)
+        absent-value))
+    (defspecializer {T} (spec-name (self : object) (slot : :symbol))
+      for: name
+      => :t
+      (if (not (current-read-scope))
+        (%fast-present-slot-ref-body self slot project)
+        absent-value))))
+
+(define-fast-present-slot-ref %fast-present-slot-ref %fast-present-slot-ref/object %owned-list-value)
+(define-fast-present-slot-ref %fast-present-slot-ref/borrow %fast-present-slot-ref/borrow/object %borrow-owned-list)
 
 ;; Expose the existing primary vector by identity, without seeding another store.
 ;; The explicit hash qualification stays symbolic and never allocates a second cache.
@@ -259,20 +269,36 @@
 ;; A cold cell or an unsupported table returns absent-value. A stored #f
 ;; remains a value. This probe does not instantiate, demand, or issue a read.
 (extern namespace: clan/poo/object/read-route %prepared-vector-value %prepared-vector-values)
-(def (%prepared-vector-slot-ref self slot)
+(def {O S} (%prepared-vector-slot-ref (self : O) (slot : S))
   (let (instance (and (object? self) (object-%instance self)))
     (if (and instance (not (object-protocol self))
              (not (bootstrap-anchor self slot)) (symbol? slot))
       (%prepared-vector-value instance slot)
       absent-value)))
+(defspecializer {T} (%prepared-vector-slot-ref/object (self : object) (slot : :symbol))
+  for: %prepared-vector-slot-ref
+  => :t
+  (let (instance self.%instance)
+    (if (and instance (not (object-protocol self))
+             (not (and self.%bootstrap (bootstrap-anchor self slot))))
+      (%prepared-vector-value instance slot)
+      absent-value)))
 
 ;; One uninterrupted inspection of the receiver's existing symbolic vector
 ;; store. Author hooks and bootstrap reads remain with ordinary demand.
-(def (%prepared-vector-slots-ref self first second third)
+(def {O S1 S2 S3} (%prepared-vector-slots-ref (self : O) (first : S1) (second : S2) (third : S3))
   (let (instance (and (object? self) (object-%instance self)))
     (if (and instance (object-%precedence-list self)
              (not (object-protocol self)) (not (object-%bootstrap self))
              (symbol? first) (symbol? second) (symbol? third))
+      (%prepared-vector-values instance first second third)
+      (values absent-value absent-value absent-value))))
+(defspecializer {T} (%prepared-vector-slots-ref/object (self : object) (first : :symbol) (second : :symbol) (third : :symbol))
+  for: %prepared-vector-slots-ref
+  => (Values :t :t :t)
+  (let (instance self.%instance)
+    (if (and instance self.%precedence-list
+             (not (object-protocol self)) (not self.%bootstrap))
       (%prepared-vector-values instance first second third)
       (values absent-value absent-value absent-value))))
 
