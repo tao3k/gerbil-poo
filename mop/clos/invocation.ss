@@ -23,7 +23,7 @@
         invoke-standard-effective-method
         effective-method-empty?)
 
-(extern namespace: clan/poo/mop/clos/objects
+(extern namespace: clan/poo/mop/clos/publication
         %published-dispatch
         dispatch-publication-after dispatch-publication-after-execution)
 (extern namespace: clan/poo/mop/clos/types

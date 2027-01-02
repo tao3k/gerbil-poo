@@ -13,7 +13,7 @@
 
 (extern namespace: clan/poo/object compute-object-precedence!)
 
-(export make make-function function-signature standard simple forwarding-standard inner simula with-combination multimethod multimethod? prototype any register contribute register-when erase
+(export make make-function function-signature standard simple forwarding-standard inner simula with-combination multimethod multimethod? specializer? specializer-name prototype any register contribute register-when erase
         prepared prepared-standard prepared-simple prepared-forwarding-standard prepared-inner prepared-simula prepared-with-combination nested nested-state
         prepared-context bind-context prepare-shape call reference-call cache-size effective-cache-size cache-capacity index-shared? prototype-precedence
         dispatch-error? dispatch-error-kind dispatch-error-expected dispatch-error-actual

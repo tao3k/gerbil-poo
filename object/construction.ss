@@ -240,19 +240,53 @@
                           (cons s-entries c-entries)))))))
          (else #f))))
 
+;; Arbitrary-depth plain chain check: returns slot-entry vectors in reverse C4
+;; order (least-specific first) iff every prototype in the chain has no protocol,
+;; no defaults, no declarations, vector-backed slots, and only super-discarding
+;; specs ($constant-slot-spec or $self-slot-spec). Enables single-pass direct
+;; compilation without intermediate (list spec) consing or second bucket scan.
+(def (plain-chain-entries (self : object))
+  (def precedence self.%precedence-list)
+  (and (not self.%protocol)
+       (pair? precedence) (eq? (car precedence) self)
+       (let loop ((rest precedence) (acc '()))
+         (if (null? rest)
+           acc
+           (let (p (car rest))
+             (using (p :- object)
+               (and (not p.%protocol)
+                    (fx= (prototype-map-length p.%defaults) 0)
+                    (fx= (prototype-map-length p.%declarations) 0)
+                    (let (entries (specifications-entries p.%slots))
+                      (and (vector? entries)
+                           (simple-slot-entries? entries)
+                           (loop (cdr rest) (cons entries acc)))))))))))
+
 (def (plain-entries-count entries) => :fixnum
   (if (pair? entries)
     (fx+ (vector-length (car entries)) (vector-length (cdr entries)))
     (vector-length entries)))
 
-(defrule (compile-slot-funs-with! self (table entries) compile-direct)
+(defrule (compile-slot-funs-with! self (table entries) compile-direct compile-chain)
   ;; support/base.ss binds the private graph seed. Ordinary preparation uses
   ;; Gerbil's default random seed and retains the same symbolic table order.
   (let* ((table (make-hash-table-symbolic seed: (%graph-table-seed)))
          (entries (plain-root-slot-entries self))
-         (result (if (and entries (%fixed-symbol-table-order? table (plain-entries-count entries)))
-                   compile-direct
-                   (begin (assemble-slot-funs! self table) #f))))
+         (result
+           (cond
+             ((and entries (%fixed-symbol-table-order? table (plain-entries-count entries)))
+              compile-direct)
+             ((and (%standard-symbol-table-for-each? table)
+                   (%standard-symbol-table-lookup? table)
+                   (not (object-protocol self)))
+              (let (chain (plain-chain-entries self))
+                (if chain
+                  (let (raw (interface-instance-object table))
+                    (compile-chain raw chain))
+                  (begin (assemble-slot-funs! self table) #f))))
+             (else
+              (assemble-slot-funs! self table)
+              #f))))
     (set! (object-%slot-funs self) table)
     result))
 
@@ -287,7 +321,13 @@
         (begin
           (fill-plain-slot-funs! self raw (car entries))
           (fill-plain-slot-funs! self raw (cdr entries)))
-        (fill-plain-slot-funs! self raw entries))))
+        (fill-plain-slot-funs! self raw entries)))
+    (lambda (raw chain)
+      (let loop ((rest chain))
+        (when (pair? rest)
+          (fill-plain-slot-funs! self raw (car rest))
+          (loop (cdr rest))))
+      #f))
   (void))
 
 (def (compile-slot-funs-for-demand! (self : object) (requested : :symbol))
@@ -296,7 +336,13 @@
       (if (pair? entries)
         (let (c1 (fill-plain-slot-funs-for-demand! self raw (car entries) requested #f))
           (fill-plain-slot-funs-for-demand! self raw (cdr entries) requested c1))
-        (fill-plain-slot-funs-for-demand! self raw entries requested #f)))))
+        (fill-plain-slot-funs-for-demand! self raw entries requested #f)))
+    (lambda (raw chain)
+      (let loop ((rest chain) (constant #f))
+        (if (null? rest)
+          constant
+          (loop (cdr rest)
+                (fill-plain-slot-funs-for-demand! self raw (car rest) requested constant)))))))
 
 ;; Capture the whole C3 family first, then define each source in its original order.
 ;; Incremental scratch visibility remains local to each catalog; nothing pending

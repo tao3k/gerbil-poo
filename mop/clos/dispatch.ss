@@ -27,7 +27,7 @@
         clos-call-next-method clos-next-method?
         clos-funcall clos-setf)
 
-(extern namespace: clan/poo/mop/clos/objects
+(extern namespace: clan/poo/mop/clos/publication
         %published-method-positions %method-position method-positions-size %frameless-method-body
         %published-dispatch dispatch-publication-methods dispatch-publication-precedence
         %published-dispatch-admission %dispatch-admission-current? dispatch-admission? %stock-dispatch-read?

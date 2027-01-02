@@ -918,15 +918,29 @@ Building on `MethodCombination.` and Gerbil v0.19.1 native `:std/control`,
   (`subjective-run`, `with-subject`, Racket-style `with-subject*`, `scope-call`,
   and zero-capture `AskSubject`).
 - **Orthogonal Protocols & Calling Conventions**
-  (`:clan/poo/mop/methods/orthogonal`): `OrthogonalProtocol.` /
-  `PooOrthogonalProtocol`, Racket-style `defprotocol`, `extend-protocol`,
-  standalone retroactive "orphan" bundles (`defprotocol-extension`,
-  `apply-protocol-extension`), `compose-protocols`, non-invoking conformance
-  checks (`protocol-satisfied?`, `protocol-missing-operations`), declarative
-  `defcombination`, abstract `CallingConvention.` / `PooCallingConvention`
-  (`UncurriedConvention.`, `CurriedConvention.`, `RestConvention.`,
+  (`:clan/poo/mop/methods/orthogonal`, `:clan/poo/mop/methods/conventions`):
+  `OrthogonalProtocol.` / `PooOrthogonalProtocol` (O(1) `eq`-table backed with
+  revision-checked evidence fast path and zero-allocation warm cache hits),
+  Racket-style `defprotocol`, `extend-protocol`, standalone retroactive "orphan"
+  bundles (`defprotocol-extension`, `apply-protocol-extension`),
+  `compose-protocols`, non-invoking conformance checks (`protocol-satisfied?`,
+  `protocol-missing-operations`), declarative `defcombination`, abstract
+  `CallingConvention.` / `PooCallingConvention` (`UncurriedConvention.`,
+  `CurriedConvention.`, `RestConvention.`, `OptionalKeywordConvention.` with
+  curried-required + optional + keyword + rest support, `GenericWithConvention.`,
   `adapt-dispatcher`), and `clos-method-combination<-protocol` lifting any POO
   `MethodCombination.` directly into CLOS `clos-generic-function`.
+- **Generalized Specializers & Direct-Style Algebraic `CallNext`**
+  (`:clan/poo/mop/methods/specializers`, `:clan/poo/mop/methods/effects`):
+  first-class `Specializer.` / `PooSpecializer` MOP hierarchy
+  (`EqlSpecializer.` > `PredicateSpecializer.` > `PrototypeSpecializer.` >
+  `AnySpecializer.`) with Cecil-style base + conjunctive predicate subsumption
+  (`and-spec`), sparse `MethodIndex` base-key pruning, Racket-style
+  `defspecializer-generic` / `extend-specializer-generic`; zero-capture `tail:`
+  algebraic `CallNext` / `NextMethod?` (`DirectCallNextCombination.`,
+  `make-tail-replacement-validator` enforcing applicable-tail equivalence on
+  replacement arguments), and O(1) `:std/control` continuation-mark tracing
+  (`TraceCombination.`, `with-method-trace`, `current-method-trace`).
 
 
 

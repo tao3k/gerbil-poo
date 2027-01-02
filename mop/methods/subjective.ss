@@ -17,6 +17,7 @@
         :std/instance
         (only-in :gerbil/runtime/interface interface-instance-object)
         ../../object
+        (only-in ../../object/slot-observation %slot-read-active?)
         (only-in ../prototype define-type Type Type. Any element? validate)
         (only-in ../../type Unit)
         (prefix-in ./combination comb.)
@@ -88,15 +89,36 @@
 (def (subjective-generic? value) => :boolean
   (if (element? SubjectiveGeneric value) #t #f))
 
+;; Revision-checked SMP-locked weak cache eliminating repeated POO `element?`
+;; validation on warm `subjective-call` invocations while preserving full live
+;; checks whenever observed or mutated.
+(def subjective-type-revision (object-revision SubjectiveGeneric))
+(def subjective-evidence-table
+  (make-hash-table-eq weak-keys: #t lock: (make-mutex 'subjective-generic-evidence)))
+
+(defstruct subjective-evidence ((revision :- :integer) (desc :- subjective-descriptor)) final: #t)
+
 (def (require-subjective (generic : object)) => subjective-descriptor
-  (unless (subjective-generic? generic)
-    (error "expected SubjectiveGeneric" generic))
-  (let (desc (.@ generic descriptor))
-    (using (desc :- subjective-descriptor) desc)))
+  (let ((ev (and (not (%slot-read-active?))
+                 (= (object-revision SubjectiveGeneric) subjective-type-revision)
+                 (hash-get subjective-evidence-table generic))))
+    (if (and (subjective-evidence? ev)
+             (using (ev :- subjective-evidence)
+               (= ev.revision (object-revision generic))))
+      (subjective-evidence-desc ev)
+      (begin
+        (unless (subjective-generic? generic)
+          (error "expected SubjectiveGeneric" generic))
+        (let (desc (.@ generic descriptor))
+          (using (desc :- subjective-descriptor) desc))))))
 
 (def (wrap-subjective (position : :symbol) (explicit-arity : :fixnum) (mm : disp.multimethod))
-  (.cc SubjectiveGeneric.
-       descriptor: (make-subjective-descriptor position explicit-arity mm)))
+  (def desc (make-subjective-descriptor position explicit-arity mm))
+  (def obj (.o (:: @ SubjectiveGeneric.) (descriptor := desc)))
+  (when (= (object-revision SubjectiveGeneric) subjective-type-revision)
+    (hash-put! subjective-evidence-table obj
+      (make-subjective-evidence (object-revision obj) desc)))
+  obj)
 
 (def (subjective-position (generic : object)) => :symbol
   (subjective-descriptor-position (require-subjective generic)))

@@ -3,13 +3,14 @@
 ;;;
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
-;;; Direct-style Algebraic Effect & Delimited-Control Method Combinations and
-;;; native :std/monad integration (LTUO Ch. 9 §Implementing Multiple Dispatch
-;;; xnote on Felleisen/Danvy delimited control & Dybvig monadic dispatch).
+;;; Direct-style Algebraic Effect & Delimited-Control Method Combinations,
+;;; zero-capture direct-style `CallNext` / `NextMethod?` with replacement-argument
+;;; tail validation, O(1) continuation-mark tracing, and native `:std/monad`
+;;; integration (LTUO Ch. 9 §Implementing Multiple Dispatch & Hard Exercises).
 ;;;
-;;; Built natively on Gerbil v0.19.1 :std/control (SRFI-226 prompts, O(1)
+;;; Built natively on Gerbil v0.19.1 `:std/control` (SRFI-226 prompts, O(1)
 ;;; continuation marks, lock-free one-shot & multishot composable continuations,
-;;; and Koka-style zero-capture tail-resumptive handlers) and :std/monad.
+;;; and Koka-style zero-capture `tail:` handlers) and `:std/monad`.
 
 (import :std/control
         (prefix-in :std/monad std-monad.)
@@ -17,14 +18,21 @@
         ../../object
         (only-in ../prototype define-type)
         (prefix-in ./combination comb.)
-        (prefix-in ./protocol proto.))
+        (prefix-in ./protocol proto.)
+        (only-in ./conventions UncurriedConvention. calling-convention?))
 
 (export YieldResult AbortCombination ChooseBranch AskSubject
+        CallNext NextMethod?
+        call-next next-method?
         EffectCombination. effect-method-combination
         FirstYieldCombination. first-yield-combination
         AllYieldCombination. all-yield-combination
         NondetCombination. nondet-combination
         AbortableStandardCombination. abortable-standard-combination
+        DirectCallNextCombination. direct-call-next-combination
+        make-tail-replacement-validator
+        TraceCombination. trace-combination
+        current-method-trace with-method-trace
         with-ask-subject
         poo-monad<-std std-monadic-combination)
 
@@ -38,6 +46,19 @@
 (define-effect ChooseBranch)
 ;; Zero-capture tail-resumptive context read (direct-style Reader/Subject).
 (define-effect AskSubject)
+;; Zero-capture tail-resumptive direct-style call-next-method & next-method?.
+(define-effect CallNext)
+(define-effect NextMethod?)
+
+;; Direct-style call-next:
+;;   (call-next)           -> reuse current arguments
+;;   (call-next a1 a2 ...) -> pass validated replacement arguments to next method
+(def (call-next . replacement-args)
+  (perform CallNext (if (null? replacement-args) #f replacement-args)))
+
+;; Direct-style next-method? predicate (zero continuation capture via tail: handler).
+(def (next-method?) => :boolean
+  (if (perform NextMethod?) #t #f))
 
 ;; Install a Koka-style zero-capture tail-resumptive handler for AskSubject.
 (def (with-ask-subject subject (thunk : :procedure))
@@ -148,7 +169,161 @@
   (unless (procedure? on-missing) (error "on-missing handler must be a procedure"))
   (.cc AbortableStandardCombination. on-missing: on-missing))
 
-;;; 5. Native Gerbil v0.19.1 :std/monad Bridge -> POO Monad. & MonadicCombination.
+;;; 5. Zero-Capture Direct-Style CallNext / NextMethod? Combination (LTUO Ch. 9 Hard Exercise)
+;;; Because BOTH CallNext and NextMethod? use Koka-style `tail:` handlers in
+;;; `:std/control`, Gerbil installs ONLY an O(1) continuation mark with ZERO
+;;; prompt allocation and ZERO continuation capture.
+;;; - `around` replacement args propagate into `before`, `primary`, and `after`.
+;;; - `primary` replacement args propagate ONLY to the remaining `primary` suffix,
+;;;   leaving `after` with the arguments that entered the core phase.
+;;; - `validate-replacement` receives `(old-args new-args phase remaining-methods)`.
+(def (default-replacement-validator (old-args : :list) (new-args : :list) _phase _remaining)
+  (unless (fx= (length old-args) (length new-args))
+    (error "call-next replacement argument count mismatch" (length old-args) (length new-args)))
+  new-args)
+
+;; Tail-equivalence replacement validator (LTUO Ch. 9 Hard Exercise):
+;; `applicable-for-phase` takes `(new-args phase)` and returns the applicable
+;; method list for `phase` under `new-args`. Accepts `new-args` iff the suffix
+;; of `applicable-for-phase` of length `(length remaining)` is `equal?` (or `eq?`
+;; elementwise) to `remaining` — allowing replacement args even when an earlier
+;; already-executed method would differ, while rejecting any change to the tail!
+(def (list-eq-equal? (a : :list) (b : :list)) => :boolean
+  (let loop ((xs a) (ys b))
+    (cond
+      ((null? xs) (null? ys))
+      ((null? ys) #f)
+      ((eq? (car xs) (car ys)) (loop (cdr xs) (cdr ys)))
+      (else #f))))
+
+(def (list-tail-of-length (xs : :list) (n : :fixnum))
+  (def len (length xs))
+  (and (fx>= len n)
+       (let loop ((rest xs) (skip (fx- len n)))
+         (if (fx= skip 0) rest (loop (cdr rest) (fx- skip 1))))))
+
+(def (make-tail-replacement-validator (applicable-for-phase : :procedure)
+                                      same-method?: (same-method? eq?)) => :procedure
+  (lambda ((old-args : :list) (new-args : :list) (phase : :symbol) (remaining : :list))
+    (unless (fx= (length old-args) (length new-args))
+      (error "call-next replacement argument count mismatch" (length old-args) (length new-args)))
+    (let* ((candidate (applicable-for-phase new-args phase))
+           (need (length remaining))
+           (tail (and (list? candidate) (list-tail-of-length candidate need))))
+      (unless (and tail
+                   (if (eq? same-method? eq?)
+                     (list-eq-equal? tail remaining)
+                     (and (fx= (length tail) need)
+                          (andmap same-method? tail remaining))))
+        (error "replacement arguments changed applicable method tail" phase new-args))
+      new-args)))
+
+(def (run-direct-chain (methods : :list)
+                       (phase : :symbol)
+                       (has-tail-after-empty? : :boolean)
+                       (on-exhausted : :procedure)
+                       (invoker : :procedure)
+                       (validate-repl : :procedure)
+                       (args : :list))
+  (let loop ((ms methods) (cur-args args))
+    (if (null? ms)
+      (on-exhausted cur-args)
+      (let* ((m (car ms))
+             (rest (cdr ms))
+             (has-next? (or (pair? rest) has-tail-after-empty?)))
+        (with-handler
+          ((tail: (NextMethod?) has-next?)
+           (tail: (CallNext repl)
+                  (let ((next-args
+                         (if repl
+                           (validate-repl cur-args repl phase rest)
+                           cur-args)))
+                    (loop rest next-args))))
+          (invoker m cur-args))))))
+
+(def (run-direct-sides (methods : :list) (invoker : :procedure) (args : :list)) => :void
+  (let loop ((rest methods))
+    (unless (null? rest)
+      (invoker (car rest) args)
+      (loop (cdr rest))))
+  (void))
+
+(define-type (DirectCallNextCombination. @ proto.MethodCombination.)
+  name: 'direct-call-next
+  on-missing: (lambda (_) (error "no primary method"))
+  validate-replacement: default-replacement-validator
+  convention: UncurriedConvention.
+  .cache-type-owner: comb.Contribution
+  .admit?: comb.standard-contribution?
+  .prepare: (lambda (contributions)
+              (defvalues (around before primary after) (comb.partition-standard contributions))
+              (def invoker (.@ convention .invoker))
+              (def (run-core core-args)
+                (unless (null? before) (run-direct-sides before invoker core-args))
+                (if (null? after)
+                  (run-direct-chain primary 'primary #f on-missing invoker validate-replacement core-args)
+                  (call/values
+                    (lambda ()
+                      (run-direct-chain primary 'primary #f on-missing invoker validate-replacement core-args))
+                    (lambda results
+                      (run-direct-sides after invoker core-args)
+                      (apply values results)))))
+              (if (null? around)
+                run-core
+                (lambda (args)
+                  (run-direct-chain around 'around (pair? primary) run-core invoker validate-replacement args)))))
+
+(def (direct-call-next-combination
+       on-missing: (on-missing (lambda (_) (error "no primary method")))
+       validate-replacement: (validate-replacement default-replacement-validator)
+       convention: (convention UncurriedConvention.))
+  (unless (procedure? on-missing) (error "on-missing handler must be a procedure"))
+  (unless (procedure? validate-replacement) (error "validate-replacement must be a procedure"))
+  (unless (calling-convention? convention) (error "expected CallingConvention" convention))
+  (.cc DirectCallNextCombination.
+       on-missing: on-missing
+       validate-replacement: validate-replacement
+       convention: convention))
+
+;;; 6. O(1) Continuation-Mark Method Interception & Tracing (LTUO Ch. 9 Traversal/Interception)
+(def %method-trace-mark (make-continuation-mark-key 'clan/poo/method-trace))
+
+;; Returns active trace frames from innermost to outermost without global mutable state.
+(def (current-method-trace) => :list
+  (continuation-mark-set->list (current-continuation-marks) %method-trace-mark))
+
+;; Execute thunk with a trace mark pushed onto the continuation stack.
+(def (with-method-trace tag (args : :list) (thunk : :procedure))
+  (with-continuation-mark %method-trace-mark (cons tag args) (thunk)))
+
+(define-type (TraceCombination. @ proto.MethodCombination. base tag)
+  name: 'trace
+  on-enter: #f
+  on-exit: #f
+  .cache-type-owner: (.@ base .cache-type-owner)
+  .cache-extra-owner: base
+  .admit?: (.@ base .admit?)
+  .prepare: (lambda (contributions)
+              (def inner ((.@ base .prepare) contributions))
+              (lambda (args)
+                (when on-enter (on-enter tag args))
+                (let ((res (with-method-trace tag args (lambda () (inner args)))))
+                  (when on-exit (on-exit tag args res))
+                  res))))
+
+(def (trace-combination tag
+                        base: (base proto.StandardCombination.)
+                        on-enter: (on-enter #f)
+                        on-exit: (on-exit #f))
+  (unless (proto.method-combination? base)
+    (error "trace combination base must be a MethodCombination" base))
+  (when (and on-enter (not (procedure? on-enter)))
+    (error "on-enter must be a procedure or #f" on-enter))
+  (when (and on-exit (not (procedure? on-exit)))
+    (error "on-exit must be a procedure or #f" on-exit))
+  (.cc TraceCombination. base: base tag: tag on-enter: on-enter on-exit: on-exit))
+
+;;; 7. Native Gerbil v0.19.1 :std/monad Bridge -> POO Monad. & MonadicCombination.
 ;; Adapts any :std/monad Monad interface instance (Identity, MaybeMonad, state,
 ;; list-monad, error, reader, writer, cont, maybeT, stateT, etc.) into a POO
 ;; Monad. prototype usable with MonadicCombination. and prepare-monadic.

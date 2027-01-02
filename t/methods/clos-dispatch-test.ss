@@ -28,7 +28,7 @@
 (extern namespace: clan/poo/object/slot-observation
         %with-slot-read-registration-interval %first-registered-read?
         %call-with-private-slot-read-prefix)
-(extern namespace: clan/poo/mop/clos/objects %frameless-method-body
+(extern namespace: clan/poo/mop/clos/publication %frameless-method-body
         %published-dispatch dispatch-publication-order)
 (extern namespace: clan/poo/mop/clos/dispatch applicable-ranked-methods project-published-order)
 

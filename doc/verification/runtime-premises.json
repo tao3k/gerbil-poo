@@ -407,6 +407,7 @@
         "mop/clos/method-combination.ss",
         "mop/clos/invocation.ss",
         "mop/methods/dispatch.ss",
+        "mop/methods/conventions.ss",
         "mop/methods/effects.ss",
         "mop/methods/subjective.ss",
         "mop/methods/orthogonal.ss"
@@ -441,6 +442,43 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+      "domain": "specializers-direct-call-next-and-plain-chain",
+      "roots": [
+        "mop/clos/publication.ss",
+        "mop/methods/specializers.ss",
+        "mop/methods/conventions.ss",
+        "mop/methods/effects.ss",
+        "mop/methods/orthogonal.ss",
+        "mop/methods/subjective.ss",
+        "object/construction.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defstruct dispatch-publication",
+        "(defstruct dispatch-admission",
+        "(interface PooSpecializer",
+        "(define-type (PredicateSpecializer. @ Specializer. base predicates depth)",
+        "(define-type (EqlSpecializer. @ Specializer. value test base)",
+        "(def (compare-spec-data (da :- spec-data) (db :- spec-data) (precedence-list : :list)) => :fixnum",
+        "(define-type (SpecializerGeneric. @ [] %desc)",
+        "(define-effect CallNext)",
+        "(define-effect NextMethod?)",
+        "(def (make-tail-replacement-validator (applicable-for-phase : :procedure)",
+        "(define-type (DirectCallNextCombination. @ proto.MethodCombination.)",
+        "(define-type (TraceCombination. @ proto.MethodCombination. base tag)",
+        "(def (parse-convention-args (raw : :list)",
+        "(define-type (OptionalKeywordConvention. @ CallingConvention.",
+        "(define-type (GenericWithConvention. @ [] convention dispatch-list entry)",
+        "(def (plain-chain-entries (self : object))",
+        "(def protocol-evidence-table",
+        "(def subjective-evidence-table",
+        "(if (eq? cur-entry.generic next-mm)"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -470,7 +508,8 @@
             "staged-struct-record-and-native-poo-interfaces",
             "staged-struct-sum-optics-and-exhaustive-match",
             "ltuo-method-combination-protocol-and-optimizations",
-            "ltuo-subjective-effects-orthogonal-and-epoch-cache"
+            "ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "ltuo-generalized-specializers-direct-call-next-and-plain-chain"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -490,7 +529,8 @@
             "g-staged-struct-record-and-native-poo-interfaces",
             "g-staged-struct-sum-optics-and-exhaustive-match",
             "g-ltuo-method-combination-protocol-and-optimizations",
-            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache"
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain"
           ]
         },
         {
@@ -513,7 +553,8 @@
             "g-staged-struct-record-and-native-poo-interfaces",
             "g-staged-struct-sum-optics-and-exhaustive-match",
             "g-ltuo-method-combination-protocol-and-optimizations",
-            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache"
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

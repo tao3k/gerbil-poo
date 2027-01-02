@@ -21,7 +21,7 @@
 
 (export clos-lifecycle-test)
 (extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?)
-(extern namespace: clan/poo/mop/clos/objects %published-dispatch
+(extern namespace: clan/poo/mop/clos/publication %published-dispatch
   %published-dispatch-observer %invocation-frame-observer
   %published-dispatch-admission %dispatch-admission-current?)
 

@@ -15,7 +15,7 @@
 (extern namespace: clan/poo/mop/clos/dispatch
         arguments-valid! protocol-ranked-methods keyword-arguments-valid!
         prepare-default-effective-method execute-standard-effective-method)
-(extern namespace: clan/poo/mop/clos/objects %published-method-positions)
+(extern namespace: clan/poo/mop/clos/publication %published-method-positions)
 
 (.defgeneric render (item &key ((color: color))))
 (.defmethod (render item &key ((color: color) item color?))
