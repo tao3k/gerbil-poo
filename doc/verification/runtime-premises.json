@@ -112,6 +112,57 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "property-sealed-iterators-and-delay-relay",
+      "domain": "property-testing",
+      "roots": ["testing/property/generator.ss", "testing/property/model.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(implement Iterator %sources-map-iterator",
+        "(seal-class! %sources-map-iterator::t)",
+        "(def current-delay-cursor (make-parameter #f))",
+        "(set! self.allowance (delay-allowance #f))",
+        "(set! self.allowance #f)",
+        "(implement Iterator %chain-iterator",
+        "(seal-class! %chain-iterator::t)",
+        "(implement Iterator %deletion-iterator",
+        "(seal-class! %deletion-iterator::t)",
+        "(implement Iterator %sequence-shrink-iterator",
+        "(seal-class! %sequence-shrink-iterator::t)",
+        "(implement Iterator %list-map-iterator",
+        "(seal-class! %list-map-iterator::t)",
+        "(implement Iterator %lazy-map-iterator",
+        "(seal-class! %lazy-map-iterator::t)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "single-lookup-override-sentinel",
+      "domain": "object-observation",
+      "roots": ["object/observation.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "(override (and overrides (hash-ref overrides slot absent-value)))",
+        "(and overrides",
+        "(not (eq? override absent-value))",
+        "(eq? value override)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "packed-rows-direction-fixnum",
+      "domain": "graph-capture",
+      "roots": ["graph/schedule.ss", "graph/scc.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defstruct %packed-rows",
+        "(defstruct compact-graph",
+        "(direction :- :fixnum)"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -129,7 +180,10 @@
             "smp-weak-table-locking",
             "clos-pure-dispatch-revocation",
             "recursive-active-set-parity",
-            "sealed-stack-iterators"
+            "sealed-stack-iterators",
+            "property-sealed-iterators-and-delay-relay",
+            "single-lookup-override-sentinel",
+            "packed-rows-direction-fixnum"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -137,7 +191,10 @@
             "g-weak-shape-typed-guard",
             "g-smp-weak-table-serialized",
             "g-pure-dispatch-revoked-before-hooks",
-            "g-recursive-active-set-paired"
+            "g-recursive-active-set-paired",
+            "g-property-sealed-iterators-and-delay-relay",
+            "g-single-lookup-override-sentinel",
+            "g-packed-rows-direction-fixnum"
           ]
         },
         {
@@ -148,7 +205,10 @@
             "g-detached-layout-writes",
             "g-weak-shape-typed-guard",
             "g-pure-dispatch-revoked-before-hooks",
-            "g-recursive-active-set-paired"
+            "g-recursive-active-set-paired",
+            "g-property-sealed-iterators-and-delay-relay",
+            "g-single-lookup-override-sentinel",
+            "g-packed-rows-direction-fixnum"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"
