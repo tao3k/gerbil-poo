@@ -8,7 +8,7 @@
   (prefix-in (only-in Runtime object?) @) ;; Rename it before we shadow it
   (only-in :gerbil/runtime/c3 c4-linearize*)
   (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
-  (prefix-in (only-in :gerbil/runtime/mop object-class find-method) read-runtime.)
+  (prefix-in (only-in :gerbil/runtime/mop object-class find-method make-class-instance) read-runtime.)
   (only-in :gerbil/runtime/table
            symbolic-hash raw-table-ref symbolic-table-ref symbolic-table-set!
            raw-table? raw-table-for-each &raw-table-count &raw-table-table)

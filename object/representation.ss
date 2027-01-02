@@ -51,8 +51,38 @@
       (unless (fx= (prototype-map-length self.%declarations) 0)
         (prototype-map-for-each self.%declarations
           (lambda (_name descriptor) (depend-on-object! self descriptor))))
-      (for-each (cut depend-on-object! self <>) self.%supers)
+      (let loop ((rest self.%supers))
+        (when (pair? rest)
+          (let (parent (car rest))
+            (unless (object? parent) (error "object dependency required"))
+            (using (parent :- object)
+              (depend-on-state! parent.%state self self.%state)))
+          (loop (cdr rest))))
       (when protocol (depend-on-object! self protocol)))))
+
+;; Positional plain-object fast path for `.o` forms with no protocol, declarations,
+;; or bootstrap hooks. Falls back to `make-object` whenever runtime `:init!`
+;; metadata on `object::t` or `object-state::t` has been customized.
+(def (%make-plain-object supers (slots :- %specifications) (defaults :- %specifications)) => object
+  (if (object-construction-current?)
+    (let* ((norm-supers (normalize-supers supers))
+           (state (##structure object-state::t 0 #f #f #f))
+           (self (##structure object::t
+                              norm-supers slots defaults
+                              #f #f #f #f #f #f
+                              state #f #f empty-tree #f #f)))
+      (using ((state :- %object-state) (self :- object))
+        (let loop ((rest norm-supers))
+          (when (pair? rest)
+            (let (parent (car rest))
+              (unless (object? parent) (error "object dependency required"))
+              (using (parent :- object)
+                (depend-on-state! parent.%state self state)))
+            (loop (cdr rest))))
+        self))
+    (let (obj (read-runtime.make-class-instance object::t
+                supers: supers slots: slots defaults: defaults))
+      (using (obj :- object) obj))))
 
 ;; Public topology reflection owns its spine; parent objects retain their identity.
 ;; Internal construction/lookup borrows %supers, avoiding public snapshot copies.

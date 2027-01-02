@@ -35,7 +35,10 @@
         NestedFamily NestedFamily. family?
         make-family extend-family-object
         family-name family-parents family-direct-specs
+        family-suffix? family-strategy
+        family-single-inheritance? family-tree-dag? family-monotonic?
         family-precedence family-precedence-names
+        family-mixin-flatten-order
         family-member-names family-has-member?
         family-member family-member-contributions family-member-mode
         family-override-member
@@ -109,10 +112,13 @@
    (parents :- :list)
    (specs :- :list)          ;; ordered list of FamilyMemberSpec
    (spec-table :- :t)        ;; eq-table: member-name -> FamilyMemberSpec
-   (precedence :- :list)     ;; C4-linearized list of NestedFamily objects (most-specific first)
+   (suffix? :- :boolean)     ;; BETA-style suffix constraint for C4 linearization
+   (strategy :- :symbol)     ;; 'c4 (default) or 'mixin-flatten (Newspeak-style)
+   (precedence :- :list)     ;; linearized list of NestedFamily objects (most-specific first)
    (member-names :- :list)   ;; ordered unique union of member names across precedence
-   (resolved :- :t)          ;; SMP-locked eq-table memoizing resolved member values for this family
-   (resolved-lock :- :t))
+   (resolved :- :t)          ;; SMP-locked eq-table memoizing resolved member values
+   (resolved-lock :- :t)
+   (last-member :- :t))      ;; lock-free single-slot MRU (cons member-name value) or #f
   final: #t)
 
 (define-type (NestedFamily @ Type.)
@@ -158,14 +164,17 @@
       (hash-put! tbl sp.name sp)))
   tbl)
 
-(def (compute-family-c4 (self : object) (parents : :list)) => :list
+(def (compute-family-c4 (self : object) (parents : :list) (self-suffix? : :boolean)) => :list
   (if (null? parents)
     (list self)
     (let (cpl
           (first-value
             (c4-linearize*
               (list self) (list parents)
-              suffix: (lambda (_) #f)
+              suffix: (lambda (f)
+                        (if (eq? f self)
+                          self-suffix?
+                          (family-desc-suffix? (require-family-desc f))))
               get-precedence-list: (lambda (p) (family-desc-precedence (require-family-desc p)))
               eq: eq?
               get-name: (lambda (f)
@@ -173,6 +182,33 @@
                             'self-family
                             (family-desc-name (require-family-desc f)))))))
       (using (cpl :- :list) cpl))))
+
+;; Newspeak-style flattened-mixin linearization: pre-order traversal of parent
+;; lists with leftmost-wins deduplication. On a tree DAG this agrees exactly
+;; with C4; on a diamond DAG D -> [B, C], B -> [A], C -> [A] it yields
+;; [D, B, A, C] rather than C4's [D, B, C, A].
+(def (compute-family-mixin-flatten (self : object) (parents : :list)) => :list
+  (def seen (make-hash-table-eq))
+  (def out (list self))
+  (hash-put! seen self #t)
+  (for (p parents)
+    (for (anc (family-desc-precedence (require-family-desc p)))
+      (unless (hash-key? seen anc)
+        (hash-put! seen anc #t)
+        (set! out (cons anc out)))))
+  (reverse! out))
+
+(def (family-mixin-flatten-order (fam : object)) => :list
+  (def desc (require-family-desc fam))
+  (def seen (make-hash-table-eq))
+  (def out '())
+  (let visit ((node fam))
+    (unless (hash-key? seen node)
+      (hash-put! seen node #t)
+      (set! out (cons node out))
+      (for (p (family-desc-parents (require-family-desc node)))
+        (visit p))))
+  (reverse! out))
 
 (def (collect-member-names (c4-order : :list) (self : object) (self-specs : :list)) => :list
   (def seen (make-hash-table-eq))
@@ -186,7 +222,13 @@
           (set! out (cons sp.name out))))))
   (reverse! out))
 
-(def (make-family (name : :symbol) (parents : :list) (specs : :list))
+(def (make-family (name : :symbol) (parents : :list) (specs : :list)
+                  suffix?: (suffix? #f)
+                  strategy: (strategy 'c4))
+  (unless (boolean? suffix?)
+    (error "family suffix? must be a boolean" name suffix?))
+  (unless (memq strategy '(c4 mixin-flatten))
+    (error "unsupported family linearization strategy" name strategy))
   (for-each (lambda (p)
               (unless (family? p)
                 (error "family parent must be a NestedFamily" name p)))
@@ -199,16 +241,19 @@
   (def parent-list (map identity parents))
   (def spec-list (map identity specs))
   (def desc
-    (make-family-desc name parent-list spec-list spec-tbl '() '()
-                      (make-hash-table-eq) (make-mutex 'family-resolved)))
+    (make-family-desc name parent-list spec-list spec-tbl suffix? strategy '() '()
+                      (make-hash-table-eq) (make-mutex 'family-resolved) #f))
   (def obj
     (.o (:: @ NestedFamily.)
         (name := name)
         (parents := parent-list)
         (%desc := desc)))
-  ;; Compute outer C4 linearization over the complete family DAG BEFORE any
+  ;; Compute outer linearization over the complete family DAG BEFORE any
   ;; inner member filtering (LTUO Ch. 9 §Interaction of Nesting and Inheritance).
-  (def cpl (compute-family-c4 obj parent-list))
+  (def cpl
+    (case strategy
+      ((c4) (compute-family-c4 obj parent-list suffix?))
+      ((mixin-flatten) (compute-family-mixin-flatten obj parent-list))))
   (def mnames (collect-member-names cpl obj spec-list))
   (using (desc :- family-desc)
     (set! desc.precedence cpl)
@@ -217,8 +262,10 @@
     (hash-put! family-evidence-table obj (make-family-evidence (object-revision obj) desc)))
   obj)
 
-(def (extend-family-object (name : :symbol) (parents : :list) (specs : :list))
-  (make-family name parents specs))
+(def (extend-family-object (name : :symbol) (parents : :list) (specs : :list)
+                           suffix?: (suffix? #f)
+                           strategy: (strategy 'c4))
+  (make-family name parents specs suffix?: suffix? strategy: strategy))
 
 (def (family-name (fam : object)) => :symbol
   (family-desc-name (require-family-desc fam)))
@@ -228,6 +275,44 @@
 
 (def (family-direct-specs (fam : object)) => :list
   (list-copy (family-desc-specs (require-family-desc fam))))
+
+(def (family-suffix? (fam : object)) => :boolean
+  (family-desc-suffix? (require-family-desc fam)))
+
+(def (family-strategy (fam : object)) => :symbol
+  (family-desc-strategy (require-family-desc fam)))
+
+;; True iff every ancestor in the family DAG has at most one direct parent.
+(def (family-single-inheritance? (fam : object)) => :boolean
+  (let loop ((rest (family-desc-precedence (require-family-desc fam))))
+    (or (null? rest)
+        (and (<= (length (family-desc-parents (require-family-desc (car rest)))) 1)
+             (loop (cdr rest))))))
+
+;; True iff the family inheritance DAG is a tree (no shared ancestor reached
+;; along two distinct paths, i.e., no diamonds).
+(def (family-tree-dag? (fam : object)) => :boolean
+  (def visited (make-hash-table-eq))
+  (let walk ((node fam))
+    (if (hash-key? visited node)
+      #f
+      (begin
+        (hash-put! visited node #t)
+        (let loop ((ps (family-desc-parents (require-family-desc node))))
+          (or (null? ps)
+              (and (walk (car ps))
+                   (loop (cdr ps)))))))))
+
+;; True iff no member specification anywhere in the precedence chain uses a
+;; non-monotonic 'replace barrier (BETA monotonicity property).
+(def (family-monotonic? (fam : object)) => :boolean
+  (let loop ((rest (family-desc-precedence (require-family-desc fam))))
+    (or (null? rest)
+        (and (let sloop ((specs (family-desc-specs (require-family-desc (car rest)))))
+               (or (null? specs)
+                   (and (not (eq? (FamilyMemberSpec-mode (car specs)) 'replace))
+                        (sloop (cdr specs)))))
+             (loop (cdr rest))))))
 
 (def (family-precedence (fam : object)) => :list
   (list-copy (family-desc-precedence (require-family-desc fam))))
@@ -320,18 +405,28 @@
 (def (family-member (fam : object) (member : :symbol))
   (def desc (require-family-desc fam))
   (using (desc :- family-desc)
-    (mutex-lock! desc.resolved-lock)
-    (def cached (hash-get desc.resolved member))
-    (mutex-unlock! desc.resolved-lock)
-    (or cached
-        (let (val (resolve-family-member fam desc member))
+    ;; Lock-free single-slot MRU hit: resolved member bindings are immutable,
+    ;; so an atomic pair read matches without acquiring resolved-lock.
+    (let (last desc.last-member)
+      (if (and (pair? last) (eq? (car last) member))
+        (cdr last)
+        (let ()
           (mutex-lock! desc.resolved-lock)
-          (def existing (hash-get desc.resolved member))
-          (def final-val (or existing val))
-          (unless existing
-            (hash-put! desc.resolved member final-val))
+          (def cached (hash-get desc.resolved member))
           (mutex-unlock! desc.resolved-lock)
-          final-val))))
+          (if cached
+            (begin
+              (set! desc.last-member (cons member cached))
+              cached)
+            (let (val (resolve-family-member fam desc member))
+              (mutex-lock! desc.resolved-lock)
+              (def existing (hash-get desc.resolved member))
+              (def final-val (or existing val))
+              (unless existing
+                (hash-put! desc.resolved member final-val))
+              (mutex-unlock! desc.resolved-lock)
+              (set! desc.last-member (cons member final-val))
+              final-val)))))))
 
 ;;; 6. Optics & SkewLens Integration (LTUO Ch. 9 §Optics for Specifications and Prototypes)
 ;; Construct a derived family that overrides a single nested member with a
@@ -381,12 +476,39 @@
      (raise-syntax-error #f "invalid nested family member clause" stx #'other))))
 
 (defrules deffamily ()
+  ((_ name (parent ...) suffix?: sflag strategy: strat clause ...)
+   (def name
+     (make-family 'name (list parent ...)
+       (list (expand-family-clause clause) ...)
+       suffix?: sflag strategy: strat)))
+  ((_ name (parent ...) suffix?: sflag clause ...)
+   (def name
+     (make-family 'name (list parent ...)
+       (list (expand-family-clause clause) ...)
+       suffix?: sflag)))
+  ((_ name (parent ...) strategy: strat clause ...)
+   (def name
+     (make-family 'name (list parent ...)
+       (list (expand-family-clause clause) ...)
+       strategy: strat)))
   ((_ name (parent ...) clause ...)
    (def name
      (make-family 'name (list parent ...)
        (list (expand-family-clause clause) ...)))))
 
 (defrules extend-family ()
+  ((_ name (parent ...) suffix?: sflag strategy: strat clause ...)
+   (make-family 'name (list parent ...)
+     (list (expand-family-clause clause) ...)
+     suffix?: sflag strategy: strat))
+  ((_ name (parent ...) suffix?: sflag clause ...)
+   (make-family 'name (list parent ...)
+     (list (expand-family-clause clause) ...)
+     suffix?: sflag))
+  ((_ name (parent ...) strategy: strat clause ...)
+   (make-family 'name (list parent ...)
+     (list (expand-family-clause clause) ...)
+     strategy: strat))
   ((_ name (parent ...) clause ...)
    (make-family 'name (list parent ...)
      (list (expand-family-clause clause) ...))))

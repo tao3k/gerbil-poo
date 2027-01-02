@@ -962,6 +962,25 @@ Building on `MethodCombination.` and Gerbil v0.19.1 native `:std/control`,
   `compose-combination-transformers`); and `SubjectiveSpecializerGeneric.`
   unifying subjective dispatch priority with EQL/predicate specializers across
   both execution subject and arguments.
+- **Pure Functional Retroactive Generic Suites (Eager vs Lazy)**
+  (`:clan/poo/mop/methods/retroactive`): immutable `OpenGenericSuite.` /
+  `PooOpenGenericSuite` and `ClosedSuite.` / `PooClosedGenericSuite` supporting
+  pure retroactive method addition (`suite-extend`, `suite-extend-many`,
+  `suite-merge`, `suite-transform-combination`) over arbitrary
+  `MethodCombination.`s with both eager snapshot closure (`suite-close-eager`)
+  and lazy open-recursion fixpoint closure (`suite-close-lazy`, call-by-need
+  `retro-method-lazy` factories), dynamic Reader-Monad scoping (`current-suite`,
+  `with-suite`, `with-extended-suite`, `open-invoke`), and Racket-style
+  `defopen-suite` / `extend-open-suite` macros.
+- **BETA Suffix vs Newspeak Flattened-Mixin Family Strategies & Structural
+  Family Contracts** (`:clan/poo/mop/methods/families`,
+  `:clan/poo/mop/methods/family-contracts`): `NestedFamily.` supports `suffix?:`
+  C4 suffix constraints, `strategy: 'mixin-flatten` comparison mode, structural
+  predicates (`family-single-inheritance?`, `family-tree-dag?`,
+  `family-monotonic?`), lock-free single-slot MRU member lookup, and first-class
+  `FamilyContract.` / `PooFamilyContract` (`deffamily-contract`,
+  `family-conforms?`, `assert-family-conforms!`, `family-matches-beta-suffix?`,
+  `family-matches-newspeak-mixins?`).
 
 
 

@@ -255,6 +255,11 @@
       (else
        (let (tail (loop (cdr rest)))
          (if (eq? tail (cdr rest)) rest (cons (car rest) tail)))))))
+(def (sort-admit-shape-names (names : :list)) => :list
+  (if (null? names)
+    []
+    (let (kept (sort-admit-shape-names (cdr names)))
+      (insert-sorted-shape-name (admit-shape-name (car names)) kept))))
 (def (shape-for-names (names : :list) (hint :? shape)) => shape
   (def scalar? (scalar-shape-request? names))
   (if (and (not hint) (or scalar? (length<=n? names small-shape-name-limit))
@@ -264,11 +269,9 @@
     (let* ((seed (or (%graph-table-seed) (random-integer (macro-max-fixnum32))))
            (owned
              (if scalar? (if (null? names) [] (list (admit-shape-name (car names))))
-               ;; Std foldr keeps right-to-left admission order while building
-               ;; a sorted deduplicated canonical spine in a single pass.
-               (foldr (lambda (name kept)
-                        (insert-sorted-shape-name (admit-shape-name name) kept))
-                      [] names))))
+               ;; Preserve right-to-left admission order while building a
+               ;; sorted deduplicated canonical spine without closure allocation.
+               (sort-admit-shape-names names))))
       (intern-ordered-shape owned #f seed))
     (ordinary-shape-for-names names hint)))
 (def (ordinary-shape-for-names (names : :list) (hint :? shape)) => shape

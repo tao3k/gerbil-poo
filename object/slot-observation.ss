@@ -2,7 +2,8 @@
 ;;; Values are still computed by object.ss; this module only records/replays.
 (import :std/error)
 
-(export make-slot-read (rename-out copy-slot-read-key (copy-slot-read-key slot-read-key))
+(export (rename-out make-slot-read/7 (make-slot-read/7 make-slot-read))
+        (rename-out copy-slot-read-key (copy-slot-read-key slot-read-key))
         slot-read-receiver
         slot-read-revision (rename-out copy-slot-read-instance (copy-slot-read-instance slot-read-instance))
         (rename-out copy-slot-read-value (copy-slot-read-value slot-read-value))
@@ -33,13 +34,11 @@
           store)
          snapshot)))
 (defstruct slot-read (receiver key (revision :- :fixnum) instance value (dependencies :- :list) (current? :- :procedure) birth)
-  final: #t constructor: :init!)
-;; Keep the public seven-argument raw constructor. It never mints provenance.
-(defmethod {:init! slot-read}
-  (lambda (self receiver key revision instance value dependencies current?)
-    (struct-instance-init! self
-      receiver key revision instance value dependencies current? #f)))
+  final: #t)
 (seal-class! slot-read::t)
+;; Keep the public seven-argument raw constructor. It never mints provenance.
+(def (make-slot-read/7 receiver key revision instance value dependencies current?) => slot-read
+  (make-slot-read receiver key revision instance value dependencies current? #f))
 ;; Structural keys are finite lists of symbols. Readers own the returned spine
 ;; while ordinary symbol keys retain their identity and require no allocation.
 (def (copy-slot-read-key (read : slot-read))

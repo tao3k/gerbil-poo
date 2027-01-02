@@ -517,6 +517,43 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "ltuo-retroactive-generics-family-contracts-and-plain-object",
+      "domain": "retroactive-generics-family-contracts-and-plain-object",
+      "roots": [
+        "mop/methods/retroactive.ss",
+        "mop/methods/families.ss",
+        "mop/methods/family-contracts.ss",
+        "object/representation.ss",
+        "object/slot-observation.ss",
+        "object/slot-layout.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(interface PooOpenGenericSuite",
+        "(interface PooClosedGenericSuite",
+        "(def (suite-extend (suite : object) (spec : RetroMethodSpec) name: (name #f))",
+        "(def (suite-close-eager (suite : object))",
+        "(def (suite-close-lazy (suite : object))",
+        "(def (suite-invoke (closed : object) (op : :symbol) . args)",
+        "(defrules defopen-suite ()",
+        "(defrules extend-open-suite ()",
+        "(def (compute-family-mixin-flatten (self : object) (parents : :list)) => :list",
+        "(def (family-single-inheritance? (fam : object)) => :boolean",
+        "(def (family-tree-dag? (fam : object)) => :boolean",
+        "(def (family-monotonic? (fam : object)) => :boolean",
+        "(let (last desc.last-member)",
+        "(interface PooFamilyContract",
+        "(def (family-conforms? (contract : object) (fam : object)) => :boolean",
+        "(def (family-matches-beta-suffix? (fam : object)) => :boolean",
+        "(def (family-matches-newspeak-mixins? (fam : object)) => :boolean",
+        "(def (%make-plain-object supers (slots :- %specifications) (defaults :- %specifications)) => object",
+        "(def (make-slot-read/7 receiver key revision instance value dependencies current?) => slot-read",
+        "(def (sort-admit-shape-names (names : :list)) => :list"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -548,7 +585,8 @@
             "ltuo-method-combination-protocol-and-optimizations",
             "ltuo-subjective-effects-orthogonal-and-epoch-cache",
             "ltuo-generalized-specializers-direct-call-next-and-plain-chain",
-            "ltuo-families-dictionaries-combinators-and-fast-caches"
+            "ltuo-families-dictionaries-combinators-and-fast-caches",
+            "ltuo-retroactive-generics-family-contracts-and-plain-object"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -570,7 +608,8 @@
             "g-ltuo-method-combination-protocol-and-optimizations",
             "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
             "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
-            "g-ltuo-families-dictionaries-combinators-and-fast-caches"
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches",
+            "g-ltuo-retroactive-generics-family-contracts-and-plain-object"
           ]
         },
         {
@@ -595,7 +634,8 @@
             "g-ltuo-method-combination-protocol-and-optimizations",
             "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
             "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
-            "g-ltuo-families-dictionaries-combinators-and-fast-caches"
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches",
+            "g-ltuo-retroactive-generics-family-contracts-and-plain-object"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

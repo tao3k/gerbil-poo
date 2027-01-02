@@ -88,19 +88,19 @@
        #'(prototype-map (list (cons 'slot expr) ...) policy: 'compact)))))
 
 (defrule (object/init self super slots ((default-slot default-value) ...) (slot slotspec ...) ...)
-  (make-object
-   supers: super
-   slots: (%with-shared-slot-bindings slots (slot-self)
-            (object/slots-map
-              (slot (object/slot-spec %with-shared-slots slot-self self slots slot slotspec ...)) ...))
-   defaults: (object/defaults-map (default-slot default-value) ...)))
+  (%make-plain-object
+   super
+   (%with-shared-slot-bindings slots (slot-self)
+     (object/slots-map
+       (slot (object/slot-spec %with-shared-slots slot-self self slots slot slotspec ...)) ...))
+   (object/defaults-map (default-slot default-value) ...)))
 
 (defrule (object/init/no-scope self super ((default-slot default-value) ...) (slot slotspec ...) ...)
-  (make-object
-   supers: super
-   slots: (object/slots-map
-            (slot (object/slot-spec/no-scope self slot slotspec ...)) ...)
-   defaults: (object/defaults-map (default-slot default-value) ...)))
+  (%make-plain-object
+   super
+   (object/slots-map
+     (slot (object/slot-spec/no-scope self slot slotspec ...)) ...)
+   (object/defaults-map (default-slot default-value) ...)))
 
 (defrules object/slot-spec (=> =>.+ lexical-slot-value literal-slot-value)
   ((_ scope slot-self self slots slot lexical-slot-value value)
