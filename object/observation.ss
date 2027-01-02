@@ -440,7 +440,8 @@
         ;; Explicit instance writes are values, never inferred computed traces.
         (let* ((overrides self.%overrides)
                (override (and overrides (hash-ref overrides slot absent-value))))
-          (and (not (eq? override absent-value))
+          (and overrides
+               (not (eq? override absent-value))
                (eq? value override)
                (let (read (object-record-read self slot value '()))
                  (hash-put! table slot read) read)))))

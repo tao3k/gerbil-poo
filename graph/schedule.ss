@@ -85,7 +85,7 @@
 (def declared-rows-access (cons 'declared-rows 'access))
 (defstruct %row-source ((authorize :- :procedure)) final: #t)
 (defstruct %packed-rows
-  ((names :- :vector) buckets (offsets :- :u32vector) (targets :- :u32vector) (direction :- :symbol))
+  ((names :- :vector) buckets (offsets :- :u32vector) (targets :- :u32vector) (direction :- :fixnum))
   final: #t)
 
 (def (%decode-ordinal-row (names :- :vector) (offsets :- :u32vector) (targets :- :u32vector) (owner :- :fixnum))
