@@ -1,5 +1,4 @@
 ;;; Intentionally failing PBT checks; run explicitly through the standard CLI.
-(export failing-properties-test)
 (import :std/test
  (prefix-in :clan/poo/support/testing typed.)
  (only-in :clan/poo/mop/prototype Type. define-type)
@@ -8,6 +7,8 @@
  (prefix-in :clan/poo/testing/property/generator g.)
  (prefix-in :clan/poo/testing/property p.)
  (prefix-in :clan/poo/testing/property/test pbt.))
+
+(export failing-properties-test)
 ;; A fixed scalar domain isolates refusal classes from random distribution.
 (def domain (p.make-specification exact-integer? abs))
 ;; Dependent shrinking preserves the relation while naming both reduced values.

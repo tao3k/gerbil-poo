@@ -8,14 +8,14 @@
 ;; NB: not safe for side-channels, do not use to compute with cryptographic secrets!
 ;; NB: also not particularly optimized at this point, but should get the project off the ground.
 
-(export #t)
-
 (import
   :std/error
   :std/iter
   :std/number/misc
   (only-in ../support/base undefined)
   ../object ../mop/prototype ../brace ../number ../type)
+
+(export #t)
 
 
 ;; TODO: refactor into two things, one for generic Galois extension, another specialized for GL(q).
@@ -91,7 +91,7 @@
               (vector-set! v i rr)
               (loop qq (1+ i))))))))
 
-(def (F_q p n xn)
+(def (F_q (p : :integer) (n : :integer) xn)
   {(:: @ [F_q.]) .p: p .n: n .xn: xn})
 
 ;; For p=2, n>=1, represent elements with integers rather than vectors of bits

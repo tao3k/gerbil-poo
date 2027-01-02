@@ -1,7 +1,5 @@
 ;;; Simple instance of the table interface: a wrapper for clan/pure/dict/rationaldict
 
-(export #t)
-
 (import
   (only-in ../support/base λ number-comparer)
   (only-in ../support/rationaldict
@@ -14,6 +12,8 @@
   (only-in ../brace @method)
   (only-in ../mop/prototype define-type Any raise-type-error)
   (only-in ../table Set<-Table. methods.table table-key-space table-comparer table-ordered-cursor))
+
+(export #t)
 
 (define-type (RationalDict. @ [methods.table] Value)
    ;; This backend's tree operations are payload-parametric and retain key equality.

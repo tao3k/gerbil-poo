@@ -1,22 +1,29 @@
+;;; -*- Gerbil -*-
 ;;; Graph properties and scale accounting through the existing POO APIs.
-(export graph-algorithms-test main small-reachability-study compact-study shared-cyclic-study)
-(import :std/test :std/iter :clan/poo/object :clan/poo/mop
-        (only-in :std/error Error? Error-message Error-irritants UnboundKeyError?)
-        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
-        (only-in :gerbil/runtime/interface interface-instance-object)
+(import (only-in :gerbil/runtime/gambit string->uninterned-symbol)
         (only-in :gerbil/runtime/hash symbol-hash-table? HashTable::interface)
+        (only-in :gerbil/runtime/interface interface-instance-object)
         (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
         (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
-        :clan/poo/type :clan/poo/number (prefix-in :clan/poo/testing/type typed.)
-        (only-in :clan/poo/support/testing require-property-passed)
-        (only-in :clan/poo/support/index %make-ordinal-buckets %ordinal-bucket-ref)
-        (rename-in (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics) (measure raw-measure))
+        (only-in :std/error Error? Error-message Error-irritants UnboundKeyError?)
+        :std/iter
         (only-in :std/list/list filter foldl find take append-map delete-duplicates/hash)
-        (prefix-in :clan/poo/graph/schedule graph.)
+        :std/test
+        (rename-in (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics) (measure raw-measure))
+        (prefix-in :clan/poo/graph/component/revision component.)
         (prefix-in :clan/poo/graph/computation code.)
         (prefix-in :clan/poo/graph/scc scc.)
+        (prefix-in :clan/poo/graph/schedule graph.)
+        :clan/poo/mop
+        :clan/poo/number
+        :clan/poo/object
         (prefix-in :clan/poo/recursive/topology topology.)
-        (prefix-in :clan/poo/graph/component/revision component.))
+        (only-in :clan/poo/support/index %make-ordinal-buckets %ordinal-bucket-ref)
+        (only-in :clan/poo/support/testing require-property-passed)
+        (prefix-in :clan/poo/testing/type typed.)
+        :clan/poo/type)
+
+(export graph-algorithms-test main small-reachability-study compact-study shared-cyclic-study)
 ;; Graph receipts use the existing paired-study allocation admission rule.
 ;; Only the post-timer projection changes; workload, clocks and GC stay intact.
 (def (measure thunk repetitions (collect? #f))
@@ -261,7 +268,7 @@
 (def (change-matches? before after)
   (equal? (membership-oracle before after) (topology.changed-members before after)))
 (def (group-partition groups)
-  (def keys (append-map reverse groups))
+  (def keys (append-map identity groups))
   (def rows (make-hash-table-eq))
   (for (members groups)
     (for ((key members) (next (append (cdr members) (list (car members)))))

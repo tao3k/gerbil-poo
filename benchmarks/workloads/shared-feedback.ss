@@ -1,5 +1,4 @@
 ;;; Shared quota → cross-service feedback ring → joint approval and fresh revision.
-(export base prepare-services admit report revise)
 (import (only-in :std/number/misc uint?)
         ../../object
         ../../mop
@@ -13,6 +12,8 @@
         (prefix-in (only-in ../../mop/generalized-prototype cook-fields) gp.)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in ../../mop/methods/combination around prepare-standard primary) combination.))
+
+(export base prepare-services admit report revise)
 ;; Two service groups share one computed quota, approval and independent audit.
 (def base (vector 0 (vector 0 0) (vector 0 0) #f 'audit))
 ;; Both service groups depend on this same raw quota node, not copied policy reads.

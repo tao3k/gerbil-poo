@@ -1,9 +1,10 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export catalog-inference-test declarative-metadata-test generalized-declaration-test meta-prototype-test recursive-declaration-test)
 (import
   :std/test
   :std/error
+  :std/iter
+  (only-in :std/values first-value)
   :clan/poo/object
   :clan/poo/mop
   :clan/poo/number
@@ -14,8 +15,6 @@
   (only-in :clan/poo/types/optional-validation call-with-current-catalogs)
   (only-in :clan/poo/object/slot-observation call-with-slot-read-observer slot-read-receiver slot-read-key)
   (prefix-in :clan/poo/t/fixtures/signature-service signature.)
-  :std/iter
-  (only-in :std/values first-value)
   (prefix-in :clan/poo/mop/declarative-metadata metadata.)
   (prefix-in :clan/poo/mop/methods/dispatch multimethod.)
   (prefix-in :clan/poo/mop/methods/extension dispatch-extension.)
@@ -31,6 +30,8 @@
   :clan/poo/recursive/declaration
   (prefix-in :clan/poo/recursive/evaluation recursive.)
   (prefix-in :clan/poo/t/fixtures/recursive-metaprotocol recursive-declaration.service.))
+
+(export catalog-inference-test declarative-metadata-test generalized-declaration-test meta-prototype-test recursive-declaration-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (catalog-inference-test)

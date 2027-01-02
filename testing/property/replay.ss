@@ -1,9 +1,13 @@
 ;;; Portable counterexamples are data with application-owned codec identity.
-(export make-codec codec? write-counterexample read-counterexample)
 (import :std/error :std/iter (only-in :std/vector/vector vector-fold/index)
         ../property (only-in ./generator live? with-sources with-generation-check))
+
+(export make-codec codec? write-counterexample read-counterexample)
 ;; The codec owns format/specification/generator identity and bounded data admission.
-(defstruct replay-codec (identity encode decode current nodes depth) final: #t constructor: :init!)
+(defstruct replay-codec
+  (identity (encode :- :procedure) (decode :- :procedure) (current :- :procedure)
+   (nodes :- :integer) (depth :- :integer))
+  final: #t constructor: :init!)
 ;; Capture codec identity as finite data rather than retaining a mutable caller key.
 (defmethod {:init! replay-codec}
   (lambda (self identity encode decode current nodes depth)
@@ -14,15 +18,16 @@
     (set! (replay-codec-identity self) (copy-data identity nodes depth))
     (set! (replay-codec-encode self) encode) (set! (replay-codec-decode self) decode)
     (set! (replay-codec-current self) current)))
+(seal-class! replay-codec::t)
 ;; Recognize codec records without inspecting callbacks or mutable sources.
-(def codec? replay-codec?)
+(defalias codec? replay-codec?)
 ;; Application identities should include format, specification and generator revisions.
 (def (make-codec identity (encode : :procedure) (decode : :procedure)
-                 current?: (current (lambda () #t)) nodes: (nodes 4096) depth: (depth 64))
+                 current?: (current (lambda () #t)) nodes: (nodes 4096) depth: (depth 64)) => replay-codec
   (make-replay-codec identity encode decode current nodes depth))
 ;; Bound and copy proper/improper data trees; cycles consume fuel and are refused.
 ;; Reader allocation itself stays under the existing process heap/time guard.
-(def (copy-data datum nodes depth)
+(def (copy-data datum (nodes :- :integer) (depth :- :integer))
   (def remaining nodes)
   ;; Nodes and compact payload units spend the same invocation-owned allowance.
   (def (charge! amount)
@@ -56,7 +61,7 @@
   (copy datum depth))
 ;; Both codec and application provenance bracket each stage. Guards are the
 ;; existing pure Boolean observers; exceptions retain their original identity.
-(def (with-codec codec action (current (lambda () #t)))
+(def (with-codec (codec :- replay-codec) (action :- :procedure) (current (lambda () #t)))
   ;; The shared observer contract distinguishes malformed replies from retirement.
   ;; Preserve codec-first refusal before observing the application context.
   (def (check)
@@ -76,7 +81,7 @@
 ;; The port boundary is not a transaction: an I/O failure may leave partial bytes.
 ;; Explicit invocation authority joins existing per-stage checks without becoming
 ;; codec identity, serialized data or a persistent owner on another report.
-(def (write-counterexample (report :~ report?) (codec :~ codec?) (port :~ output-port?)
+(def (write-counterexample (report :~ report?) (codec : replay-codec) (port :~ output-port? :- :port)
                           current?: (guard : :procedure := (lambda () #t)))
   (unless (eq? (report-status report) 'failed) (error "failed property report required"))
   (def (current) (and (live? guard) (report-current? report)))
@@ -93,7 +98,7 @@
 ;; Source preflight precedes reading. Identity admission precedes decoding or
 ;; property callbacks; each later stage retains its own currentness boundary.
 ;; Argument contracts reject malformed requests before reading or decoding.
-(def (read-counterexample (codec :~ codec?) (port :~ input-port?)
+(def (read-counterexample (codec : replay-codec) (port :~ input-port? :- :port)
                           (specification :~ specification?) (property : :procedure)
                           policy: (policy :~ policy? := (make-policy)))
   ;; Reject stale preparation before consuming a caller-owned input. A read or

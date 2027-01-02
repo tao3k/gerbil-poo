@@ -1,8 +1,9 @@
-(export release-control-test)
 (import (only-in :std/test test-suite test-case check check-equal?)
         (only-in :clan/poo/object .o .get .mix)
         (only-in :clan/poo/graph/cyclic-publication version-view probe failure-stage)
-        "../../release-control/policy.ss")
+        ../../release-control/policy)
+
+(export release-control-test)
 
 (def candidate
   (.o artifact: 'build-42 requested-by: 'release-bot

@@ -1,6 +1,9 @@
 ;;; Seeded service checks combine nested callbacks, optional and keyword defaults.
-(export inspection-request-test prepared-service-tests failure-preparation-test signature-preparation-test service-admission-tests RetiredCallServiceType retired-call-target retired-call-view retired-call-callback retired-call-action staged-service-action catalog-service-type checked-operation-action callback-service-action specialized-action selected-declarations selected-action Callback ServiceSignature service checked-service service-property service-tests)
-(import (only-in ../../types/function-signature decode-arguments) (prefix-in ../../testing/property property.) :std/test :std/error :std/iter
+(import :std/test
+        :std/error
+        :std/iter
+        (only-in ../../types/function-signature decode-arguments)
+        (prefix-in ../../testing/property property.)
         (only-in ../../testing/generation-graph generation-refusal? refuse-generation)
         (prefix-in :clan/poo/testing/property/generator core.)
         ../../object
@@ -27,6 +30,8 @@
                    descriptor-service-action signature-request-action
                    signature-service-declarations) service.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export inspection-request-test prepared-service-tests failure-preparation-test signature-preparation-test service-admission-tests RetiredCallServiceType retired-call-target retired-call-view retired-call-callback retired-call-action staged-service-action catalog-service-type checked-operation-action callback-service-action specialized-action selected-declarations selected-action Callback ServiceSignature service checked-service service-property service-tests)
 
 ;; Function values require explicit semantic generation: arbitrary procedures
 ;; cannot be synthesized from recognition alone. This fixture generates identity.
@@ -56,7 +61,7 @@
 ;; are refreshed: its ORIGINAL field selection must own the resulting signature.
 ;; No method body runs while this nested catalog is assembled/admitted.
 (def (selected-declarations instance run-path operation)
-  (using (operation :~ procedure?)
+  (using (operation : :procedure)
     ;; Share the established typed fragment/standard combination pipeline.
     (def (fragment name path body)
       (def signature (instance-signature instance (lambda (_) [['Service]]) []

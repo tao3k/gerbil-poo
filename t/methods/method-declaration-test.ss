@@ -1,10 +1,11 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export method-combination-test method-declaration-test multimethod-test typed-method-declaration-test)
 (import
   :std/test
   :std/iter
   (only-in :std/values first-value)
+  :std/error
+  (only-in :std/list/list-builder with-list-builder)
   :clan/poo/object
   :clan/poo/support/option
   (only-in :clan/poo/number Integer)
@@ -16,7 +17,6 @@
   (prefix-in :clan/poo/mop/generic-family family.)
   (prefix-in :clan/poo/benchmarks/workloads/service-combination combined.)
   (prefix-in :clan/poo/benchmarks/workloads/service-bundle bundle.)
-  :std/error
   :clan/poo/mop
   (only-in :clan/poo/type Any Bool Object define-type)
   :clan/poo/brace
@@ -26,9 +26,10 @@
   :clan/poo/recursive/declaration
   (prefix-in :clan/poo/mop/prototype-composition proto.)
   (prefix-in :clan/poo/benchmarks/workloads/declared-methods service.)
-  (only-in :std/list/list-builder with-list-builder)
   (prefix-in :clan/poo/mop/methods/dispatch multimethod.)
   (prefix-in :clan/poo/mop/methods/extension dispatch-extension.))
+
+(export method-combination-test method-declaration-test multimethod-test typed-method-declaration-test)
 
 ;; Give method-combination-test its own compiler function and private fixture scope.
 (def (make-method-combination-test)

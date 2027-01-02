@@ -5,20 +5,20 @@
 
 ;;; Public POO metaobject protocol.
 
-(import (except-in "mop/prototype.ss" .defclass .defgeneric)
-        (rename-in (only-in "mop/prototype.ss" .defclass .defgeneric)
+(import (except-in ./mop/prototype .defclass .defgeneric)
+        (rename-in (only-in ./mop/prototype .defclass .defgeneric)
                    (.defclass .defprototype-class)
                    (.defgeneric .defreceiver-generic))
-        "mop/clos/types.ss" "mop/clos/objects.ss" "mop/clos/generic-evolution.ss" "mop/clos/classes.ss"
-        "mop/clos/model.ss"
-        "mop/clos/evolution.ss" "mop/clos/lifecycle.ss" "mop/clos/reflection.ss" "mop/clos/dispatch.ss"
-        "mop/clos/load-form.ss" "mop/clos/profile.ss"
-        (except-in "mop/clos/syntax.ss" .defclass .defgeneric)
-        (rename-in (only-in "mop/clos/syntax.ss" .defclass .defgeneric)
+        ./mop/clos/types ./mop/clos/objects ./mop/clos/generic-evolution ./mop/clos/classes
+        ./mop/clos/model
+        ./mop/clos/evolution ./mop/clos/lifecycle ./mop/clos/reflection ./mop/clos/dispatch
+        ./mop/clos/load-form ./mop/clos/profile
+        (except-in ./mop/clos/syntax .defclass .defgeneric)
+        (rename-in (only-in ./mop/clos/syntax .defclass .defgeneric)
                    (.defclass .defclos-class)
                    (.defgeneric .defclos-generic)))
 
-(export (except-out (import: "mop/prototype.ss")
+(export (except-out (import: ./mop/prototype)
                     .defclass .defgeneric .defprototype-class .defreceiver-generic
                     Any Bool Object MonomorphicObject. MonomorphicObject ObjectObject
                     Function. Function CaseFunction Fun

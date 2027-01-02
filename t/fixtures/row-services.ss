@@ -1,5 +1,4 @@
 ;;; Closed recursive service trees with inferred row extensions and FUN admission.
-(export Tree ServiceType service-expression admit-service shared-service publish-service)
 (import (only-in ../../type Object Function) ../../object
         ../../mop
         ../../types/relation
@@ -7,6 +6,8 @@
         ../../types/object-contract
         (runtime: :clan/poo/benchmarks/workloads/polymorphic-services)
         (prefix-in (only-in ../../benchmarks/workloads/polymorphic-services publish-service) publication.))
+
+(export Tree ServiceType service-expression admit-service shared-service publish-service)
 ;; A finite guarded approximation accepts leaves with no children. Three unfoldings
 ;; bound observations without tying a host recursive descriptor knot.
 (def Tree '(Mu Node 3 (Object ((value UInt) (adjust (Function (UInt) (Integer)))

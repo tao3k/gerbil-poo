@@ -1,6 +1,7 @@
 ;;; Scoped independent coordinators share an owner but not worker-scope counters.
-(export call-with-coordinators)
 (import :std/sync/channel :std/sync/threads (only-in :std/list/list delete-duplicates/hash))
+
+(export call-with-coordinators)
 ;; Each named operation receives exchange: send one checkpoint and await a
 ;; one-shot reply. observe receives next, which skips completed operations and
 ;; invokes its handler with coordinator name, payload and reply procedure.

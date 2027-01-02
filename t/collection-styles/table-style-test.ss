@@ -1,11 +1,11 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export set-style-test table-receiver-test table-style-test)
 (import
   :std/test
   :std/error
   :std/iter
   :std/interface
+  :std/sync/channel
   (only-in :clan/poo/brace @@method)
   :clan/poo/object
   :clan/poo/mop
@@ -16,8 +16,9 @@
   :clan/poo/support/option
   (only-in :clan/poo/trie SimpleTrie SimpleTrieSet TrieSet.)
   (only-in :clan/poo/t/table-testing alist-table)
-  (prefix-in :clan/poo/t/fixtures/service-collection service.)
-  :std/sync/channel)
+  (prefix-in :clan/poo/t/fixtures/service-collection service.))
+
+(export set-style-test table-receiver-test table-style-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (set-style-test)

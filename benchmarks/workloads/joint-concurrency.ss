@@ -1,6 +1,7 @@
 ;;; Bounded Gerbil thread composition for already-approved joint receipts.
-(export install-concurrently)
 (import (prefix-in ./joint-workers workers.))
+
+(export install-concurrently)
 ;; Standard channels form a ready/release rendezvous AFTER all approval calls.
 ;; before-release may coordinate declared external changes while workers wait;
 ;; it must return locally. Results retain completion order, not input order.

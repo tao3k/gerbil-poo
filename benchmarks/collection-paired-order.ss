@@ -1,11 +1,12 @@
 ;;; Ordered collection and publication workloads.
-(export workload order-workload order-shape-work)
 (import :std/iter :clan/poo/object
         :clan/poo/mop :clan/poo/number :clan/poo/type :clan/poo/table :clan/poo/table/rationaldict
         (only-in :clan/poo/support/base number-comparer)
         :clan/poo/support/option
         (only-in :clan/poo/fun Wrapper. IdWrap)
         (only-in :clan/poo/trie SimpleTrie Trie.))
+
+(export workload order-workload order-shape-work)
 
 ;; Every variant consumes the same admitted source, delta and exact sum oracle.
 ;; Factory setup is measured in cold; other phases retain their declared setup.

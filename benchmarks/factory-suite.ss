@@ -1,6 +1,7 @@
 ;;; Native source-bound I/O study; no Lean checkout or custom timing interpreter.
+(import (prefix-in ./metadata-paired-suite paired.) ./factory-cases)
+
 (export main read-study)
-(import (prefix-in "metadata-paired-suite.ss" paired.) "factory-cases.ss")
 ;; Run one fixed complete study and restore the previous driver configuration.
 (def (main binary timeout output)
   (paired.with-study specification (lambda () (paired.main binary timeout output))))

@@ -1,8 +1,9 @@
-(export metadata-paired-test)
 (import :std/test :std/iter :clan/poo/benchmarks/closure-measure
         (prefix-in :clan/poo/benchmarks/metadata-paired-cases study.)
         (only-in :clan/poo/benchmarks/metadata-paired-suite check-study expected-order)
         (only-in :clan/poo/benchmarks/metadata-paired-benchmark workload))
+
+(export metadata-paired-test)
 ;; Synthetic admission controls only; these are never published measurements.
 ;; Synthetic current-identity admission fixture, never performance evidence.
 ;; Its binary identity intentionally points to a small source file used only in tests.

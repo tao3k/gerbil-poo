@@ -1,15 +1,15 @@
 #!/usr/bin/env -S gxi -:max-heap=2G,debug=q
+;;; -*- Gerbil -*-
 ;;; Standard package declaration; Gerbil owns inputs, dependencies and freshness.
-(export main project-build-source)
-(import :std/build-script (only-in :std/source this-source-file)
+(import :std/build-script
         (only-in :std/make include-gambit-sharp)
         (only-in "support/compile-jobs.ss" call-with-build-jobs))
+
+(export main)
+
 ;; Preserve the established compiler backend bound in the official entry.
 (let (options (getenv "GAMBOPT" #f))
   (setenv "GAMBOPT" (string-append (if options (string-append options ",") "") "max-heap=2G,debug=q")))
-;; Use the package root for benchmark build specs that include sibling modules.
-(def project-build-file (this-source-file))
-(defrules project-build-source () ((_ . _) project-build-file))
 
 ;; Declare library modules without hardcoding C compiler flags; downstream
 ;; consumers and Gambit own C optimization and host-splitting policy.
@@ -64,6 +64,7 @@
     "mop/clos/classes"
     "mop/clos/declaration-ir"
     "mop/clos/declaration-ir-core"
+    "mop/clos/invocation"
     "mop/clos/dispatch"
     "mop/clos/evolution"
     "mop/clos/funcs"
@@ -78,9 +79,12 @@
     "mop/clos/method-combination-declaration-ir"
     "mop/clos/model"
     "mop/clos/profile"
+    "mop/clos/publication"
     "mop/clos/objects"
     "mop/clos/reflection"
     "mop/clos/syntax"
+    "mop/clos/descriptors"
+    "mop/clos/cache"
     "mop/clos/types"
     "mop"
     "types/parameters"
@@ -88,7 +92,17 @@
     "types/relation"
     "types/prototype-types"
     "mop/methods/combination"
+    "mop/methods/protocol"
+    "mop/methods/conventions"
+    "mop/methods/effects"
     "mop/methods/dispatch"
+    "mop/methods/specializers"
+    "mop/methods/subjective"
+    "mop/methods/orthogonal"
+    "mop/methods/families"
+    "mop/methods/family-contracts"
+    "mop/methods/dictionaries"
+    "mop/methods/retroactive"
     "mop/methods/extension"
     "mop/declarative-metadata"
     "types/validation"
@@ -143,8 +157,9 @@
     ,(library-module "trie" ["trie/representation.ss" "trie/changes.ss" "trie/protocol.ss" "trie/types.ss"])
     ,(library-module "type"
       ["types/sequences.ss" "types/scalar-codecs.ss" "types/combinations.ss"
-       "types/pairs.ss" "types/optional.ss" "types/associative.ss" "types/sum.ss"
-       "types/gerbil-types.ss"])))
+       "types/pairs.ss" "types/optional.ss" "types/associative.ss"
+       "types/nominal.ss" "types/optics.ss" "types/record.ss"
+       "types/sum.ss" "types/interfaces.ss"])))
 
 (def build
   (let ()

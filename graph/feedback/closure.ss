@@ -1,9 +1,10 @@
 ;;; Controlled cyclic component equations on one comparable wider raw carrier.
+(import (only-in ../../support/base %with-application-table-seeds) ../../object ../../mop/prototype ../../mop/lens-laws ../../mop/generalized-declaration ../../mop/generalized-closure
+        (prefix-in (only-in ../../fun Observation.) fun.))
+
 (export feedback-closure-action publish-feedback feedback-equation-failure? feedback-equation-failure-name
         feedback-revision-action publish-feedback-revision
         feedback-approval-failure? feedback-approval-failure-kind)
-(import (only-in ../../support/base %with-application-table-seeds) ../../object ../../mop/prototype ../../mop/lens-laws ../../mop/generalized-declaration ../../mop/generalized-closure
-        (prefix-in (only-in ../../fun Observation.) fun.))
 ;; A whole assembled fixed point may hide cancelling overlapping contributions.
 ;; Preserve the declared name of a component whose independent equation refuses.
 (defstruct feedback-equation-failure (name) final: #t)
@@ -26,7 +27,7 @@
 ;; Each fragment denotes a complete component equation; intentional same-focus
 ;; incremental method contributions belong INSIDE one component or its cooking.
 ;; Pure callbacks/immutable raw data and explicit registered sources are premises.
-(def (feedback-closure-action prepared base budget checks: (checks []))
+(def (feedback-closure-action prepared base budget checks: (checks [])) => :procedure
   (lambda (seed)
     (with-fragment-sources prepared (lambda ()
       (def automatic (%with-application-table-seeds (lambda () (map (lambda (part)
@@ -47,12 +48,12 @@
 
 ;; Approval refusal carries no speculative raw/cooked candidate. Non-Boolean
 ;; results are distinct from an actual Boolean refusal; neither authorizes publication.
-(defstruct feedback-approval-failure (kind) final: #t)
+(defstruct feedback-approval-failure ((kind :- :symbol)) final: #t)
 ;; Reader input is the old receipt (or #f initially). Its immutable raw is only a
 ;; search seed: every revised fixed point/residual and joint approval runs afresh.
 ;; Register approval dependencies in the preparation or supplied lens-check sources.
 ;; All such sources remain guarded until approval has consumed the exact candidate.
-(def (feedback-revision-action prepared base budget admit checks: (checks []))
+(def (feedback-revision-action prepared base budget admit checks: (checks [])) => :procedure
   (unless (procedure? admit) (error "joint feedback admission procedure required"))
   (lambda (old)
     (unless (or (not old) (closed-fragments? old)) (error "old feedback receipt or #f required"))

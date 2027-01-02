@@ -1,11 +1,11 @@
-(export main point-index-study functional-construction-study)
-
 (import
   :gerbil/runtime/gambit
   :std/format
   :std/iter
   :clan/poo/object :clan/poo/object/prototype-map
-  (prefix-in "closure-measure.ss" sample.))
+  (prefix-in ./closure-measure sample.))
+
+(export main point-index-study functional-construction-study)
 
 ;; Complete cold construction/read operations per observed sample.
 (def cold-repetitions 500)

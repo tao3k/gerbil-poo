@@ -1,7 +1,8 @@
-(export feedback-revision-test)
 (import :std/test :clan/poo/object :clan/poo/mop :clan/poo/brace :clan/poo/mop/generalized-closure
         :clan/poo/graph/feedback/closure :clan/poo/mop/lens-laws (prefix-in :clan/poo/benchmarks/workloads/shared-feedback service.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export feedback-revision-test)
 ;; Shared dependency invalidation, cross-service feedback and exact-candidate approval.
 (def feedback-revision-test
   (test-suite "shared cyclic feedback and cross-service revision"

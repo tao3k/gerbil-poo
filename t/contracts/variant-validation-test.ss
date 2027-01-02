@@ -1,11 +1,12 @@
 ;;; Recursive Pair/Map/Sum/Union validation and bound routing publication.
-(export variant-validation-test)
 (import :std/test :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/types/object-contract
         (only-in :clan/poo/type Pair Map Sum Union Or List String Type. validate Bool TypeError? Function Fun element? Any)
         (prefix-in :clan/poo/t/fixtures/variant-publication routing.)
         (prefix-in :clan/poo/benchmarks/workloads/object-contracts service.)
         (prefix-in :clan/poo/benchmarks/workloads/contract-publication publication.)
         (prefix-in :clan/poo/mop/declarative-metadata metadata.))
+
+(export variant-validation-test)
 
 ;; Application-owned admission remains independent of subject/context binding.
 (def Call

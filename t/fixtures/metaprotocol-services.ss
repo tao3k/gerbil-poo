@@ -1,5 +1,4 @@
 ;;; Self-hosted declaration expansion followed by shared service publication.
-(export make-service-expander service-action report)
 (import ../../object
         ../../mop
         ../../number
@@ -9,6 +8,8 @@
         ../../object/declaration
         (runtime: :clan/poo/fun)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export make-service-expander service-action report)
 ;; One property expands nonlocally into its public slot/getter and private revision
 ;; annotation. Ordinary metadata carries the current context; no slot body runs here.
 (def (property-declarations context form inherited)

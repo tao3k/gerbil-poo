@@ -1,24 +1,43 @@
+;;; -*- Gerbil -*-
 ;;; A checked Reader workflow reuses access-site mappings across shared inheritance.
-(export entry-arguments slot-revision-workflow)
-(export entry-recovery-workflow symbolic-read-workflow batch-shape-workflow seed-request-workflow closure-invalidation-workflow)
-(export cycle-diagnostic-workflow layout-admission-workflow dependency-service dependency-workflow)
+(import (only-in :gerbil/runtime/gambit string->uninterned-symbol)
+        (prefix-in (only-in :gerbil/runtime/mop slot-ref) runtime.)
+        :std/error
+        :std/iter
+        (only-in :std/list/list map-in-order)
+        (runtime: :clan/poo/fun)
+        (prefix-in (only-in :clan/poo/fun Observation.) fun.)
+        (only-in ../../io module-action)
+        ../../mop
+        ../../number
+        ../../object
+        ../../object/prototype-map
+        (only-in ../../object/reflection read-slot write-slot!)
+        ../../object/slot-layout
+        (only-in ../../object/slot-observation
+                 %call-with-recorded-slot-reads call-with-slot-read-observer
+                 slot-read-key slot-read-receiver)
+        (only-in ../../object/state invalidate-state!)
+        (only-in ../../type Object TypeError? Fun Bool)
+        ../../types/object-contract
+        (prefix-in ../../types/object-contract contract.))
+
+(export entry-arguments slot-revision-workflow
+        entry-recovery-workflow symbolic-read-workflow batch-shape-workflow
+        seed-request-workflow closure-invalidation-workflow
+        cycle-diagnostic-workflow layout-admission-workflow
+        dependency-service dependency-workflow
+        shape-prune-workflow shape-growth-workflow
+        value-store-redemand-workflow value-store-observation-workflow value-storage-workflow
+        Service ValidService expanded-service checked-total-action checked-kernel-action
+        service-workflow removal-workflow reflection-workflow override-workflow
+        composition-workflow catalog-workflow admission-workflow symbolic-edit-workflow
+        declaration-source-workflow declaration-type-workflow topology-workflow
+        replay-workflow entry-workflow main joint-main)
+
 ;; A dynamically selected entry retains all arguments and return values, including
 ;; checked Function payloads and false, without changing their identities.
 (def (entry-arguments . arguments) (apply values arguments))
-(export shape-prune-workflow shape-growth-workflow value-store-redemand-workflow value-store-observation-workflow value-storage-workflow Service ValidService expanded-service checked-total-action checked-kernel-action service-workflow removal-workflow reflection-workflow override-workflow composition-workflow catalog-workflow admission-workflow symbolic-edit-workflow declaration-source-workflow declaration-type-workflow topology-workflow replay-workflow entry-workflow main joint-main)
-(import (only-in ../../type Object TypeError? Fun Bool)
-        (only-in :gerbil/runtime/gambit string->uninterned-symbol) :std/error (only-in ../../object/slot-observation %call-with-recorded-slot-reads slot-read-key) (only-in ../../object/reflection read-slot write-slot!) (only-in :std/list/list map-in-order) :std/iter ../../object
-        ../../object/prototype-map
-        (only-in ../../object/state invalidate-state!)
-        ../../mop
-        ../../number
-        ../../object/slot-layout
-        ../../types/object-contract
-        (only-in ../../io module-action)
-        (only-in ../../object/slot-observation call-with-slot-read-observer slot-read-key slot-read-receiver)
-        (prefix-in ../../types/object-contract contract.)
-        (runtime: :clan/poo/fun)
-        (prefix-in (only-in :clan/poo/fun Observation.) fun.))
 
 ;; One explicit application repair resumes the SAME Reader action. FUN preserves
 ;; every returned payload in a vector; repair/second-attempt errors propagate.
@@ -249,7 +268,7 @@
 ;; C3/refinement/FUN pipeline. Capacity selects offset history only, never approval.
 (def (service-workflow width layout: (layout? #f) reshape?: (reshape? #f)
   shapes: (shapes 1) variants: (variants []))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (variants :~ list?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (variants : :list))
     (let* ((recipe (.cc Service tariff: 3))
            (receivers (if (null? variants)
              (for/collect (n (in-range width)) (.o inherit: [recipe] capacity: n))
@@ -332,7 +351,7 @@
 ;; argument admits an existing whole-specification replacement for paired costs;
 ;; production callers use .removeslot!, with no alternate cache or slot engine.
 (def (removal-workflow width remove: (remove .removeslot!) policy: (policy 'tree))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (remove :~ procedure?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (remove : :procedure))
     (let* ((callback (lambda (x) (+ x 1)))
            (auxiliary (for/collect (n (in-range width))
              (cons (string->symbol (string-append "aux-" (number->string n))) ($constant-slot-spec n))))
@@ -366,7 +385,7 @@
 ;; Borrowed internal enumeration still crosses the same names observation and
 ;; checked Reader boundary; inspection is a normal alist consumer, not a loader.
 (def (reflection-workflow width inspect: (inspect .alist) slots: (slots '()))
-  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (inspect :~ procedure?) (slots :~ list?))
+  (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (inspect : :procedure) (slots : :list))
     (let* ((callback (lambda (x) (+ x 1)))
            (extra (for/collect (n (in-range width))
              (cons (string->symbol (string-append "visible-" (number->string n))) ($constant-slot-spec n))))
@@ -414,7 +433,7 @@
 ;; SAME refinement/FUN/IO revision/refusal/retry pipeline above.
 (def (composition-workflow width compose: (compose .+) policy: (policy 'tree))
   (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0))))
-          (compose :~ procedure?) (policy :~ (one-of tree compact)))
+          (compose : :procedure) (policy :~ (one-of tree compact)))
     (def callback (lambda (x) (+ x 1)))
     (def override (make-object
       slots: (prototype-map (for/collect (n (in-range width))
@@ -430,7 +449,7 @@
 ;; entry, refinement, FUN binding, live revisions, refusal and corrected retry.
 (def (catalog-workflow width recapture?: (recapture? #f) policy: (policy 'tree) inspect: (inspect .alist) shared?: (shared? #f))
   (using ((width :~ (lambda (n) (and (fixnum? n) (>= n 0))))
-          (recapture? :~ boolean?) (shared? :~ boolean?) (policy :~ (one-of tree compact)) (inspect :~ procedure?))
+          (recapture? : :boolean) (shared? : :boolean) (policy :~ (one-of tree compact)) (inspect : :procedure))
     (def callback (lambda (x) (+ x 1)))
     (def input (append
       (list (cons 'callback (.new Slot type: (Fun Integer <- Integer) default: callback))
@@ -488,7 +507,7 @@
 ;; its unused inherited chain must remain available because bodies are opaque.
 ;; Both share the complete existing reflection/refinement/FUN revision workflow.
 (def (override-workflow depth opaque?: (opaque? #f))
-  (using ((depth :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (opaque? :~ boolean?))
+  (using ((depth :~ (lambda (n) (and (fixnum? n) (>= n 0)))) (opaque? : :boolean))
     ;; Final-self reads are the same computation in the explicit/opaque encodings.
     (def (base self) (* (.get self capacity) (.get self tariff)))
     (reflection-workflow 0 slots:
@@ -700,13 +719,12 @@
     (vector (service-workflow width layout: #f reshape?: #t)
             (service-workflow width layout: (eq? storage 'vector) reshape?: #t))))
 
-;; Compose repeated observations through the existing FUN Reader. Raw memo edits
-;; exercise the standard HashTable boundary; supported source edits occur between
-;; runs, so receiver invalidation must replace the store without forcing a body.
+;; Compose repeated observations through the existing FUN Reader. Container
+;; effects belong to its detached inspection. Owner edits go through .put!.
 (def (value-store-observation-workflow storage)
   (parameterize ((slot-value-storage storage))
     (def calls 0)
-    (def owner (.o (value (begin (set! calls (1+ calls)) #f))
+    (def (make-owner) (.o (value (begin (set! calls (1+ calls)) #f))
       (unused (error "unrelated observation forced"))))
     (def site (and (eq? storage 'vector) (make-slot-cache 'value)))
     (def read (if site (cut .ref/inline <> site) (cut .ref <> 'value)))
@@ -714,7 +732,7 @@
     (def observe (.call fun.Observation. .bind read
       (lambda (value)
         (lambda (receiver)
-          (def table (%live-object-instance receiver))
+          (def table (object-instance receiver))
           (def before (hash-length table))
           (unless (and (not value) (= before 1)) (error "lazy observation oracle"))
           (hash-put! table 'callable identity)
@@ -725,23 +743,38 @@
                 (hash-put! table 'marker #f) (raise cause))))))
               (error "update refusal changed"))
             (let (refused (hash-length table))
-              (unless (and (not (read receiver)) (eq? (.ref receiver 'callable) identity))
-                (error "failed update published a value"))
+              (unless (and (not (read receiver))
+                           (eq? (hash-ref table 'callable) identity)
+                           (not (hash-key? (%live-object-instance receiver) 'callable)))
+                (error "failed detached update reached the owner"))
               (hash-remove! table 'callable) (hash-remove! table 'marker)
               (hash-update! table 'value (lambda (_) identity))
+              (def revision (object-revision receiver))
+              (.put! receiver 'value (hash-ref table 'value))
+              (unless (> (object-revision receiver) revision)
+                (error "owner write kept an obsolete revision"))
               (unless (eq? (read receiver) identity) (error "retry lost exact function"))
-              ;; Grow again after retry: seeding must carry the exact Function
-              ;; into its new offset without re-evaluating this receiver's body.
-              (hash-put! table 'after-retry #f)
+              ;; A valid owner edit grows the shape and keeps the exact Function.
+              (.put! receiver 'after-retry #f)
               (unless (eq? (read receiver) identity) (error "shape seed lost retry function"))
-              (hash-remove! table 'after-retry)
               (let (copied (hash-copy table))
                 (hash-clear! copied)
                 (vector before inserted refused (hash-length table) (hash-length copied)))))))))
-    (def first (observe owner))
-    (.putslot! owner 'value ($thunk-slot-spec (lambda () (set! calls (1+ calls)) #f)))
-    (unless (= 0 (hash-length (%live-object-instance owner))) (error "source edit retained memo cells"))
-    (vector first (observe owner) calls)))
+    (def first (observe (make-owner)))
+    (vector first (observe (make-owner)) calls)))
+
+;; Fault injection for the retained inline offset. Keep the receiver revision
+;; so the test exercises re-demand from the original prepared storage.
+(extern namespace: clan/poo/object/slot-layout write-layout-cell!)
+(def (evict-slot-for-test! table (slot : :symbol)) => :void
+  (let (l (slot-values-layout table))
+    (if l
+      (using (l :- %slot-layout)
+        (let (index (slot-layout-index l slot))
+          (when index
+            (write-layout-cell! l index (runtime.slot-ref l 'missing)))))
+      (hash-remove! table slot)))
+  (void))
 
 ;; A FUN Reader recovers deleted warm cells across two dynamic shape changes,
 ;; refusal/retry and a shared diamond revision. Ordinary demand owns all values;
@@ -774,7 +807,7 @@
                  (lambda (receiver)
                    (unless (eq? callback identity) (error "initial callback changed"))
                    (let (table (%live-object-instance receiver))
-                     (set! phase 'grow) (hash-remove! table target)
+                     (set! phase 'grow) (evict-slot-for-test! table target)
                      ;; The retained offset cannot deliver the uncomputed marker.
                      ;; Only the existing FUN demand may refill the empty cell.
                      (when site
@@ -784,14 +817,14 @@
                            (error "direct read accepted or demanded an evicted cell"))))
                      (unless (and (eq? (read receiver) callback) (current?))
                        (error "evicted site retained an old shape"))
-                     (set! phase 'refuse) (hash-remove! table target)
+                     (set! phase 'refuse) (evict-slot-for-test! table target)
                      (unless (and (eq? cause (with-catch identity (cut read receiver)))
                                   (not (hash-key? table target)) (hash-key? table early))
                        (error "refusal lost cause or published target"))
                      (set! phase 'retry)
                      (unless (and (eq? (read receiver) callback) (current?))
                        (error "redemand retry did not bind"))
-                     (set! phase 'again) (hash-remove! table target)
+                     (set! phase 'again) (evict-slot-for-test! table target)
                      (unless (and (eq? (read receiver) callback) (current?))
                        (error "second redemand retained an old shape"))
                      table))))))

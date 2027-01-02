@@ -1,11 +1,12 @@
 ;;; Several Gerbil joint candidates share ONE proposed approval object and source.
-(export approve-revisions)
 (import ../../object
         ../../mop
         ../../brace
         (runtime: :clan/poo/graph/component/joint)
         (prefix-in (only-in ../../graph/component/joint approve current stage-at) joint.)
         (prefix-in ./component-rounds rounds.))
+
+(export approve-revisions)
 ;; Capture one current bundle for all described alternatives. Each alternative is
 ;; an endpoint/Change. list using the existing phase/input declaration protocol.
 ;; Shared policy identity deliberately remains shared across approved receipts.

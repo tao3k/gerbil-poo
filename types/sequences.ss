@@ -1,12 +1,12 @@
 ;; V19 vector-map/index visits right-to-left; port reads require left-to-right.
-(def (vector-map-in-order f source)
+(def (vector-map-in-order (f : :procedure) (source : :vector))
   (def result (make-vector (vector-length source)))
   (vector-for-each/index
    (lambda (index value) (vector-set! result index (f index value)))
    source)
   result)
 
-(def (vector-map2-in-order f left right)
+(def (vector-map2-in-order (f : :procedure) (left : :vector) (right : :vector))
   (def length (vector-length left))
   (unless (= length (vector-length right))
     (error "vector-map2-in-order: length mismatch" length (vector-length right)))
@@ -24,11 +24,11 @@
   .element?:
     (λ (x)
       (def l (vector-length types))
-      (and (vector? x) (= (vector-length x) l)
-           (let/cc return
-             (for ((i (in-range l)))
-               (unless (element? (vector-ref types i) (vector-ref x i)) (return #f)))
-             #t)))
+      (and (vector? x) (fx= (vector-length x) l)
+           (let loop ((i 0))
+             (or (fx= i l)
+                 (and (element? (vector-ref types i) (vector-ref x i))
+                      (loop (fx+ i 1)))))))
   .sexp<-: (lambda (v) `(vector ,@(vector->list (vector-map2-in-order (lambda (_ t x) (sexp<- t x)) types v))))
   .json<-: (lambda (v) (vector->list (vector-map2-in-order (lambda (_ t x) (json<- t x)) types v)))
   .<-json: (lambda (j) (vector-map2-in-order (lambda (_ t x) (<-json t x)) types (if (list? j) (list->vector j) j)))
@@ -42,7 +42,8 @@
   {(:: @ Tuple.) (types) sexp: `(Tuple ,@(map (cut .@ <> sexp) type-list))})
 
 (define-type (List. @ [methods.bytes<-marshal methods.string<-json Type.] type)
-  .gerbil-type: list::t
+  .gerbil-type: (let (gt (and (.slot? type '.gerbil-type) (.@ type .gerbil-type)))
+                  (if gt (list 'list gt) 'list))
   .Length: UInt
   .validate: (lambda (value) (validate-list @ type value))
   .diagnose: (lambda (value location) (list-shape @ type value location diagnose-value))

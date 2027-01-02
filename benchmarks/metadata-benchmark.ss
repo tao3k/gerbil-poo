@@ -1,12 +1,12 @@
 ;;; Bound wrappers, refusals and cooked-family preparation, measured by Scheme.
-(export main sources phases rounds repetitions)
-(import (only-in :clan/poo/type element?)
-        (only-in "metadata-report.ss" sources phases rounds repetitions) :gerbil/runtime/gambit
+(import :gerbil/runtime/gambit
         :std/iter
+        (only-in :std/values first-value)
+        (only-in :clan/poo/type element?)
+        (only-in ./metadata-report sources phases rounds repetitions)
         (only-in :clan/poo/object .cc .@ .o .call)
         :clan/poo/support/option
-        (only-in :std/values first-value)
-        "closure-measure.ss"
+        ./closure-measure
         (runtime: :clan/poo/mop/declarative-metadata)
         (prefix-in (only-in :clan/poo/mop/declarative-metadata atom both contract contract?
                    failure-phase failure? invoke predicate publish wrap) metadata.)
@@ -44,6 +44,8 @@
         (runtime: :clan/poo/graph/computation)
         (prefix-in (only-in :clan/poo/graph/computation make-success need) code.)
         (prefix-in :clan/poo/benchmarks/workloads/construction-workflow workflow.))
+
+(export main sources phases rounds repetitions)
 ;; Matched unfactored control: the previous public constructor semantics.
 ;; This intentionally reconstructs invariant Types/Formula; it is not a runtime API.
 (def reference-units-type (IntegerRange min: 0))

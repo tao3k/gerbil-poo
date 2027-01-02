@@ -1,5 +1,4 @@
 ;;; Pair → Map → Sum → Union → refined Function fields in one FUN workflow.
-(export TransformSchema Operation RoutingSchema routing-action)
 (import ../../object
         ../../mop
         ../../number
@@ -9,6 +8,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export TransformSchema Operation RoutingSchema routing-action)
 
 ;; A named callback schema keeps its normal field/refinement protocol when used
 ;; as an untagged Union alternative inside a tagged Sum and a Map value.

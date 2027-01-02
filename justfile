@@ -4,9 +4,9 @@ set positional-arguments
 platform-env := if os() == "macos" { "env -u SDKROOT -u CPATH -u LIBRARY_PATH -u C_INCLUDE_PATH -u CPLUS_INCLUDE_PATH -u MACOSX_DEPLOYMENT_TARGET COMPILER_PATH=/usr/bin" } else { "env" }
 physical-cores := if os() == "macos" { `sysctl -n hw.physicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN` } else { `getconf _NPROCESSORS_ONLN` }
 export GERBIL_PATH := env_var_or_default("GERBIL_PATH", justfile_directory() + "/.build/package")
-# cc1 runs outside the Scheme heap fence. Limit concurrent Darwin backends.
-export GERBIL_BUILD_CORES := env_var_or_default("GERBIL_BUILD_CORES", if os() == "macos" { "2" } else { physical-cores })
+export GERBIL_BUILD_CORES := env_var_or_default("GERBIL_BUILD_CORES", physical-cores)
 export GERBIL_BUILD_VERBOSE := env_var_or_default("GERBIL_BUILD_VERBOSE", "3")
+export GERBIL_TEST_JOBS := env_var_or_default("GERBIL_TEST_JOBS", physical-cores)
 test-context-limit := if os() == "macos" { "2" } else { "4" }
 test-context-recipe := if os() == "macos" { "_test-shared-packages" } else { "_test-packages" }
 test-runtime-options := "-:max-heap=2G,debug=q"
@@ -28,12 +28,22 @@ _build-root package:
     #!/usr/bin/env bash
     set -euo pipefail
     test -n "{{ timeout-executable }}" || { echo "GNU timeout is required" >&2; exit 127; }
-    # Gerbil waits on these compiler-owned files without a deadline. Refuse a
-    # busy or interrupted prefix before launching another build into it.
+    # Gerbil holds advisory flock/lockf locks on compiler-owned .o.lock inodes
+    # and keeps the unheld marker file after completion. Refuse only when an
+    # owning build actively holds the lock.
     for lock in "$GERBIL_PATH"/lib/static/*.o.lock; do
         [[ -e "$lock" ]] || continue
-        printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
-        exit 1
+        if command -v flock >/dev/null 2>&1; then
+            if ! flock --nonblock "$lock" true; then
+                printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
+                exit 1
+            fi
+        elif command -v lockf >/dev/null 2>&1; then
+            if ! lockf -k -t 0 "$lock" true 2>/dev/null; then
+                printf 'BUILD-LOCK %s: let the owning build finish; use a fresh prefix after interruption\n' "$lock" >&2
+                exit 1
+            fi
+        fi
     done
     if [[ "$1" != core ]]; then cd "$1"; fi
     entry=(gerbil {{ test-runtime-options }})
@@ -75,18 +85,21 @@ test-examples +files='examples/t/...':
     just _test "$@"
 
 test-single-process: build-testing
-    just _test t/*/*-test.ss
-    just test-examples
+    GERBIL_TEST_JOBS=1 just _test t/*/*-test.ss
+    GERBIL_TEST_JOBS=1 just test-examples
 
-# Reuse the four test groups and Just's standard queue.
+# Reuse the four test groups and Just's standard queue, allocating native gxtest
+# --parallel workers per group so every physical core stays utilized.
 _test-parallel:
     #!/usr/bin/env bash
     set -euo pipefail
     [[ "$GERBIL_BUILD_CORES" =~ ^[0-9]+$ ]] || { echo "GERBIL_BUILD_CORES must be a nonnegative integer" >&2; exit 2; }
     workers=$((10#$GERBIL_BUILD_CORES))
     if (( workers < 1 )); then workers=1; elif (( workers > {{ test-context-limit }} )); then workers={{ test-context-limit }}; fi
-    printf 'TEST-CONCURRENCY cores=%s packages=%s heap=2G\n' "$GERBIL_BUILD_CORES" "$workers"
-    just --jobs "$workers" {{ test-context-recipe }}
+    per_group=$(( (10#$GERBIL_TEST_JOBS + workers - 1) / workers ))
+    if (( per_group < 1 )); then per_group=1; fi
+    printf 'TEST-CONCURRENCY cores=%s packages=%s gxtest-per-package=%s heap=2G\n' "$GERBIL_BUILD_CORES" "$workers" "$per_group"
+    GERBIL_TEST_JOBS="$per_group" just --jobs "$workers" {{ test-context-recipe }}
 
 [parallel]
 _test-packages: (_test-groups "backends" "collection-deltas" "collection-styles" "collections" "coordination" "recovery" "revisions" "publication" "tools") (_test-groups "collection-order" "collection-updates" "closure" "construction" "objects" "generalized" "components" "feedback" "recursion") (_test-groups "contracts" "methods" "signatures" "property") (_test-groups "declarations" "inference" "representations" "scalars")
@@ -119,18 +132,37 @@ test-atomic name:
     just _test t/*/"$1-test.ss"
 
 # The official runner owns discovery, fixtures, cases and failures. This boundary
-# retains its verbose progress and refuses empty or unsuccessful executions.
+# retains its verbose progress, enables native `gxtest --parallel` for multi-file
+# runs when GERBIL_TEST_JOBS > 1, and refuses empty or unsuccessful executions.
 _test +targets:
     #!/usr/bin/env bash
     set -euo pipefail
     log="$(mktemp "${TMPDIR:-/tmp}/gerbil-poo-test.XXXXXX")"
     trap 'rm -f "$log"' EXIT
-    GERBIL_LOADPATH="$GERBIL_PATH/lib:{{ justfile_directory() }}${GERBIL_LOADPATH:+:$GERBIL_LOADPATH}" {{ platform-env }} gerbil {{ test-runtime-options }} test -v 5 "$@" 2>&1 | tee "$log"
-    grep -q '^MODULE-OK ' "$log"
-    grep -q '^CASE-OK ' "$log"
-    grep -q '^HARNESS-OK ' "$log"
-    grep -qx 'OK' "$log"
-    if grep -Eq '^ERROR |\*\*\* ERROR|Heap overflow|Stack overflow|^\*\*\* WARNING -- Variable .* is undefined' "$log"; then exit 1; fi
+    parallel_args=()
+    has_parallel=0
+    has_filter=0
+    target_count=0
+    for arg in "$@"; do
+        case "$arg" in
+            --parallel|--parallel=*) has_parallel=1 ;;
+            -r|--run|--run=*) has_filter=1 ;;
+            -*) ;;
+            *) target_count=$((target_count + 1)) ;;
+        esac
+    done
+    jobs="${GERBIL_TEST_JOBS:-1}"
+    if [[ "$jobs" =~ ^[0-9]+$ ]] && (( jobs > 1 && has_parallel == 0 && has_filter == 0 )); then
+        if (( target_count > 1 )) || [[ "$*" == *"/..."* ]]; then
+            parallel_args=(--parallel "$jobs")
+        fi
+    fi
+    GERBIL_LOADPATH="$GERBIL_PATH/lib:{{ justfile_directory() }}${GERBIL_LOADPATH:+:$GERBIL_LOADPATH}" {{ platform-env }} gerbil {{ test-runtime-options }} test -v 5 "${parallel_args[@]}" "$@" 2>&1 | tee "$log"
+    grep -Eq '^(\[[^]]+\] )?MODULE-OK ' "$log"
+    grep -Eq '^(\[[^]]+\] )?CASE-OK ' "$log"
+    grep -Eq '^(\[[^]]+\] )?HARNESS-OK ' "$log"
+    grep -Eq '^(\[[^]]+\] )?OK$' "$log"
+    if grep -Eq '^(\[[^]]+\] )?ERROR |^FAILED MODULES |\*\*\* ERROR|Heap overflow|Stack overflow|^\*\*\* WARNING -- Variable .* is undefined' "$log"; then exit 1; fi
     printf 'TEST-PROCESS-EXIT\n'
 
 test-source-file file: build-core
@@ -149,8 +181,8 @@ check-parallel-built width='2' samples='1' pairs='4': check-layout
     just _run-generators 8 2
 
 check-built width='2' samples='1' pairs='4': check-layout
-    just _test t/*/*-test.ss
-    just test-examples
+    GERBIL_TEST_JOBS=1 just _test t/*/*-test.ss
+    GERBIL_TEST_JOBS=1 just test-examples
     just _test t/build-test.ss
     just _run-collections "$1" "$2" "$3"
     just _run-generators 8 2

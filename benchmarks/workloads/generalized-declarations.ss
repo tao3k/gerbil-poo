@@ -1,5 +1,4 @@
 ;;; Heterogeneous fragments on nested vectors and on a procedure carrier.
-(export base rate-part prepare-service report callable-service rate-focus)
 (import (only-in :gerbil/runtime/gambit vector-copy)
         ../../object
         ../../mop
@@ -10,6 +9,8 @@
         (prefix-in (only-in ../../mop/generalized-prototype cook-fields) gp.)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in ../../mop/methods/combination around prepare-standard primary) combination.))
+
+(export base rate-part prepare-service report callable-service rate-focus)
 ;; A functional Gerbil vector lens copies before update, preserving caller storage.
 (def (vector-focus index)
   (lens-of-get-set (cut vector-ref <> index)

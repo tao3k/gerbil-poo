@@ -1,23 +1,28 @@
 ;;; Lens-based complete component equations, reusable on any comparable carrier.
-(export component-group-builder %component-member-builder? %with-member-fragment-seeds)
-(import (only-in :std/list/list delete-duplicates/hash) ../../object ../../mop/prototype ../../support/option ../../mop/generalized-declaration ../../mop/generalized-closure ./cache
+(import (only-in :std/list/list delete-duplicates/hash)
+        ../../object
+        ../../mop/prototype
+        ../../support/option
+        ../../mop/generalized-declaration
+        ../../mop/generalized-closure
+        ./cache
         ../../mop/lens-laws
-        (only-in :gerbil/runtime/thread with-lock)
         (only-in ../../support/base %graph-table-seed %with-graph-table-seeds %with-application-table-seeds)
         (only-in ../../object/read-route gc-table-route-current?)
         (prefix-in ../computation code.))
+
+(export component-group-builder %component-member-builder? %with-member-fragment-seeds)
 (extern namespace: clan/poo/mop/generalized-declaration %fragment-preparation-current?)
 (extern namespace: clan/poo/mop/lens-laws %prepared-vector-lens?)
 ;; Only this constructor issues evidence for the actual returned procedure.
 ;; The weak identity set owns neither builder lifetimes nor computed results.
-(def member-builders (make-table test: eq? weak-keys: #t))
-(def member-builders-lock (make-mutex 'component-member-builders))
+(def member-builders (make-hash-table-eq weak-keys: #t lock: (make-mutex 'component-member-builders)))
 (def fragment-support (make-parameter #f))
-(def (%with-member-fragment-seeds members providers action)
+(def (%with-member-fragment-seeds (members :- :list) (providers :- :list) (action :- :procedure))
   (parameterize ((fragment-support (cons members providers)))
     (%with-graph-table-seeds action)))
-(def (%component-member-builder? build)
-  (with-lock member-builders-lock (lambda () (table-ref member-builders build #f))))
+(def (%component-member-builder? build) => :boolean
+  (if (hash-get member-builders build) #t #f))
 ;; Prepare one stable builder for an explicit key/lens family and raw base/seed.
 ;; self-ref projects cooked self; the default is suitable for identity cooking.
 ;; External reads project actual predecessor raw receipts with the same lenses.
@@ -27,8 +32,8 @@
 ;; the private lens index also owns membership. Caller list edits cannot change
 ;; an already prepared family. Additional self-ref metadata belongs in sources.
 ;; Whole closure plus every residual is required.
-(def (component-group-builder keys focus base seed budget cook: (cook identity)
-       self-ref: (self-ref #f) sources: (sources []))
+(def (component-group-builder keys (focus : :procedure) base seed budget cook: (cook : :procedure := identity)
+       self-ref: (self-ref #f) sources: (sources : :list := []))
   (unless (and (list? keys) (andmap symbol? keys)
                (= (length keys) (length (delete-duplicates/hash keys))))
     (error "distinct component lens keys required"))
@@ -88,5 +93,5 @@
       (close-feedback-group prepared base seed budget)
       (%with-application-table-seeds
         (lambda () (close-feedback-group prepared base seed budget)))))
-  (with-lock member-builders-lock (lambda () (table-set! member-builders build #t)))
+  (hash-put! member-builders build #t)
   build)

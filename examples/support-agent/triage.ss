@@ -1,4 +1,3 @@
-(export ArticleTable start-triage revise-triage refresh-knowledge triage-decision deliver-approved-draft)
 (import (only-in :clan/poo/object .o .cc .get .call .mix seal-object!)
         (only-in :clan/poo/type String Bool validate)
         (only-in :clan/poo/number UInt IntegerRange)
@@ -10,6 +9,8 @@
         (prefix-in :clan/poo/graph/computation step.)
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/construction plan.))
+
+(export ArticleTable start-triage revise-triage refresh-knowledge triage-decision deliver-approved-draft)
 
 (def Confidence (IntegerRange min: 0 max: 100))
 (def default-policy (.o minimum-confidence: 85))

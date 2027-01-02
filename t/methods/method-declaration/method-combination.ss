@@ -564,11 +564,11 @@
       (check-equal? current 9)
       (check (eq? hot warm) => #t)
       (check-equal? (dispatch.cache-size (dispatch.nested-state outer)) 0)
-      (def edited (dispatch.register snapshot path
-        (lambda (child n) (values n (dispatch.erase child path)))))
+      (def edited (dispatch.register snapshot exact
+        (lambda (child n) (values n (dispatch.erase child exact)))))
       (check-exception (dispatch.call edited 1) true)
       ;; Changing a child's invoker is a definition change even with the same index.
-      (def disguised (dispatch.register snapshot path
+      (def disguised (dispatch.register snapshot exact
         (lambda (child n) (values n (dispatch.prepared child (lambda (_) (lambda (_) 99)))))))
       (check-exception (dispatch.call disguised 1) true)
       (check-exception (extension.check snapshot (list (extension.shape '((Object))))) true))

@@ -1,24 +1,24 @@
+;;; -*- Gerbil -*-
 ;; Simple polynomials as arrays of terms of a given field
+
+(import :std/error
+        :std/iter
+        :std/number/misc
+        :std/values
+        ../brace
+        ../mop/prototype
+        ../number
+        ../object
+        (except-in ../type Maybe))
 
 (export #t)
 
-(import
-  :std/error
-  :std/iter
-  :std/number/misc
-  (only-in :std/vector/vector subvector-reverse-for-each/index)
-  :std/values
-  :std/debug/DBG
-  ../object ../mop/prototype ../brace ../number ../type)
-
-(defrule (let0 (x init) body ...) (let ((x init)) body ... x))
-
-(def (vector-index-right pred vector)
-  (let/cc return
-    (subvector-reverse-for-each/index
-     (lambda (index value) (when (pred value) (return index)))
-     vector)
-    #f))
+(def (vector-index-right (pred : :procedure) (vec : :vector)) => (Maybe :fixnum)
+  (let loop ((i (fx- (vector-length vec) 1)))
+    (cond
+     ((fx< i 0) #f)
+     ((pred (vector-ref vec i)) i)
+     (else (loop (fx- i 1))))))
 
 ;; (Univariate) Polynomials
 (define-type (Polynomial. @ [expt<-mul.] .expt .mul-expt)
@@ -146,7 +146,7 @@
 
 ;; Given a list of points xs of length N, return a function that given a list ys computes
 ;; the unique polynomial of degree N-1 or less that goes through the points at specified coordinates
-(def (lagrange-interpolation Poly xs)
+(def (lagrange-interpolation (Poly : object) (xs : :list)) => :procedure
   (if (null? xs)
     (lambda (ys) (check-argument (null? ys) "more ys than xs" [xs ys]) #())
     (let* ((Rone (.@ Poly .Ring .one))

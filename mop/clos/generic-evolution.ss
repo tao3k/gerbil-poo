@@ -5,29 +5,28 @@
 
 ;;; Generic-function creation and binding-owned configuration evolution.
 
-(import :clan/poo/object
+(import (only-in :std/list/list map-in-order)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
-        (only-in :std/list/list map-in-order)
-        (only-in "funcs.ss" clos-function-name?)
-        "types.ss" "objects.ss")
+        (only-in ./funcs clos-function-name?)
+        ./types
+        ./objects)
 
 (export clos-ensure-generic-function
         clos-reinitialize-generic-function!)
 
 (extern namespace: clan/poo/object %with-slot-edit-protection %publish-slot-edits!)
 (extern namespace: clan/poo/object/slot-observation %make-owned-list %borrow-owned-list)
-(extern namespace: clan/poo/mop/clos/objects %dispatch-generation-field)
+(extern namespace: clan/poo/mop/clos/publication %dispatch-generation-field)
 
 (def +clos-unspecified-generic-option+
   (cons 'clos 'unspecified-generic-option))
 
-;; : (forall (a) (-> a a a))
 (def (option-or-current option current)
   (if (eq? option +clos-unspecified-generic-option+) current option))
 
-;; : (-> ClosGenericFunction GenericFunctionOptions ClosGenericFunction)
 (def (generic-configuration-template
-      current-value required-value rest-value optional-value key-value key-values
+      (current-value : object) required-value rest-value optional-value key-value key-values
       allow-other-keys-value precedence-value combination-value protocol-value)
   (let (lambda-list-value (.ref current-value 'lambda-list))
     (clos-generic-function
@@ -50,7 +49,7 @@
      protocol: (option-or-current protocol-value
                                   (.ref current-value 'protocol)))))
 
-(def (prepare-generic-edits current-value template-value)
+(def (prepare-generic-edits (current-value : object) (template-value : object))
   (def methods (.ref current-value 'methods))
   (%with-slot-edit-protection methods
     (lambda ()
@@ -133,7 +132,6 @@
   (%publish-slot-edits! edits)
   current-value)
 
-;; : (-> Symbol GenericFunctionOptions ClosGenericFunction)
 (def (initial-generic identity-value required-value rest-value optional-value
                       key-value key-values allow-other-keys-value
                       precedence-value combination-value protocol-value)

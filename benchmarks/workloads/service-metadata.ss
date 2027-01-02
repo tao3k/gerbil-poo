@@ -1,6 +1,5 @@
 ;;; ServiceMetadata: cooked refinements on a heterogeneous declared family.
 ;;; Generalized-prototype future work; the finite cyclic graph is CyclicAccess's.
-(export reservation specialized-reservation declarations contracts services cook start revise release-rule)
 (import :std/iter
         (only-in :std/func compose)
         (only-in :std/values first-value)
@@ -20,6 +19,8 @@
                    version-view) publication.)
         (runtime: :clan/poo/benchmarks/workloads/cyclic-access)
         (prefix-in (only-in ./cyclic-access cook equations) access.))
+
+(export reservation specialized-reservation declarations contracts services cook start revise release-rule)
 ;; Nonnegative Gerbil integer Type used by all declared service argument rows.
 (def units-type (IntegerRange min: 0))
 ;; Interpret permission and conservation against the supplied current capacity.

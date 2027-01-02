@@ -6,9 +6,9 @@
 ;;; Clause ledger completeness and profile-separation checks.
 
 (import (only-in :std/test test-suite test-case check-equal? check)
-        (only-in :clan/poo/object .o .ref)
         (only-in :std/list/list foldl find filter)
-        "clause-ledger.ss")
+        (only-in :clan/poo/object .o .ref)
+        ./clause-ledger)
 
 (export clause-ledger-test)
 

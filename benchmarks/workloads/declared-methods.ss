@@ -1,11 +1,12 @@
 ;;; A shared C3 declaration family, qualified methods and current Reader data.
-(export typed-charge make-dispatch-family typed-charge-action reviewed-summary-action replayed-summary-action configured-summary configured-summary-action summary-observation charge make-account make-family observation summarize checked-summarize typed-summary-action summary-prototypes prototype-summary-action make-reporting-family summary-action checked-summary-action make-scoped-account scoped-action inspected-action batch-expander batch-action prefixed-action)
 (import (only-in ../../type validate Function Any Object)
         (only-in ../../number Integer) ../../object ../../mop ../../brace ../../object/declaration ../../mop/methods/declaration
         (prefix-in ../../mop/methods/combination combination.)
         (prefix-in ../../mop/methods/dispatch dispatch.) (prefix-in ../../mop/methods/extension extension.)
         (prefix-in ../../mop/declarative-metadata metadata.) (only-in ../../object/reflection read-slot) (only-in ../../mop/prototype-composition compose-proto*)
         (prefix-in (only-in ../../fun Observation.) fun.))
+
+(export typed-charge make-dispatch-family typed-charge-action reviewed-summary-action replayed-summary-action configured-summary configured-summary-action summary-observation charge make-account make-family observation summarize checked-summarize typed-summary-action summary-prototypes prototype-summary-action make-reporting-family summary-action checked-summary-action make-scoped-account scoped-action inspected-action batch-expander batch-action prefixed-action)
 ;; Type-provided methods receive the original account exactly once, then units.
 (.defgeneric (charge account units) from: type slot: .charge combination: standard-combination)
 ;; Two branches refine one shared base through ordinary inherited fragment slots.
@@ -61,8 +62,8 @@
 ;; Core predicate contracts guard resolved bindings; the dependent default belongs
 ;; to the core definition, not the POO forwarder. Keywords and rest data retain the
 ;; same call format as summarize, including false and literal keyword payloads.
-(.defgeneric (checked-summarize account (required :~ fixnum?)
-    (optional required :~ fixnum?) label: (label #f) . rest)
+(.defgeneric (checked-summarize account (required : :fixnum)
+    (optional required : :fixnum) label: (label #f) . rest)
   from: type slot: .summary combination: (simple-combination combination.collect))
 
 ;; Core defrule keeps the generic callee statically known, preserving its Gerbil core
@@ -109,8 +110,8 @@
 ;; Select a current public combiner at each invocation, before resolving the raw
 ;; inherited fragment slot. Core signature bindings own contracts and defaults;
 ;; the complete canonical keyword/rest row is passed directly to that combiner.
-(.defgeneric (configured-summary account (required :~ fixnum?)
-    (optional required :~ fixnum?) label: (label #f) . rest)
+(.defgeneric (configured-summary account (required : :fixnum)
+    (optional required : :fixnum) label: (label #f) . rest)
   from: type slot: .summary
   combination: (read-slot (.get account .type) '.summary-combination))
 

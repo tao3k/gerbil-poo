@@ -1,10 +1,11 @@
 ;;; Typed finite shrinking composes existing Record contracts and FUN actions.
-(export trace-snapshot-test trace-request-test generated-traces-test)
 (import :std/test :std/error :std/iter
         :clan/poo/object :clan/poo/mop :clan/poo/type :clan/poo/number :clan/poo/testing/type :clan/poo/support/option
         (only-in :clan/poo/testing/generation-graph generation-refusal?)
         (only-in :clan/poo/debug property-debug-action)
         (prefix-in :clan/poo/testing/property/generator core.))
+
+(export trace-snapshot-test trace-request-test generated-traces-test)
 
 ;; Both malformed forms are finite graphs, detected by Gerbil's standard list?.
 (def (malformed-spine item cyclic?)

@@ -1,6 +1,9 @@
 ;;; Receiver-bound read observations shared by every object access route.
 ;;; Values are still computed by object.ss; this module only records/replays.
-(export make-slot-read (rename-out copy-slot-read-key (copy-slot-read-key slot-read-key))
+(import :std/error)
+
+(export (rename-out make-slot-read/7 (make-slot-read/7 make-slot-read))
+        (rename-out copy-slot-read-key (copy-slot-read-key slot-read-key))
         slot-read-receiver
         slot-read-revision (rename-out copy-slot-read-instance (copy-slot-read-instance slot-read-instance))
         (rename-out copy-slot-read-value (copy-slot-read-value slot-read-value))
@@ -8,16 +11,15 @@
         call-with-slot-read-observer without-observation
         %slot-read-active? %slot-read-demand! %deliver-slot-read %record-slot-reads!
         %call-with-recorded-slot-reads slot-read-observers-compatible? slot-read-precheck-active?)
-(import :std/error)
 
 ;; The value store and signed reads retain one token. Public projections
 ;; receive copies. Only the private traversal key can borrow its spine.
-(defstruct owned-list (access copy) final: #t)
+(defstruct owned-list ((access :- :procedure) (copy :- :procedure)) final: #t)
 (def owned-list-access-key (cons 'owned-list 'access))
 ;; List metadata may own entry cells as well as the outer spine. The same
 ;; pure copier runs at capture and public projection; opaque values stay shared.
-(def (%make-owned-list values (copy list-copy))
-  (let (spine (copy values))
+(def (%make-owned-list vals (copy : :procedure := list-copy)) => owned-list
+  (let (spine (copy vals))
     (make-owned-list (lambda (key)
       (if (eq? key owned-list-access-key) spine (copy spine))) copy)))
 (def (%owned-list-value value)
@@ -31,38 +33,37 @@
           (lambda (slot value) (hash-put! snapshot slot (%owned-list-value value)))
           store)
          snapshot)))
-(defstruct slot-read (receiver key revision instance value dependencies current? birth)
-  final: #t constructor: :init!)
+(defstruct slot-read (receiver key (revision :- :fixnum) instance value (dependencies :- :list) (current? :- :procedure) birth)
+  final: #t)
+(seal-class! slot-read::t)
 ;; Keep the public seven-argument raw constructor. It never mints provenance.
-(defmethod {:init! slot-read}
-  (lambda (self receiver key revision instance value dependencies current?)
-    (struct-instance-init! self
-      receiver key revision instance value dependencies current? #f)))
+(def (make-slot-read/7 receiver key revision instance value dependencies current?) => slot-read
+  (make-slot-read receiver key revision instance value dependencies current? #f))
 ;; Structural keys are finite lists of symbols. Readers own the returned spine
 ;; while ordinary symbol keys retain their identity and require no allocation.
-(def (copy-slot-read-key read)
-  (let (key (slot-read-key read))
+(def (copy-slot-read-key (read : slot-read))
+  (let (key read.key)
     (if (pair? key) (list-copy key) key)))
-(def (copy-slot-read-instance read)
-  (%slot-store-snapshot (slot-read-instance read)))
+(def (copy-slot-read-instance (read : slot-read))
+  (%slot-store-snapshot read.instance))
 ;; Names and explicitly owned lists have detached spines. Ordinary
 ;; application values remain opaque, including lists in a Slot called names.
-(def (copy-slot-read-value read)
-  (let (value (slot-read-value read))
-    (case (and (pair? (slot-read-key read)) (car (slot-read-key read)))
+(def (copy-slot-read-value (read : slot-read))
+  (let (value read.value)
+    (case (and (pair? read.key) (car read.key))
       ((names) (list-copy value))
       ((preparation) (%slot-store-snapshot value))
       (else (%owned-list-value value)))))
 ;; Consumers may edit the dependency list, while each parent keeps its signed
 ;; record identity and its original position and multiplicity.
-(def (copy-slot-read-dependencies read)
-  (list-copy (slot-read-dependencies read)))
-(defstruct read-collection (seen reversed visit-index thread) final: #t)
+(def (copy-slot-read-dependencies (read : slot-read))
+  (list-copy read.dependencies))
+(defstruct read-collection (seen (reversed :- :list) visit-index thread) final: #t)
 ;; One dynamic binding owns the complete observation scope: #f when disabled,
 ;; the existing collection for capture alone, or a scope with actual observers.
 ;; Capture alone allocates no extra context. parameterize still owns nesting,
 ;; exceptions, continuations and the standard inherited thread scope.
-(defstruct read-scope (frame observers prechecks inline-observer) final: #t)
+(defstruct read-scope (frame (observers :- :list) (prechecks :- :list) inline-observer) final: #t)
 ;; The standard dynamic parameter provides lexical restoration and inheritance.
 (def current-read-scope (make-parameter #f))
 (def (%current-slot-read-frame)
@@ -82,23 +83,24 @@
            (cons index #f)))))
 
 (def current-registration-interval (make-parameter #f))
-(def (slot-read-precheck-active? check)
+(def (slot-read-precheck-active? check) => :boolean
   (let (scope (current-read-scope))
-    (and (read-scope? scope) (memq check (read-scope-prechecks scope)) #t)))
+    (if (and (read-scope? scope) (memq check (read-scope-prechecks scope))) #t #f)))
 ;; Inspect actual dynamic callback identities without executing or disabling
 ;; them. This is compatibility, NOT a certificate that supplied callbacks are
 ;; pure. A caller must justify its exact allowed identities for BOTH callback
 ;; classes. Capture frames themselves are not callbacks. Nothing is disabled.
-(def (slot-read-observers-compatible? allowed (prechecks '()))
+(def (slot-read-observers-compatible? allowed (prechecks '())) => :boolean
   (unless (and (list? allowed) (andmap procedure? allowed)
                (list? prechecks) (andmap procedure? prechecks))
     (error "expected slot-read observer procedures"))
   (let (scope (current-read-scope))
-    (or (not (read-scope? scope))
-        (and (andmap (lambda (check) (and (memq check prechecks) #t))
-                     (read-scope-prechecks scope))
-             (andmap (lambda (observe) (and (memq observe allowed) #t))
-                     (read-scope-observers scope))))))
+    (if (or (not (read-scope? scope))
+            (and (andmap (lambda (check) (and (memq check prechecks) #t))
+                         (read-scope-prechecks scope))
+                 (andmap (lambda (observe) (and (memq observe allowed) #t))
+                         (read-scope-observers scope))))
+      #t #f)))
 ;; Preserve the existing frame-or-Boolean result, with one parameter lookup.
 (def (%slot-read-active?)
   (let (scope (current-read-scope))
@@ -106,7 +108,7 @@
       (or (read-scope-frame scope) (pair? (read-scope-observers scope))) scope)))
 ;; An already disabled scope needs no new dynamic binding. Active observation
 ;; suppresses capture, callbacks and prechecks together while this action runs.
-(def (without-observation action)
+(def (without-observation (action : :procedure))
   (if (current-read-scope)
     (parameterize ((current-read-scope #f)) (action))
     (action)))
@@ -124,7 +126,7 @@
                       (check receiver (if (pair? key) (list-copy key) key)))
                     checks))))))
 ;; Replace only the capture frame; retain the actual observer/precheck payloads.
-(def (%call-with-recorded-slot-reads action unique-roots?: (unique-roots? #f))
+(def (%call-with-recorded-slot-reads (action : :procedure) unique-roots?: (unique-roots? #f))
   ;; Only replay-root consumers opt in. Dependency capture keeps every
   ;; edge occurrence; no signed dependency list is edited or reconstructed.
   (unless (boolean? unique-roots?) (error "invalid root collection policy"))
@@ -169,12 +171,12 @@
   (let (interval (current-registration-interval))
     (when interval (set-car! interval #f))))
 
-(def (%without-slot-read-registration-interval action)
+(def (%without-slot-read-registration-interval (action : :procedure))
   (if (current-registration-interval)
     (parameterize ((current-registration-interval #f)) (action))
     (action)))
 
-(def (%with-slot-read-registration-interval action)
+(def (%with-slot-read-registration-interval (action : :procedure))
   (let* ((scope (current-read-scope))
          (frame (if (read-scope? scope) (read-scope-frame scope) scope)))
     (if (and frame (read-collection-seen frame))
@@ -184,7 +186,7 @@
 
 ;; Merge an authenticated child capture under one parent-scope lookup, without
 ;; replaying observers/prechecks. Recording never mints or authenticates provenance.
-(def (%record-slot-reads! reads)
+(def (%record-slot-reads! (reads : :list))
   (def scope (current-read-scope))
   (def frame (if (read-scope? scope) (read-scope-frame scope) scope))
   (when frame
@@ -195,7 +197,7 @@
 ;; The owner has already proved this is its private capture. When it is
 ;; empty, the Generic's admission is its first prefix, with precisely the
 ;; same first-occurrence membership as a fresh child frame.
-(def (%call-with-private-slot-read-prefix action)
+(def (%call-with-private-slot-read-prefix (action : :procedure))
   (let (frame (%current-slot-read-frame))
     (if (and frame (read-collection-seen frame) (null? (read-collection-reversed frame)))
       (let (value (action))
@@ -205,7 +207,7 @@
         (%record-slot-reads! reads)
         (values value reads)))))
 ;; Record the original read, then deliver it in order without observing callbacks.
-(def (%deliver-slot-read read value)
+(def (%deliver-slot-read (read : slot-read) value)
   (def scope (current-read-scope))
   (def observed? (read-scope? scope))
   (record-slot-read! (if observed? (read-scope-frame scope) scope) read)
@@ -222,7 +224,7 @@
 
 ;; Keep the dynamic scope intact for prechecks and compatibility inspection.
 ;; A leading runtime void can be ignored before entering a callback boundary.
-(def (%delivery-observers observers)
+(def (%delivery-observers (observers :- :list))
   (if (and (pair? observers) (eq? (car observers) void))
     (%delivery-observers (cdr observers))
     observers))

@@ -1,7 +1,8 @@
 ;;; Standard paired entries retain complete construction, publication and controls.
-(export prototype-map-test)
 (import :std/test (only-in :clan/poo/benchmarks/collection-paired-benchmark
                            run-map-study run-shape-revision-study))
+
+(export prototype-map-test)
 ;; Both studies keep AB/BA, A/A/B/B, snapshots, setup, GC and tail reports.
 (def prototype-map-test
   (test-suite "persistent contribution and shape costs"

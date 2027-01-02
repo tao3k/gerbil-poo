@@ -1,11 +1,11 @@
 ;;; End-to-end Class.proto construction through the public POO slot dispatch.
 
-(import :clan/poo/object
-        :clan/poo/mop
-        :std/format
+(import :std/format
         :std/iter
         (only-in :std/list/list-builder with-list-builder)
-        :std/time/time)
+        :std/time/time
+        :clan/poo/object
+        :clan/poo/mop)
 (export main)
 
 ;; Reject invalid workload sizes before allocating any slot descriptors.

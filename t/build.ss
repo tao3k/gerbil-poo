@@ -1,10 +1,11 @@
 #!/usr/bin/env -S gxi -:max-heap=2G,debug=q
 ;;; Source-only build support; never a POO runtime library dependency.
 ;;; Retain compiler resource cleanup through its public API; no second scheduler.
-(export test-build-spec test-build-partitions build-test-partition prefix-test-spec)
 (import :std/build-script (only-in :std/source this-source-file)
         (only-in :std/list/list append-map)
         (only-in "../support/compile-jobs.ss" call-with-build-jobs))
+
+(export test-build-spec test-build-partitions build-test-partition prefix-test-spec)
 
 ;; The C harness defaults to the debugging optimization level. Timed frozen
 ;; Graph kernels use the standard production host split without hardcoding -O2.
@@ -62,6 +63,7 @@
     (gxc: "recursive-approvals-test" (extra-inputs: ("recursive-approvals/cases.ss" "recursive-approvals/recursive-competition.ss" "recursive-approvals/recursive-coordination.ss" "recursive-approvals/recursive-migration.ss" "recursive-approvals/recursive-publication.ss" "recursive-approvals/recursive-recovery.ss" "recursive-approvals/recursive-restaging.ss" "recursive-approvals/recursive-revision.ss")))
     (gxc: "recursive-validation-test" (extra-inputs: ("recursive-validation/recursive-staging.ss" "recursive-validation/recursive-submissions.ss" "recursive-validation/recursive-topology.ss" "recursive-validation/cases.ss")))
     (gxc: "service-bundle-test" (extra-inputs: ("service-bundle/cases.ss" "service-bundle/service-metadata.ss" "service-bundle/service-revisions.ss" "service-bundle/shared-approvals.ss")))
+    "type-json-codec-export-test"
     "variant-validation-test")
     ("coordination"
     (gxc: "joint-coordination-test" (extra-inputs: ("joint-coordination/coordinator-recovery.ss" "joint-coordination/coordinator-rejoining.ss" "joint-coordination/joint-concurrency.ss" "joint-coordination/cases.ss"))))

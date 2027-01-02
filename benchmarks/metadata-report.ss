@@ -1,6 +1,7 @@
 ;;; Own metadata-study admission without loading or initializing its workload.
+(import :std/iter ./closure-measure)
+
 (export main check-study sources phases rounds repetitions)
-(import :std/iter "closure-measure.ss")
 ;; The producer and report use one definition of source identity and dimensions.
 ;; Inspecting a report never constructs a service, contract or publication family.
 ;; Exact source identities cover the producer and this admission definition.

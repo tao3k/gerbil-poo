@@ -4,18 +4,7 @@
 ;; as an instance is a type descriptor.
 
 ;; Raw delivery forwards an observer event. Issuance belongs to the object.
-(export #t object-precedence-ready? object-find-in-precedence
-        object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?
-        object-direct-protocol?
-        make-slot-read slot-read-receiver slot-read-key slot-read-revision
-        slot-read-instance slot-read-value slot-read-dependencies
-        call-with-slot-read-observer %deliver-slot-read
-        replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance)
-
-(import ../object/slot-observation
-        ../types/value-diagnostics
-        ../types/function-signature
-        ../types/class-validation
+(import (prefix-in (only-in :gerbil/core @method) @)
         (only-in :std/error deferror-class defraise/context)
         (only-in :std/list/list-builder with-list-builder)
         (only-in :std/list/list pop! append-map foldr delete-duplicates/hash)
@@ -24,7 +13,11 @@
               (only-in :std/list/alist plist->alist))
         (only-in :std/values list->values)
         (only-in :std/func compose)
-        (only-in ../support/base λ nest invalid)
+        ../object/slot-observation
+        ../types/value-diagnostics
+        ../types/function-signature
+        ../types/class-validation
+        (only-in ../support/base λ invalid)
         (only-in ../support/io u8vector<-<-marshal <-u8vector<-unmarshal
            marshal<-u8vector<- unmarshal<-<-u8vector
            marshal-sized16-u8vector unmarshal-sized16-u8vector)
@@ -32,8 +25,8 @@
         (only-in ../support/syntax call<-formals)
         (only-in ../support/repr repr pr)
         (only-in ../object replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance
-           make-object object object::t object? .def/ctx .cc .mix .ref .@ .get .has? .call
-           .all-slots with-slots .slot? .putslot! .putdefault! .for-each!
+           make-object object object::t object? .def/ctx .cc .mix .ref .ref/object .@ .get .has? .call
+           .all-slots .all-slots/object with-slots .slot? .slot?/object .putslot! .putdefault! .for-each!
            object-%precedence-list compute-precedence-list!
            object-precedence-ready? object-find-in-precedence
            object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?
@@ -41,8 +34,15 @@
            NoApplicableMethod? NoApplicableMethod-self NoApplicableMethod-slot
            .alist object<-alist
            $constant-slot-spec $computed-slot-spec)
-        (prefix-in (only-in :gerbil/core @method) @)
         (only-in ../brace @method))
+
+(export #t object-precedence-ready? object-find-in-precedence
+        object-direct-slot-specification object-direct-slot-declared? object-slot-assigned?
+        object-direct-protocol?
+        make-slot-read slot-read-receiver slot-read-key slot-read-revision
+        slot-read-instance slot-read-value slot-read-dependencies
+        call-with-slot-read-observer %deliver-slot-read
+        replay-slot-reads! reobserve-slot-reads! call-with-current-slot-reads object-read-issued? object-read-issuance)
 
 ;; * Options
 ;; default: default value when no method is defined, also bottom value for fixed-point
@@ -116,21 +116,26 @@
                            ;; procedure-check order before invoking the combiner;
                            ;; no per-call variadic forwarding procedure is needed.
                            #'(let* ((combiner combine) (fragments method))
-                               (unless (procedure? combiner)
-                                 (error "generic combination must be a procedure"))
-                               (combiner fragments row)))
+                               (cond
+                                 ((procedure? combiner) (combiner fragments row))
+                                 ((and (object? combiner) (.has? combiner .as-combiner))
+                                  ((.ref combiner '.as-combiner) fragments row))
+                                 (else (error "generic combination must be a procedure")))))
                          (if (and (stx-null? #'formals) (eq? from 'instance))
                            #'method
                            (call<-formals #'(method selfvar ...) #'formals)))))
            #'(def (gf self . formals) body))))))
 
+(extern namespace: clan/poo/object compute-object-precedence!)
+
 ;; Prototype ancestry is shared by plain POO values and CLOS model values.
 ;; Preserve cold inheritance hooks; do not demand any business Slot.
-(def (prototype-instance? prototype candidate)
-  (and (object? candidate)
-       (if (memq prototype (or (object-%precedence-list candidate)
-                               (compute-precedence-list! candidate)))
-         #t #f)))
+(def (prototype-instance? prototype candidate) => :boolean
+  (if (and (object? candidate)
+           (using (candidate :- object)
+             (memq prototype (or (object-%precedence-list candidate)
+                                 (compute-object-precedence! candidate)))))
+    #t #f))
 
 ;;(def (and-combination new-value old-value) (and (new-value dont-call-next-method) (old-value)))
 
@@ -148,10 +153,11 @@
 
 (def (:sexp x)
   (if (object? x)
-    (cond
-     ((.has? x .type .sexp<-) (.call (.@ x .type) .sexp<- x))
-     ((.has? x sexp) (.@ x sexp))
-     (else x))
+    (using (x :- object)
+      (cond
+       ((.has? x .type .sexp<-) (.call (.@ x .type) .sexp<- x))
+       ((.has? x sexp) (.@ x sexp))
+       (else x)))
     (if (or (number? x) (boolean? x) (string? x) (char? x)
             (void? x) (keyword? x) (eof-object? x))
       x
@@ -180,7 +186,7 @@
   .validate: ;; : @ <- Any ?(List Any) ;; identity for an @, throws a type-error if input isn't a @
   (lambda (x) (if (.element? x) x (raise-type-error (TV Type @) x))))
 
-(def (display-object l (port (current-output-port)))
+(def (display-object (l : :list) (port (current-output-port)))
   (let d ((space? #f))
     (unless (null? l)
       (let (x (pop! l))
@@ -207,7 +213,7 @@
 ;; Optional positional/keyword defaults and rest forwarding use support/syntax;
 ;; defaults resolve at the generic boundary before any method/combiner invocation.
 ;; TODO: use macro that leaves source info by default, returns a function when passed as argument.
-(def (validate type x) (.call type .validate x))
+(def (validate (type : object) x) (.call type .validate x))
 
 ;; Any accepts any Scheme object, but only does best effort at printing, invalid reading
 (define-type (Any @ [Type.])
@@ -237,22 +243,31 @@
   .marshal: (marshal<-u8vector<- .bytes<-)
   .unmarshal: (unmarshal<-<-u8vector .<-bytes .length-in-bytes))
 
-(def (object-values x) (map (cut .ref x <>) (.all-slots x)))
-(def (monomorphic-object? type x)
-  (and (object? x) (every (cut element? type <>) (object-values x))))
+(def (object-values (x : object)) (map (cut .ref x <>) (.all-slots x)))
+(def (monomorphic-object? (type : object) x) => :boolean
+  (if (and (object? x)
+           (using (x :- object)
+             (every (cut element? type <>) (object-values x))))
+    #t #f))
 
 (define-type (MonomorphicObject. @ Type. type) ;; all the values are of given type
   .gerbil-type: object::t
   .element?: (cut monomorphic-object? type <>)
   .sexp<-: (lambda (x) `(.o ,@(append-map (match <> ([s . v] [(make-keyword s) (sexp<- type v)])) (.alist x))))
-  .json<-: (lambda (x) (list->hash-table (map (match <> ([s . v] (cons s (json<- type v)))) (.alist x))))
-  .<-json: (lambda (j) (object<-alist (map (match <> ([s . v] (cons (make-symbol s) (<-json type v)))) (hash->list j)))))
+  .json<-: (lambda (x)
+             (let (h (make-hash-table))
+               (for-each (match <> ([s . v] (hash-put! h s (json<- type v)))) (.alist x))
+               h))
+  .<-json: (lambda (j)
+             (object<-alist
+               (with-list-builder (emit)
+                 (hash-for-each (lambda (s v) (emit (cons (make-symbol s) (<-json type v)))) j)))))
 
-(def (MonomorphicObject type) {(:: @ MonomorphicObject.) type
-                               sexp: `(MonomorphicObject ,(.@ type sexp))})
+(def (MonomorphicObject (type : object)) {(:: @ MonomorphicObject.) type
+                                          sexp: `(MonomorphicObject ,(.@ type sexp))})
 (def ObjectObject (MonomorphicObject Object))
-(def (map-object-values f object)
-  (object<-alist (map (lambda (slot) (cons slot (f (.ref object slot)))) (.all-slots object))))
+(def (map-object-values (f : :procedure) (obj : object))
+  (object<-alist (map (lambda (slot) (cons slot (f (.ref obj slot)))) (.all-slots obj))))
 
 ;; Function descriptors preserve supplied optional/keyword/rest values; the host
 ;; target still owns its defaults and actual arity. Recognition remains procedure?.
@@ -323,7 +338,7 @@
 (begin-syntax
   ;; V19 removed SRFI-1's list-index. Keep the O(n) helper private to this
   ;; transformer; split-at is provided by the Gerbil runtime.
-  (def (syntax-list-index pred xs)
+  (def (syntax-list-index (pred : :procedure) (xs : :list))
     (let loop ((xs xs) (index 0))
       (cond ((null? xs) #f)
             ((pred (car xs)) index)
@@ -520,9 +535,10 @@
     (λ (@@ slot-name j c)
        (with-slots (type constant optional default) @@
          (unless (.has? @@ constant)
-           (let (key (symbol->string slot-name))
+           (let* ((key (symbol->string slot-name))
+                  (val (hash-ref j key absent-value)))
              (cond
-              ((hash-key? j key) (c slot-name (.call type .<-json (hash-ref j key))))
+              ((not (eq? val absent-value)) (c slot-name (.call type .<-json val)))
               ((.has? @@ default) (c slot-name default))
               (optional (void))
               (else (error "Missing slot in json" slot-name j))))))))
@@ -569,7 +585,9 @@
      sealed: {type: Bool default: #f}}
    proto: Class.)
 
-(def (instance class . plist) (apply .cc (.@ class proto) plist))
+(def (instance class . plist)
+  (using (class : object)
+    (apply .cc (.@ class proto) plist)))
 
 ;; Existing .new syntax constructs lazily. Use make-instance / .new/checked for
 ;; explicit class validation and construction-time hooks, before publication.
@@ -584,13 +602,14 @@
 ;; Instantiate through the CURRENT class validation and optional .instantiate
 ;; hook. Invalid input never reaches the hook; its returned replacement is checked
 ;; again. Exceptions propagate; external callback effects are not rolled back.
-(def (instantiate class value)
+(def (instantiate (class : object) value)
   (def checked (validate class value))
   (if (.has? class .instantiate)
     (validate class (.call class .instantiate checked)) checked))
 ;; Checked runtime constructor; instance and .new retain explicit lazy construction.
 (def (make-instance class . plist)
-  (instantiate class (apply instance class plist)))
+  (using (class : object)
+    (instantiate class (apply instance class plist))))
 ;; Checked syntax reuses ALL existing object-binding syntax, evaluating class once.
 ;; Class constraints and the hook complete before the new value reaches its caller.
 (defsyntax (.new/checked stx)
@@ -613,10 +632,11 @@
 ;; Get/set laws remain caller premises.
 (def (lens-of-get-set getter setter)
   (unless (and (procedure? getter) (procedure? setter)) (error "lens callbacks required"))
-  (instance Lens .get: getter .set: setter))
+  (using ((getter :- :procedure) (setter :- :procedure))
+    (instance Lens .get: getter .set: setter)))
 
 ;; Focus one Gerbil POO slot with persistent updates; the original object is retained.
-(def (slot-lens slot-name)
+(def (slot-lens (slot-name : :symbol))
   {(:: @ (instance Lens))
    .get: (lambda (s) (.ref s slot-name))
    .set: (lambda (x s) (.cc s slot-name x))})
@@ -626,8 +646,9 @@
 ;; slot-lens; arbitrary dependent/refining slots do not acquire laws by syntax.
 (def (slots-lens slots)
   (unless (and (list? slots) (andmap symbol? slots)) (error "symbol slot path required"))
-  (foldr (lambda (slot rest) (.call Lens .compose (slot-lens slot) rest))
-    (lens-of-get-set identity (lambda (value _) value)) slots))
+  (using (slots :- :list)
+    (foldr (lambda (slot rest) (.call Lens .compose (slot-lens slot) rest))
+      (lens-of-get-set identity (lambda (value _) value)) slots)))
 ;; Static slot path syntax expands only to the existing dynamic constructor.
 (defrule (.lens slot ...) (slots-lens '(slot ...)))
 
@@ -641,4 +662,5 @@
 ;; A custom slot transformation has its own semantics; equivalence needs its laws.
 (def (with-inheritance-hooks protocol . supers)
   (unless (object? protocol) (error "inheritance protocol object required"))
-  (make-object supers: supers protocol: protocol))
+  (using (protocol :- object)
+    (make-object supers: supers protocol: protocol)))

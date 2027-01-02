@@ -1,32 +1,38 @@
+;;; -*- Gerbil -*-
 ;;; Function call generation shares structural selection with runtime wrapping.
-(export FunctionArguments FunctionArguments.)
-(import (only-in :std/list/list map-in-order delete-duplicates/hash)
-        :std/struct/lru
+(import :std/struct/lru
+        (only-in :std/list/list append-map map-in-order delete-duplicates/hash)
+        ../mop/prototype
+        ../object
         (only-in ../support/base defonce)
-        ../object ../mop/prototype ../types/function-signature ./type
-        (prefix-in :clan/poo/testing/property/generator core.))
+        ../types/function-signature
+        (prefix-in ./property/generator core.)
+        ./type)
+
+(export FunctionArguments FunctionArguments.)
 
 ;; A call-row's types depend on supplied counts, never on optional default values.
-(def (positional-types signature count)
+(def (positional-types signature (count :- :fixnum))
   (def fixed (append (.get signature inputs) (.get signature optional)))
   (map (lambda (index) (if (< index (length fixed)) (list-ref fixed index) (.get signature rest))) (iota count)))
 ;; Decode one structurally selected call and check its supplied values only.
-(def (arguments-valid? function arguments)
-  (and (list? arguments)
-    (let* ((signatures (.get function signatures)) (selected (select-signature signatures arguments)))
-      (and selected
-        (let (row (decode-arguments arguments (keyword-mode? signatures)))
-          ;; Gerbil owns the short-circuit traversal. A false field is the result,
-          ;; not a discarded intermediate expression; no later Type is observed.
-          (and (andmap (lambda (type value) (core.with-sources [] (element? type value)))
-                       (positional-types selected (length (car row))) (car row))
-               (every (lambda (entry)
-                 (core.with-sources []
-                   (element? (cdr (assq (car entry) (.get selected keywords))) (cdr entry)))) (cdr row))
-               #t))))))
+(def (arguments-valid? function arguments) => :boolean
+  (if (and (list? arguments)
+        (let* ((signatures (.get function signatures)) (selected (select-signature signatures arguments)))
+          (and selected
+            (let (row (decode-arguments arguments (keyword-mode? signatures)))
+              ;; Gerbil owns the short-circuit traversal. A false field is the result,
+              ;; not a discarded intermediate expression; no later Type is observed.
+              (and (andmap (lambda (type value) (core.with-sources [] (element? type value)))
+                           (positional-types selected (length (car row))) (car row))
+                   (every (lambda (entry)
+                     (core.with-sources []
+                       (element? (cdr (assq (car entry) (.get selected keywords))) (cdr entry)))) (cdr row))
+                   #t)))))
+    #t #f))
 ;; One interpretation applies across clauses, exactly as in the checked wrapper.
-(def (keyword-mode? signatures (read .ref))
-  (ormap (lambda (signature) (pair? (read signature 'keywords))) signatures))
+(def (keyword-mode? (signatures :- :list) (read .ref)) => :boolean
+  (if (ormap (lambda (signature) (pair? (read signature 'keywords))) signatures) #t #f))
 
 ;; Capture every declared input Type, but derive only actually supplied children.
 ;; Overlapping clauses first select a shape with placeholders; promises cannot
@@ -59,13 +65,13 @@
     ;; Finite declaration rows own their spines, without deriving child samplers.
     (def (inputs owner name)
       (read owner name (lambda (row)
-        (using (row :~ proper-list?)
+        (using (row : :list)
           (def owned (list-copy row)) (retain! owned) owned))))
     ;; Keyword pairs and their returned Types are captured in the same action.
     ;; map itself builds the owned outer spine; no preceding row copy is needed.
     (def (keywords owner)
       (read owner 'keywords (lambda (entries)
-        (using (entries :~ proper-list?)
+        (using (entries : :list)
           (def owned (map (lambda (entry) (cons (car entry) (cdr entry))) entries))
           (retain! (map cdr owned)) owned))))
     ;; Rest absence is false, while a present Type acquires its first epoch now.
@@ -74,11 +80,11 @@
     (def signatures (inputs function 'signatures))
     ;; Preserve the existing early keyword-mode pass and metadata read order.
     (def keyword-mode (keyword-mode? signatures (lambda (owner _name) (keywords owner))))
-    (def types (delete-duplicates/hash (apply append (map-in-order (lambda (signature)
+    (def types (delete-duplicates/hash (append-map (lambda (signature)
       (let* ((required (inputs signature 'inputs)) (optional (inputs signature 'optional))
              (keys (keywords signature)) (rest (source signature 'rest)))
         (append required optional (map cdr keys)
-          (if rest (list (source signature 'rest)) [])))) signatures))))
+          (if rest (list (source signature 'rest)) [])))) signatures)))
     ;; One retained observer protects every later shape/cache/promise operation.
     ;; It closes over the completed epoch list, never over a mutable registry.
     (def guard (source-guard stamps))

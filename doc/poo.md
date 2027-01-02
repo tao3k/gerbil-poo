@@ -779,3 +779,208 @@ checks.
 
 Omitting the fixed-result live check returned a count for stale support.
 The paired issued-read control refused that result.
+
+## Staged Records, Record Templates, and Native Interfaces
+
+`Record.` extends `Class.` for POO prototype records with per-field pure lenses
+(`.field-lens`), canonical finite row-syntax projection (`.row-syntax` via
+`poo-type->row-syntax`), structural subtyping (`record-subtype?`), and contract
+projection (`record->contract`). `Record` accepts an optional boolean `sealed:`
+policy without colliding with a field declared as `sealed: [Type ...]`.
+
+`StructRecord.` pairs a compiled Gerbil `defstruct` or `defclass` carrier with a
+first-class POO `Type` descriptor (`ClassType.` subtype) carrying precomputed
+slot accessors and mutators, zero-copy validation (`.validate`), structured
+diagnostics (`.diagnose`), JSON/binary/s-expression/tuple codecs, pure
+`struct-copy` field lenses (`.field-lens`), Class-style to Typeclass-style
+object conversion (`.object<-` / `.<-object`), nominal subtyping
+(`nominal-class-subtype?`), finite row subtyping (`record-subtype?`), and native
+property-based test generation (`check-property` / `generator`).
+
+`defrecord` defines the compiled Gerbil carrier (sealed `defstruct` when
+`sealed: #t` with single inheritance, open `defstruct` for single inheritance,
+or `defclass` for multiple inheritance) with conservative static slot type
+annotations alongside the corresponding `<Name>.` `StructRecord.` descriptor
+from a single declaration:
+
+```scheme
+(defrecord Point ((x : UInt) (y : UInt)) sealed: #t)
+(defrecord (Point3D Point) ((z : Integer)) sealed: #t)
+```
+
+`defrecord-template` and `defrecord-instance` build on Gerbil's `deftemplate`
+and `definstance` to specialize parametric staged record families into distinct
+compiled carriers and `StructRecord.` descriptors.
+
+POO objects and type descriptors implement native Gerbil interfaces (`PooObject`,
+`PooType`, `PooCodec`, `PooLens`, `PooPrism`, exported via `interface-out` from
+`:clan/poo/type`) with extension methods (`valid?`, `gerbil-type`,
+`roundtrip-bytes`, `modify`, `compose-lens`, `matching?`, `preview-or`,
+`modify-if`, `compose-prism`, `iter`), allowing typed Gerbil callers to use
+dotted interface dispatch while preserving POO's dynamic prototype semantics
+and slot-read observation.
+
+## Staged Algebraic Sums, Optics, and Exhaustive Matching
+
+`StructSum.` is the staged algebraic sum dual of `StructRecord.`: it pairs a
+compiled Gerbil abstract base struct and sealed final variant structs (each with
+its own `StructRecord.` descriptor) with a first-class POO descriptor supporting
+zero-copy validation, structured diagnostics, JSON/binary/s-expression codecs,
+bidirectional conversion to open POO `Sum` objects (`.object<-` / `.<-object`),
+canonical finite row-syntax projection (`.row-syntax` and `sum-subtype?`),
+variant prisms (`.variant-prism`), and property-based test generation
+(`check-property`).
+
+`defsum` defines the abstract base struct, sealed variant structs, per-variant
+`StructRecord.` descriptors, native Gerbil union alias (`<Name>::U`),
+`<Name>.` `StructSum.` descriptor, and compile-time variant metadata from a
+single declaration:
+
+```scheme
+(defsum Shape
+  (Circle (radius : Real))
+  (Rect (w : Real) (h : Real))
+  (Origin))
+
+(match-sum Shape s
+  ((Circle r) (* r r))
+  ((Rect w h) (* w h))
+  ((Origin) 0))
+```
+
+`match-sum` validates variant names, duplicate clauses, and exhaustiveness at
+compile time before expanding directly into Gerbil's native `match`.
+`defsum-template` and `defsum-instance` lift parametric algebraic sums onto
+Gerbil's `deftemplate` and `definstance` while preserving nominal isolation
+across concrete instances.
+
+First-class optics extend `Lens` with:
+- `Prism.` (`prism-of`, `.preview` returning `:std/struct/option` `Some` / `#f`
+  so `#f` payloads preserve both Prism laws, `.review`, `.matching?`,
+  `.modify-if`, `.compose`) and the native `PooPrism` interface;
+- `SkewLens.` (`skew-lens-of`, `id-skew-lens`, `lens->skew-lens`, `.compose`,
+  `focus-extension`) for asymmetric modular-extension refocusing;
+- `field-lens*` for composing typed field lenses down nested `Record.` /
+  `StructRecord.` chains, `record-update` for pure validated `struct-copy`
+  updates, and `in-object` / `PooObject-iter` for native `:std/iter` traversal.
+
+## First-Class Method Combinations and Monadic Composition
+
+`:clan/poo/mop/methods/protocol` elevates method combinations from standalone
+functions into a first-class POO MOP prototype hierarchy (`MethodCombination.`)
+and native Gerbil interface (`PooMethodCombination`), directly unifying
+prototype `.defgeneric ... combination:`, `MethodDeclaration.` fragments
+(`qualified-fragment`, `method-combination`), and sparse multi-dispatch
+(`dispatch.with-combination`, `dispatch.prepared-with-combination`):
+
+- **Standard, Forwarding, Inner, and Simula Prototypes**: `StandardCombination.`,
+  `ForwardingCombination.`, `InnerCombination.`, and `SimulaCombination.` share
+  single-pass qualifier partitioning, empty-layer core specialization, and
+  revision-verified prepared combiner caching (invalidated immediately on
+  contribution, list-spine, type, policy, or group revision changes).
+- **Extended Simple Method Combinations**: `SimpleCombination.` and
+  `SimplePolicy.` support `sum` (`+`), `product` (`*`), `progn-policy`,
+  `collect` (`list`), O(n) linear persistent `append-policy`, `all-policy`
+  (`and`), `any-policy` (`or`), `last-policy`, `maximum`, and `minimum`, with
+  `order:` (`'most-specific-first` / `'most-specific-last`), named `qualifier:`,
+  and `identity-with-one-argument?: #t` multiple-value passthrough.
+- **Declarative User-Defined Multi-Group Combinations**: `QualifierGroup.` and
+  `QualifiedCombination.` partition contributions in one O(M + G) vector-bucketed
+  pass with exact symbol, list, predicate, and wildcard (`'*`) matchers,
+  per-group ordering, and required-group enforcement—powering built-in
+  `layered-standard-combination` (`outer-around` → `around` → `before` →
+  `primary` → reversed `after`) and `simula-qualified-combination`.
+- **Pure Functional Monadic Combinations**: `Monad.` (`IdentityMonad.`,
+  `OptionMonad.`, `ResultMonad.`, `StateMonad.`, `ListMonad.`) and
+  `MonadicCombination.` execute standard `around` / `before` / `primary` /
+  reversed `after` chains inside any user-chosen monad, short-circuiting cleanly
+  on `before` or `primary` failures and threading pure state in chronological
+  order.
+
+## Subjective Dispatch, Algebraic Effects, and Orthogonal Protocols
+
+Building on `MethodCombination.` and Gerbil v0.19.1 native `:std/control`,
+`:std/monad`, `:std/interface`, and `:std/instance`:
+
+- **Direct-Style Algebraic Effect & Delimited-Control Combinations**
+  (`:clan/poo/mop/methods/effects`): `YieldResult`, `AbortCombination`,
+  `ChooseBranch`, and zero-capture `tail:` `AskSubject` realize LTUO Ch. 9's
+  delimited-control method-combination duality (`FirstYieldCombination.`
+  short-circuiting on first yield vs `AllYieldCombination.` collecting every
+  yield from the same direct-style methods), `AbortableStandardCombination.`,
+  multishot `NondetCombination.`, general `EffectCombination.`, and
+  `poo-monad<-std` / `std-monadic-combination` for native `:std/monad` instances
+  with `du` do-notation.
+- **Subjective Dispatch** (`:clan/poo/mop/methods/subjective`):
+  `SubjectiveGeneric.` and `PooSubjective` add an implicit context dispatch axis
+  in `'first` (highest override priority) or `'last` (tie-breaker) position over
+  any `MethodCombination.` with pure `ReaderT`/`StateT` cache threading
+  (`subjective-run`, `with-subject`, Racket-style `with-subject*`, `scope-call`,
+  and zero-capture `AskSubject`).
+- **Orthogonal Protocols & Calling Conventions**
+  (`:clan/poo/mop/methods/orthogonal`, `:clan/poo/mop/methods/conventions`):
+  `OrthogonalProtocol.` / `PooOrthogonalProtocol` (O(1) `eq`-table backed with
+  revision-checked evidence fast path and zero-allocation warm cache hits),
+  Racket-style `defprotocol`, `extend-protocol`, standalone retroactive "orphan"
+  bundles (`defprotocol-extension`, `apply-protocol-extension`),
+  `compose-protocols`, non-invoking conformance checks (`protocol-satisfied?`,
+  `protocol-missing-operations`), declarative `defcombination`, abstract
+  `CallingConvention.` / `PooCallingConvention` (`UncurriedConvention.`,
+  `CurriedConvention.`, `RestConvention.`, `OptionalKeywordConvention.` with
+  curried-required + optional + keyword + rest support, `GenericWithConvention.`,
+  `adapt-dispatcher`), and `clos-method-combination<-protocol` lifting any POO
+  `MethodCombination.` directly into CLOS `clos-generic-function`.
+- **Generalized Specializers & Direct-Style Algebraic `CallNext`**
+  (`:clan/poo/mop/methods/specializers`, `:clan/poo/mop/methods/effects`):
+  first-class `Specializer.` / `PooSpecializer` MOP hierarchy
+  (`EqlSpecializer.` > `PredicateSpecializer.` > `PrototypeSpecializer.` >
+  `AnySpecializer.`) with Cecil-style base + conjunctive predicate subsumption
+  (`and-spec`), sparse `MethodIndex` base-key pruning, Racket-style
+  `defspecializer-generic` / `extend-specializer-generic`; zero-capture `tail:`
+  algebraic `CallNext` / `NextMethod?` (`DirectCallNextCombination.`,
+  `make-tail-replacement-validator` enforcing applicable-tail equivalence on
+  replacement arguments), and O(1) `:std/control` continuation-mark tracing
+  (`TraceCombination.`, `with-method-trace`, `current-method-trace`).
+- **Nested Prototype Families & C4 Diamond Family Composition**
+  (`:clan/poo/mop/methods/families`): first-class `NestedFamily.` /
+  `PooNestedFamily` supporting mutually related nested prototypes parameterized
+  by late-bound outer family self, outer C4 linearization over family diamonds
+  without duplicating shared base contributions (`poi-mix`), non-monotonic
+  `replace:` barriers lifting BETA's monotonicity restriction, `combine:`
+  method-combination-governed nested operations, `SkewLens.` member refocusing
+  (`family-member-skew-lens`, `focus-family-extension`), and Racket-style
+  `deffamily` / `extend-family` / `family-instantiate` macros.
+- **First-Class Method Dictionaries, Combination Combinators, & Subjective
+  Specializers** (`:clan/poo/mop/methods/dictionaries`): `MethodDictionary.` /
+  `PooMethodDictionary` with `protocol->dictionary` and
+  `specializer-generic->dictionary` static witness extraction achieving verified
+  semantic parity with dynamic dispatch, static ilk closure specialization
+  (`dictionary-specialize`), sealing/merging, implicit witness scoping
+  (`defdictionary`, `with-dictionary`, `dict-invoke`); compositional
+  `MethodCombination.` combinators (`filter-combination`, `around-combination`,
+  `guard-combination`, `map-result-combination`, `fallback-combination`,
+  `compose-combination-transformers`); and `SubjectiveSpecializerGeneric.`
+  unifying subjective dispatch priority with EQL/predicate specializers across
+  both execution subject and arguments.
+- **Pure Functional Retroactive Generic Suites (Eager vs Lazy)**
+  (`:clan/poo/mop/methods/retroactive`): immutable `OpenGenericSuite.` /
+  `PooOpenGenericSuite` and `ClosedSuite.` / `PooClosedGenericSuite` supporting
+  pure retroactive method addition (`suite-extend`, `suite-extend-many`,
+  `suite-merge`, `suite-transform-combination`) over arbitrary
+  `MethodCombination.`s with both eager snapshot closure (`suite-close-eager`)
+  and lazy open-recursion fixpoint closure (`suite-close-lazy`, call-by-need
+  `retro-method-lazy` factories), dynamic Reader-Monad scoping (`current-suite`,
+  `with-suite`, `with-extended-suite`, `open-invoke`), and Racket-style
+  `defopen-suite` / `extend-open-suite` macros.
+- **BETA Suffix vs Newspeak Flattened-Mixin Family Strategies & Structural
+  Family Contracts** (`:clan/poo/mop/methods/families`,
+  `:clan/poo/mop/methods/family-contracts`): `NestedFamily.` supports `suffix?:`
+  C4 suffix constraints, `strategy: 'mixin-flatten` comparison mode, structural
+  predicates (`family-single-inheritance?`, `family-tree-dag?`,
+  `family-monotonic?`), lock-free single-slot MRU member lookup, and first-class
+  `FamilyContract.` / `PooFamilyContract` (`deffamily-contract`,
+  `family-conforms?`, `assert-family-conforms!`, `family-matches-beta-suffix?`,
+  `family-matches-newspeak-mixins?`).
+
+
+

@@ -1,5 +1,4 @@
 ;;; Continuing arrivals and explicit retries over one shared recursive publication.
-(export publish-continuously!)
 (import ../../object
         ../../mop
         (runtime: :clan/poo/recursive/approvals)
@@ -7,6 +6,8 @@
         (runtime: :clan/poo/recursive/publication)
         (prefix-in (only-in ../../recursive/publication snapshot snapshot-metadata) publication.)
         (prefix-in ./recursive-approvals service.))
+
+(export publish-continuously!)
 
 ;; observer-for maps an entry/round to an existing FUN snapshot observer; report
 ;; receives (round, phase, receipt). New arrivals enter before older work drains.

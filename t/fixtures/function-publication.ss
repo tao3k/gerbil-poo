@@ -1,5 +1,4 @@
 ;;; JSON configuration, nested checked callbacks and exact publication binding.
-(export EngineContract WorkflowContract workflow-action)
 (import ../../object
         ../../mop
         ../../number
@@ -10,6 +9,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts service.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export EngineContract WorkflowContract workflow-action)
 
 ;; Standard Function descriptors own arity, argument/result validation and
 ;; higher-order result wrapping. Recognition alone only checks procedure?.

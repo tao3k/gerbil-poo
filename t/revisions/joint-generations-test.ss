@@ -1,8 +1,9 @@
-(export joint-generations-test)
 (import :std/test (only-in :std/list/list foldl filter) :clan/poo/object :clan/poo/mop :clan/poo/brace :clan/poo/graph/feedback
         (prefix-in :clan/poo/graph/component/joint joint.) (prefix-in :clan/poo/graph/construction cache.)
         (prefix-in :clan/poo/benchmarks/workloads/joint-topology service.) (prefix-in :clan/poo/benchmarks/workloads/joint-receipts receipts.)
         (prefix-in :clan/poo/benchmarks/workloads/joint-concurrency concurrent.))
+
+(export joint-generations-test)
 ;; Preserve the opaque receipt's identity alongside each complete outcome.
 (defstruct observation (receipt snapshot failure) final: #t)
 ;; Installation never rebuilds independent feedback during actual revision work.

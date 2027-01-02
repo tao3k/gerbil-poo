@@ -1,17 +1,26 @@
-(export #t)
+(import :gerbil/core/more-syntax-sugar
+        :std/format
+        :std/iter
+        :std/list/list
+        :std/number/misc
+        :std/struct/queue
+        :std/shuffle
+        (only-in :std/list/list-builder with-list-builder)
+        :std/func
+        :std/test
+        :std/debug/DBG
+        (only-in :std/list/alist aset arem alist?)
+        (only-in :clan/poo/type raise-type-error Type. validate)
+        :clan/poo/support/base
+        :clan/poo/support/debug
+        :clan/poo/support/option
+        :clan/poo/support/testing
+        (only-in :clan/poo/table methods.table table-wrapper)
+        (only-in :clan/poo/fun Wrapper.)
+        :clan/poo/object
+        :clan/poo/mop)
 
-(import (only-in :clan/poo/type raise-type-error Type. validate)
-  :gerbil/core/more-syntax-sugar
-  :std/format :std/iter :std/list/list :std/number/misc :std/struct/queue :std/shuffle
-  (only-in :std/list/list-builder with-list-builder)
-  :std/func
-  :std/test
-  :std/debug/DBG
-  :clan/poo/support/base :clan/poo/support/debug :clan/poo/support/option :clan/poo/support/testing
-  (only-in :std/list/alist aset arem alist?)
-  (only-in :clan/poo/table methods.table table-wrapper)
-  (only-in :clan/poo/fun Wrapper.)
-  :clan/poo/object :clan/poo/mop)
+(export #t)
 
 
 ;; One provider cache may serve multiple typed instances. Each lookup is correct

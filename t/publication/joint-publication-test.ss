@@ -1,11 +1,10 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export approval-revision-test joint-admission-test joint-installation-test joint-publication-test joint-receipts-test)
 (import
-  :std/test
-  :std/sync/channel
   (only-in :gerbil/expander current-expander-context make-top-context eval-syntax)
   (only-in :gerbil/runtime/gambit unbound-global-exception?)
+  :std/test
+  :std/sync/channel
   (only-in :std/error Error? Error-message)
   (only-in :std/list/list foldl)
   :clan/poo/object
@@ -26,6 +25,8 @@
   (prefix-in :clan/poo/benchmarks/workloads/joint-services joint-publication.service.)
   (prefix-in :clan/poo/benchmarks/workloads/joint-topology joint-receipts.service.)
   (prefix-in :clan/poo/benchmarks/workloads/joint-receipts receipts.))
+
+(export approval-revision-test joint-admission-test joint-installation-test joint-publication-test joint-receipts-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (approval-revision-test)

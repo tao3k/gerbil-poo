@@ -35,7 +35,7 @@
 ;; Capture the caller-owned Option shell before metadata or root recognition.
 ;; Optional association preserves the old binding on absence; it never deletes.
 ;; Reuse update admission for both branches, including an absent request.
-(def (table-association-update descriptor response)
+(def (table-association-update descriptor response) => :procedure
   (def captured (map/option identity response))
   (lambda (old)
     (require-table-option (.@ descriptor Value) captured)
@@ -52,7 +52,8 @@
 ;; Construct an ordinary Lens over either roots or style-owned states. Read and
 ;; update retain their originating protocol; setters take VALUE before STATE.
 ;; Validation is recognition only: callers admit raw Function payloads explicitly.
-(def (make-table-key-focus descriptor key optional? read update guard)
+(def (make-table-key-focus descriptor key (optional? :- :boolean)
+       (read :- :procedure) (update :- :procedure) (guard :- :procedure))
   (guard (lambda () (require-table-key descriptor key)))
   (.cc (lens-of-get-set
     (lambda (input) (guard (lambda ()
@@ -67,7 +68,7 @@
     ;; Lens.modify must capture ownership BEFORE the user modifier. A generic
     ;; get/transform/set sequence would otherwise overwrite a reentrant winner.
     .modify: (lambda (transform input)
-      (using (transform :~ procedure?)
+      (using (transform : :procedure)
         (guard (lambda ()
           (update input (lambda (old)
             (def response (transform (if optional? old (option-ref old))))
@@ -76,11 +77,11 @@
 
 ;; A retained raw-root focus remembers its complete origin revisions. Both
 ;; accessors protect those origins, including declared dependencies and child Types.
-(def (table-key-focus descriptor key optional?)
+(def (table-key-focus descriptor key (optional? :- :boolean))
   (def sources (table-sources descriptor))
   (def versions (map object-revision sources))
   ;; Supported metadata edits invalidate old focuses, including an empty read.
-  (def (guard action)
+  (def (guard (action :- :procedure))
     (with-table-sources sources action sources versions "stale table focus"))
   (make-table-key-focus descriptor key optional?
     (lambda (input)

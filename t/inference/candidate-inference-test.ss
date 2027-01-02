@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export candidate-inference-test container-inference-test)
 (import
   :std/test
   :std/error
@@ -19,6 +18,8 @@
   (prefix-in :clan/poo/benchmarks/workloads/polymorphic-services service.)
   (prefix-in :clan/poo/t/fixtures/signature-service selected.)
   (only-in :clan/poo/type Map Any Bool Object Function CaseFunction Type. element? validate TypeError?))
+
+(export candidate-inference-test container-inference-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (candidate-inference-test)

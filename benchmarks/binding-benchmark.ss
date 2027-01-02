@@ -1,5 +1,4 @@
 ;;; Same-binary parent-algorithm controls, not a runtime compatibility layer.
-(export main workload)
 (import :std/iter
         :clan/poo/object
         (runtime: :clan/poo/mop/generalized-prototype)
@@ -7,9 +6,11 @@
         (runtime: :clan/poo/benchmarks/workloads/generalized-checkout)
         (prefix-in (only-in :clan/poo/benchmarks/workloads/generalized-checkout bind-envelope-report
                    envelope-base prepare-envelope) checkout.)
-        (prefix-in "binding-cases.ss" study.)
-        (only-in "closure-measure.ss" run-child)
+        (prefix-in ./binding-cases study.)
+        (only-in ./closure-measure run-child)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export main workload)
 ;; Parent Reader map used bind/pure: allocate a reader around each projected value.
 ;; Keep the actual algorithm available to AOT; do not force artificial allocation.
 (def (reference-map transform action)

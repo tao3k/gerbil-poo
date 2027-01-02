@@ -1,5 +1,3 @@
-(export #t)
-
 (import
   (only-in :gerbil/runtime/loader load-module)
   :std/assert
@@ -18,6 +16,8 @@
   (only-in ./object/prototype-map prototype-map-keys)
   ./mop/prototype)
 
+(export #t)
+
 (extern namespace: "clan/poo/io" writeenv-style)
 (begin-foreign
   (include "~~lib/_gambit#.scm")
@@ -31,18 +31,17 @@
 ;; tail apply preserves all values and the original loading/entry exceptions.
 ;; Binding is an explicit runtime identifier, including canonical reexport targets;
 ;; this boundary does not infer export aliases or retain a second module registry.
-(def (module-action module binding)
-  (using ((module :~ string?) (binding :~ symbol?))
-    (let (path (string-copy module))
-      (lambda (arguments)
-        ;; Admit a finite call row before initialization effects. Own its spine
-        ;; across loading/lookup; payloads, including Function values, stay shared.
-        (using (arguments :~ list?)
-          (let (request (list-copy arguments))
-            ;; Standard loader diagnostics may expose the supplied string.
-            ;; Hand off a copy so error inspection cannot retarget this action.
-            (load-module (string-copy path))
-            (apply (eval binding) request)))))))
+(def (module-action (module : :string) (binding : :symbol)) => :procedure
+  (let (path (string-copy module))
+    (lambda (arguments)
+      ;; Admit a finite call row before initialization effects. Own its spine
+      ;; across loading/lookup; payloads, including Function values, stay shared.
+      (using (arguments : :list)
+        (let (request (list-copy arguments))
+          ;; Standard loader diagnostics may expose the supplied string.
+          ;; Hand off a copy so error inspection cannot retarget this action.
+          (load-module (string-copy path))
+          (apply (eval binding) request))))))
 
 (include "io/bytes.ss")
 

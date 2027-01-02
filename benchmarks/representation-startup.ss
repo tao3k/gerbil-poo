@@ -1,15 +1,20 @@
 ;;; Fresh-process downstream entry qualification through standard Gerbil commands.
-(export main representation-startup-test check-study check-observation-test object-import-test object-import-study)
-(import :std/test :std/iter :std/misc/process
-        (only-in :clan/poo/io module-action)
-        (only-in :gerbil/runtime/loader load-module list-modules)
-        (only-in :std/error Error? contract-violation-error?) (only-in :std/number/misc uint?)
+(import (only-in :gerbil/runtime/loader load-module list-modules)
+        :std/test
+        :std/iter
+        :std/misc/process
+        (only-in :std/error Error? contract-violation-error?)
+        (only-in :std/number/misc uint?)
         (only-in :std/test/base test-run! test-result-error? TestResultError? TestResultError
           TestResultErrors? TestResultErrors TestHarness TestModule TestConfig TestSuite)
         (only-in :std/list/list drop-right append-map)
         (only-in :std/misc/ports read-all-as-string)
-        (only-in :std/crypto/digest sha256) (only-in :std/encoding/hex hex-encode)
-        (only-in "closure-measure.ss" measure measure-pair median monotonic-seconds monotonic-ticks monotonic-frequency))
+        (only-in :std/crypto/digest sha256)
+        (only-in :std/encoding/hex hex-encode)
+        (only-in :clan/poo/io module-action)
+        (only-in ./closure-measure measure measure-pair median monotonic-seconds monotonic-ticks monotonic-frequency))
+
+(export main representation-startup-test check-study check-observation-test object-import-test object-import-study)
 
 ;; Exact tick intervals partition the complete public command. Readiness and
 ;; post-report windows include pipe/shell/reaping costs, not just dyld or GC.
@@ -56,7 +61,7 @@
 ;; Targets, deadlines, failure detection and cleanup remain owned by those tools.
 ;; No source discovery, loader or result cache is installed by this observer.
 (def (check-study prefix (entry "check-single-process"))
-  (using ((prefix :~ string?) (entry :~ string?))
+  (using ((prefix : :string) (entry : :string))
     ;; Prepared-artifact diagnostics use the existing complete check-built recipe.
     ;; Parallel output cannot be treated as one ordered harness or one VM counter.
     ;; Whitelist public entries; this observer cannot become an arbitrary runner.
@@ -365,10 +370,10 @@
 ;; factory contracts, row ownership and current lookup. This benchmark-only
 ;; switch is not a production compatibility path or a second module loader.
 (def (path-action-control fresh? module binding)
-  (using ((module :~ string?) (binding :~ symbol?))
+  (using ((module : :string) (binding : :symbol))
     (let (path (string-copy module))
       (lambda (arguments)
-        (using (arguments :~ list?)
+        (using (arguments : :list)
           (let (request (list-copy arguments))
             (load-module (if fresh? (string-copy path) path))
             (apply (eval binding) request)))))))

@@ -1,12 +1,11 @@
 ;;; Each child builds every control in the same order, warms every control a fixed
 ;;; number of times, then measures ONE side. Nothing from another sample survives.
-(export main workload)
 (import :gerbil/runtime/gambit
         :std/iter
         (only-in :std/values first-value)
         :clan/poo/object
-        "closure-measure.ss"
-        (prefix-in "metadata-paired-cases.ss" study.)
+        ./closure-measure
+        (prefix-in ./metadata-paired-cases study.)
         (runtime: :clan/poo/mop/contract-family)
         (prefix-in (only-in :clan/poo/mop/contract-family family-bound family-built) contracts.)
         (runtime: :clan/poo/mop/generic-family)
@@ -27,6 +26,8 @@
         (prefix-in (only-in :clan/poo/benchmarks/workloads/cyclic-access config equations) access.)
         (runtime: :clan/poo/mop/methods/dispatch)
         (prefix-in (only-in :clan/poo/mop/methods/dispatch multimethod?) dispatch.))
+
+(export main workload)
 ;; One view-independent child supplies the actual no-binding control. Construction
 ;; is common module setup, not silently charged to any timed binding sample.
 (def shared-context-program (qualified.context-preflight #t))

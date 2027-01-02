@@ -6,7 +6,7 @@
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!)
         (only-in :clan/poo/support/base %graph-table-seed)
         (only-in :clan/poo/support/index %index)
-        (only-in "./closure-measure.ss" measure qualified-metrics)
+        (only-in ./closure-measure measure qualified-metrics)
         (prefix-in :clan/poo/graph/schedule graph.))
 (export graph-capture-test)
 (extern namespace: clan/poo/object %bind-current-slot-reads)

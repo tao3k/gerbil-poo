@@ -1,27 +1,40 @@
+;;; -*- Gerbil -*-
 ;;; Actual Gerbil interfaces and containers under POO source/validation discipline.
-(export library-reuse-test)
-(import (prefix-in (only-in :clan/poo/benchmarks/workloads/representation-service value-storage-workflow value-store-observation-workflow value-store-redemand-workflow slot-revision-workflow) representation.)
-        :std/test :std/iter :std/error (only-in :gerbil/runtime/hash HashTable)
-        (for-syntax :gerbil/expander)
-        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
+(import (for-syntax :gerbil/expander)
         (only-in :gerbil/runtime/c3 c4-linearize c4-linearize*)
-        (prefix-in :clan/poo/object/reflection reflection.)
+        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
+        (only-in :gerbil/runtime/hash HashTable)
+        :std/error
+        (only-in :std/hash/misc hash-ref/else hash-ensure-ref)
+        :std/iter
+        (only-in :std/list/alist plist->alist aremq arem)
+        (only-in :std/list/plist alist->plist)
+        :std/test
+        (prefix-in :clan/poo/benchmarks/workloads/declared-methods declared.)
+        (prefix-in (only-in :clan/poo/benchmarks/workloads/representation-service
+                            value-storage-workflow value-store-observation-workflow
+                            value-store-redemand-workflow slot-revision-workflow)
+                   representation.)
         (only-in :clan/poo/brace @method @@method)
         (rename-in (only-in :clan/poo/brace @method) (@method object-form))
-        (prefix-in :clan/poo/benchmarks/workloads/declared-methods declared.)
+        (prefix-in :clan/poo/graph/computation code.)
+        (prefix-in :clan/poo/graph/construction cache.)
+        (prefix-in :clan/poo/graph/schedule graph.)
+        :clan/poo/mop
         (prefix-in :clan/poo/mop/methods/combination method.)
         (prefix-in :clan/poo/mop/methods/dispatch dispatch.)
         (prefix-in :clan/poo/mop/methods/extension extension.)
-        (only-in :std/hash/misc hash-ref/default hash-ensure-ref)
-        (only-in :std/list/plist alist->plist)
-        (only-in :std/list/alist plist->alist aremq arem)
-        :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/types/object-contract :clan/poo/support/option :clan/poo/object/slot-layout
-        (only-in :clan/poo/type Record List Tuple Any Type. validate TypeError? Fun)
-        (prefix-in :clan/poo/types/validation containers.)
+        :clan/poo/number
+        :clan/poo/object
+        (prefix-in :clan/poo/object/reflection reflection.)
+        :clan/poo/object/slot-layout
+        :clan/poo/support/option
         (prefix-in :clan/poo/t/fixtures/service-collection service.)
-        (prefix-in :clan/poo/graph/computation code.)
-        (prefix-in :clan/poo/graph/schedule graph.)
-        (prefix-in :clan/poo/graph/construction cache.))
+        (only-in :clan/poo/type Record List Tuple Any Type. validate TypeError? Fun)
+        :clan/poo/types/object-contract
+        (prefix-in :clan/poo/types/validation containers.))
+
+(export library-reuse-test)
 
 ;; Exercise actual scoped expansion rather than serializing identifier names.
 (defsyntax (rejects? stx)
@@ -43,6 +56,7 @@
 (def (cached-value snapshot key) (code.success-value (some-value (cache.cache-ref snapshot key))))
 ;; Capture the original exception object without changing its family or payload.
 (def (caught thunk) (try (thunk) #f (catch (cause) cause)))
+(extern namespace: clan/poo/benchmarks/workloads/representation-service evict-slot-for-test!)
 ;; Use actual ordered callbacks, not only final container equality, as acceptance evidence.
 (def library-reuse-test
   (test-suite "Gerbil classes containers and lazy caches"
@@ -77,7 +91,7 @@
       (def site (make-slot-cache target shapes: 2))
       (check-eq? (.ref/inline owner site) identity)
       (let* ((table (%live-object-instance owner)) (layout (%live-object-layout owner)))
-        (hash-remove! table target)
+        (evict-slot-for-test! table target)
         (check-equal? (slot-cache-hit? site owner (object-revision owner) layout)
           (slot-layout-index layout target))
         (check-exception (slot-cache-read site)
@@ -123,7 +137,7 @@
       (check (.ref/inline owner site) => #f)
       (def layout (%live-object-layout owner))
       (def index (slot-layout-index layout 'value))
-      (hash-remove! (%live-object-instance owner) 'value)
+      (evict-slot-for-test! (%live-object-instance owner) 'value)
       (set! refused? #t)
       (check-eq? (caught (cut .ref/inline owner site)) cause)
       (check-equal? (slot-cache-hit? site owner (object-revision owner) layout) index)
@@ -147,13 +161,13 @@
             (slot-cache-bind! site other (object-revision other) layout (slot-layout-index layout 'value))))
         #f))))
       (check (.ref/inline owner site) => #f)
-      (hash-remove! (%live-object-instance owner) 'value)
+      (evict-slot-for-test! (%live-object-instance owner) 'value)
       (set! nested? #t)
       (check (.ref/inline owner site) => #f)
       (check-equal? (slot-cache-hit? site owner (object-revision owner) (%live-object-layout owner))
         (slot-layout-index (%live-object-layout owner) 'value))
       (check-eq? (slot-cache-read site) #f))
-    (test-case "ordinary inline and HashTable operations share one lazy value store"
+    (test-case "inline reads follow owner edits while HashTable copies remain independent"
       (def calls 0) (def failure (list 'refused)) (def refuse? #t)
       (def owner (.o (value (begin (set! calls (1+ calls)) #f))
         (retry (if refuse? (raise failure) identity)) (unused (error "unrelated value forced"))))
@@ -165,38 +179,42 @@
       (check (.ref owner 'value) => #f)
       (check (.ref/inline owner site) => #f)
       (check-equal? calls 1)
-      (hash-remove! table 'value)
+      (check-exception (hash-remove! table 'value) Error?)
       (check (.ref/inline owner site) => #f)
-      (check-equal? calls 2)
+      (check-equal? calls 1)
       (check-eq? (with-catch identity (cut .ref owner 'retry)) failure)
       (check (hash-key? table 'retry) => #f)
       (set! refuse? #f)
       (check-eq? (.ref/inline owner (make-slot-cache 'retry)) identity)
       (def old-shape (slot-layout-shape layout))
-      (hash-put! table 'new-field 19)
-      (check (eq? old-shape (slot-layout-shape layout)) => #f)
+      (def before (object-revision owner))
+      (.put! owner 'new-field 19)
+      (check (> (object-revision owner) before) => #t)
+      (check (eq? old-shape (slot-layout-shape (%live-object-layout owner))) => #f)
       (check (.ref/inline owner site) => #f)
       (check-equal? (.ref owner 'new-field) 19)
-      (check-eq? (%live-object-instance owner) table)
-      (def copied (hash-copy table))
+      (def current (%live-object-instance owner))
+      (check (eq? current table) => #f)
+      (def copied (hash-copy current))
       (hash-put! copied 'new-field 23)
-      (check-equal? (hash-ref table 'new-field) 19)
+      (check-equal? (hash-ref current 'new-field) 19)
       ;; Standard update callbacks may extend the shape before committing their result.
-      (hash-update! table 'new-field (lambda (value)
-        (hash-put! table 'during-update #f) (1+ value)))
-      (check-equal? (hash-ref table 'new-field) 20)
-      (check (hash-ref table 'during-update) => #f)
-      (def empty (hash-new table))
+      (hash-update! copied 'new-field (lambda (value)
+        (hash-put! copied 'during-update #f) (1+ value)))
+      (check-equal? (hash-ref copied 'new-field) 24)
+      (check (hash-ref copied 'during-update) => #f)
+      (check (hash-key? current 'during-update) => #f)
+      (def empty (hash-new current))
       (hash-put! empty 'isolated 29)
-      (check (hash-key? table 'isolated) => #f)
+      (check (hash-key? current 'isolated) => #f)
       (check-equal? (hash-ref empty 'isolated) 29)
-      (hash-clear! table)
-      (check-equal? (hash-length table) 0)
+      (hash-clear! copied)
+      (check-equal? (hash-length copied) 0)
       (check (.ref/inline owner site) => #f)
-      (check-equal? calls 3)
+      (check-equal? calls 2)
       (.put! owner 'value identity)
       (check-eq? (.ref/inline owner site) identity)
-      (check (eq? (%live-object-instance owner) table) => #f)
+      (check (eq? (%live-object-instance owner) current) => #f)
       (check-equal? (representation.value-storage-workflow 4 'vector)
                     (representation.value-storage-workflow 4 'hash)))
     (test-case "seed preparation preserves source values precedence and failure retry"
@@ -370,9 +388,9 @@
     (test-case "standard lazy defaults preserve false and call fallback only on absence"
       (let ((table (make-hash-table-eq)) (calls 0))
         (hash-put! table 'false #f)
-        (check-equal? (hash-ref/default table 'false (lambda () (set! calls (+ calls 1)) 'wrong)) #f)
+        (check-equal? (hash-ref/else table 'false (lambda () (set! calls (+ calls 1)) 'wrong)) #f)
         (check-equal? calls 0)
-        (check-equal? (hash-ref/default table 'missing (lambda () (set! calls (+ calls 1)) 9)) 9)
+        (check-equal? (hash-ref/else table 'missing (lambda () (set! calls (+ calls 1)) 9)) 9)
         (check-equal? calls 1)
         (check (hash-key? table 'missing) => #f)))
     (test-case "standard ensure constructs once and does not retain a failed construction"

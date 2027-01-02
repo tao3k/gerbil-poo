@@ -1,5 +1,4 @@
 ;;; Shared assertions for original and failure-isolated coordinator workflows.
-(export check-revisions)
 (import :std/test
         :clan/poo/object
         :clan/poo/mop
@@ -9,6 +8,8 @@
         (prefix-in (only-in :clan/poo/graph/component/joint approval current head) joint.)
         (prefix-in :clan/poo/benchmarks/workloads/joint-topology service.)
         :clan/poo/benchmarks/workloads/joint-coordination-rounds)
+
+(export check-revisions)
 ;; Checkpoint provenance retains the reply for its specific coordinator.
 (defstruct checkpoint (name value reply) final: #t)
 ;; Explicit final-round marker is separate from repeating topology phase names.
@@ -17,7 +18,9 @@
 ;; Cook before sharing proposed metadata across coordinator threads.
 (def (policy owner ceiling budget)
   (def value (.cc (joint.approval (joint.current owner) 'shared) limit: ceiling budget: budget))
-  (instantiate-object! value) value)
+  (instantiate-object! value)
+  (for-each (cut .ref value <>) (.all-slots value))
+  value)
 ;; Each phase admits exactly the named live participants in arbitrary arrival order.
 (def (collect next phase names)
   (def results (map (lambda (_) (next make-checkpoint)) names))

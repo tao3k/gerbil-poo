@@ -1,18 +1,28 @@
-(export inheritance-hooks-test)
-(import (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads
-                 slot-read-key slot-read-receiver)
-        (only-in :clan/poo/types/class-validation required-slots?)
-        (only-in :clan/poo/object/read-route standard-symbol-table-writes?)
-        (only-in :gerbil/runtime/hash HashTable::interface)
+;;; -*- Gerbil -*-
+(import (only-in :gerbil/runtime/hash HashTable::interface SymbolicTable::interface)
         (only-in :gerbil/runtime/interface &interface-descriptor-index prototype-table-table)
         (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set! object-class
                             find-method bind-method! class-slot-offset &class-type-slot-table
-                            &class-type-interface) runtime.)
+                            &class-type-interface)
+                   runtime.)
         (only-in :gerbil/runtime/table symbolic-table-set!)
-        (only-in :clan/poo/object/slot-layout make-slot-cache)
+        :std/iter
+        :std/test
+        (prefix-in :clan/poo/benchmarks/workloads/inherited-services services.)
         (only-in :clan/poo/benchmarks/workloads/representation-service topology-workflow)
-        :std/test :std/iter :clan/poo/object :clan/poo/mop :clan/poo/brace :clan/poo/number (only-in :clan/poo/type String define-type) :clan/poo/object/reflection
-        (prefix-in :clan/poo/benchmarks/workloads/inherited-services services.))
+        :clan/poo/brace
+        :clan/poo/mop
+        :clan/poo/number
+        :clan/poo/object
+        (only-in :clan/poo/object/read-route standard-symbol-table-writes?)
+        :clan/poo/object/reflection
+        (only-in :clan/poo/object/slot-layout make-slot-cache)
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads
+                 slot-read-key slot-read-receiver)
+        (only-in :clan/poo/type String define-type)
+        (only-in :clan/poo/types/class-validation required-slots?))
+
+(export inheritance-hooks-test)
 (extern namespace: clan/poo/object/read-route %gc-scratch-routes-current?)
 ;; Exercise inheritance protocol composition through actual objects and hooks.
 (def inheritance-hooks-test
@@ -156,30 +166,30 @@
           (finally (symbolic-table-set! offsets field original)))
         ;; Assert only after restoring the shared runtime class mapping.
         (check-equal? accepted? #f))
-      (def descriptor-class (runtime.slot-ref HashTable::interface 'type))
+      (def descriptor-class (runtime.slot-ref SymbolicTable::interface 'type))
       (def accepted? #f)
       (dynamic-wind
         (lambda ()
-          (runtime.slot-set! HashTable::interface 'type (runtime.object-class backend)))
+          (runtime.slot-set! SymbolicTable::interface 'type (runtime.object-class backend)))
         (lambda () (set! accepted? (standard-symbol-table-writes? table)))
-        (lambda () (runtime.slot-set! HashTable::interface 'type descriptor-class)))
+        (lambda () (runtime.slot-set! SymbolicTable::interface 'type descriptor-class)))
       (check-equal? accepted? #f)
       (check-equal? (standard-symbol-table-writes? table) #t))
     (test-case "effectful method installation retains per-slot protocol selection"
       (def hooks 0)
       (def protocol
         (.o compute-slot: (lambda (_self next _slot) (set! hooks (1+ hooks)) (next))))
-      ;; Complete this ordinary protocol before changing the HashTable method.
+      ;; Complete this ordinary protocol before changing the SymbolicTable method.
       (def hook (.ref protocol 'compute-slot))
       (def source (.o left: 1 right: 2))
       (def sample (make-hash-table-symbolic))
       (def klass (runtime.object-class (runtime.slot-ref sample 'object)))
-      (def original (runtime.find-method klass #f 'HashTable::set!))
+      (def original (runtime.find-method klass #f 'Table::template::set!))
       (def writes (make-table test: eq?))
       (def installed 0)
       (dynamic-wind
         (lambda ()
-          (runtime.bind-method! klass 'HashTable::set!
+          (runtime.bind-method! klass 'Table::template::set!
             (lambda (table key value)
               ;; Two compiled methods precede the final installation sweep.
               ;; Its first write installs a protocol visible to the next slot.
@@ -195,7 +205,7 @@
           (check-equal? installed 1)
           (check-equal? hooks 1)
           (check-equal? (eq? (.ref protocol 'compute-slot) hook) #t))
-        (lambda () (runtime.bind-method! klass 'HashTable::set! original #t))))
+        (lambda () (runtime.bind-method! klass 'Table::template::set! original #t))))
     (test-case "public parent snapshots cannot edit a warmed source graph"
       (def parent (.o value: 7))
       (def foreign (.o value: 99))

@@ -1,7 +1,9 @@
 ;;; Ordered open Slot callbacks and diagnostic-group admission.
 (import :std/test :std/error
         (only-in :clan/poo/object .o .get .all-slots .put!)
-        (only-in :clan/poo/types/class-validation class-shape))
+        (only-in :clan/poo/types/class-validation class-shape with-present-slot)
+        (only-in :clan/poo/object/slot-observation call-with-slot-read-observer
+                 slot-read-key slot-read-receiver))
 (export class-diagnostics-test)
 
 (def (fixture callback)
@@ -14,6 +16,37 @@
 
 (def class-diagnostics-test
   (test-suite "Ordered Class diagnostic aggregation"
+    (test-case "field presence and value retain their independent observation boundaries"
+      (def receiver (.o field: 'old))
+      (def events '())
+      (check-eq?
+        (call-with-slot-read-observer
+          (lambda (read)
+            (when (eq? (slot-read-receiver read) receiver)
+              (let (key (slot-read-key read))
+                (set! events (cons (list 'read key) events))
+                (when (equal? key '(presence field)) (.put! receiver 'field #f)))))
+          (lambda () (with-present-slot (value receiver 'field) value 'absent))
+          before: (lambda (object key)
+                    (when (eq? object receiver)
+                      (set! events (cons (list 'before key) events)))))
+        #f)
+      (check-equal? (reverse events)
+        '((before (presence field)) (read (presence field)) (before field) (read field)))
+      (def value 'lexical)
+      (check-eq? (with-present-slot (value receiver 'missing) 'unexpected value) 'lexical)
+      (def refusal (with-catch values (lambda () (error "presence refused"))))
+      (set! events '())
+      (check-exception
+        (call-with-slot-read-observer
+          (lambda (read) (set! events (cons (slot-read-key read) events)))
+          (lambda () (with-present-slot (value receiver 'field) value 'absent))
+          before: (lambda (object key)
+                    (when (eq? object receiver)
+                      (set! events (cons key events))
+                      (raise refusal))))
+        (cut eq? refusal <>))
+      (check-equal? events '((presence field))))
     (test-case "empty groups retain every callback in inventory order"
       (def seen '())
       (defvalues (descriptor _policy)

@@ -10,6 +10,11 @@
 ;; We could also reorder the arguments between object vs typeclass styles,
 ;; so the object is moved first in OO style, but at whatever "usual" place in the other style.
 
+;; Private sentinel and hoisted thunk avoid continuation capture and closure
+;; allocation on every .key? and .ref/opt lookup while preserving stored #f.
+(def %absent-table-value (gensym 'absent-table-value))
+(def (%return-absent-table-value . _) %absent-table-value)
+
 ;; NB: General methods for maps, that are not trie-specific
 (define-type (methods.table @ Type.
        .validate-shape ;; carrier-only admission, raises TypeError before enumeration
@@ -64,10 +69,13 @@
   .empty?: (cut empty-table? @ <>)
 
   ;; : (Fun Bool <- @ Key)
-  .key?: (lambda (t key) (let/cc ret (.ref t key (lambda _ (ret #f))) #t))
+  .key?: (lambda (t key)
+           (not (eq? (.ref t key %return-absent-table-value) %absent-table-value)))
 
   ;; : (Fun (Option Value) <- @ Key)
-  .ref/opt: (lambda (t key) (let/cc ret (some (.ref t key (lambda _ (ret #f))))))
+  .ref/opt: (lambda (t key)
+              (let (value (.ref t key %return-absent-table-value))
+                (if (eq? value %absent-table-value) #f (some value))))
 
   ;; : Unit <- (Fun Unit <- Key Value) @
   .for-each: (lambda (f t) (.foldl (lambda (k v a) (void (f k v))) (void) t))
@@ -178,7 +186,7 @@
   ;; : @ <- (Fun (Option Value) <- Key Value Value) @ @
   .union:
   (lambda (f a b)
-    (using (f :~ procedure?)
+    (using (f : :procedure)
       (.merge (lambda (key left right)
         (if (and left right) (f key (some-value left) (some-value right)) (or left right))) a b)))
 
@@ -189,12 +197,12 @@
   ;; their first admitted root, never an invented empty
   ;; seed that could violate a custom refinement. Empty batches admit .empty.
   .join/list: (lambda (roots)
-    (using (roots :~ list?)
+    (using (roots : :list)
       ;; Own the finite request spine before metadata and root recognizers run.
-      (set! roots (map identity roots))
+      (def captured (map identity roots))
       (with-table-sources (table-sources @) (lambda ()
-        (for-each (cut require-table @ <>) roots)
-        (if (null? roots) (require-table @ .empty) (foldl .join (car roots) (cdr roots)))))))
+        (for-each (cut require-table @ <>) captured)
+        (if (null? captured) (require-table @ .empty) (foldl .join (car captured) (cdr captured)))))))
 
   ;; Equality observes admitted roots instead of constructing a throwaway merged
   ;; empty root, which may be forbidden by the table's own refinement.

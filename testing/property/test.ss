@@ -1,17 +1,19 @@
 ;;; Standard TestSuite checks over the existing property-report protocol.
-(export check-property define-property require-passed)
 (import :std/error (only-in :std/test do-check!) (only-in :std/test/base TestError)
         (prefix-in ../property property.) (only-in ./generator with-sources with-generation-check))
 
+(export check-property define-property require-passed)
+
 ;; Both formatter fields and preparation receipts are finite symbolic alists.
 ;; This uses standard list admission before traversal, including cyclic rejection.
-(def (diagnostic-fields? fields)
-  (and (list? fields) (every (lambda (field) (and (pair? field) (symbol? (car field)))) fields)))
+(def (diagnostic-fields? fields) => :boolean
+  (if (and (list? fields) (every (lambda (field) (and (pair? field) (symbol? (car field)))) fields))
+    #t #f))
 
 ;; Formatting is a checked action, never admission authority. A formerly passed
 ;; report protects nested work and normal return; non-passing historical reports
 ;; remain readable. Original report failures outrank secondary rendering errors.
-(def (checked-diagnostics report formatter status)
+(def (checked-diagnostics report (formatter :- :procedure) (status :- :symbol))
   (let/cc obsolete
     ;; Refusal interrupts a renderer before any later checked nested operation.
     (def (check!)

@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export closure-alignment-test closure-test component-closure-test)
 (import
   (only-in :std/values first-value)
   :std/test
@@ -17,6 +16,8 @@
   (prefix-in :clan/poo/graph/schedule graph.)
   (prefix-in :clan/poo/graph/computation code.)
   (prefix-in :clan/poo/graph/construction cache.))
+
+(export closure-alignment-test closure-test component-closure-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (closure-alignment-test)

@@ -1,9 +1,10 @@
 ;;; Focused-assembly study: current fused versus current per-fragment construction.
-(export specification scenarios repetitions sources)
 (import (only-in :std/list/list delete-duplicates/hash)
         :clan/poo/object
         (runtime: :clan/poo/benchmarks/metadata-paired-cases)
-        (prefix-in (only-in "metadata-paired-cases.ss" sources) metadata.))
+        (prefix-in (only-in ./metadata-paired-cases sources) metadata.))
+
+(export specification scenarios repetitions sources)
 ;; Keep complete observations, controlled heap history and isolated phases separate.
 (def scenarios '(nested nested-history cold construction hook cooking binding envelope revision
   nested-allocation construction-allocation envelope-allocation))

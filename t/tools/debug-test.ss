@@ -1,9 +1,8 @@
-(export debug-test)
+(import :std/test
+        (only-in :clan/poo/type Type)
+        :clan/poo/debug)
 
-(import (only-in :clan/poo/type Type)
-  :std/test
-  :clan/poo/debug
-  )
+(export debug-test)
 
 (def (capture-ddt type value)
   (with-output-to-string

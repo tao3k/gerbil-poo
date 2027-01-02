@@ -1,8 +1,6 @@
 ;;; Gerbil qualified, forwarding and superclass-controlled method combination in the existing joint service chain.
-(export standard-model simple-model forwarding-model inner-model simula-model
-        cached-forwarding-model cached-simula-model compiled-forwarding-model compiled-simula-model prepared-forwarding-model prepared-simula-model child-prepared-simula-model shape-prepared-simula-model context-prepared-simula-model context-simula-model compiled-context-simula-model compiled-context-model staged-simula-model simula-workflow-model context-simula-template sized-simula-model bound-simula-model empty-storage-simula-model bound-preflight context-preflight forwarder preflight start revise)
-(import ../../object
-        (only-in :std/values first-value)
+(import (only-in :std/values first-value)
+        ../../object
         (runtime: :clan/poo/mop/methods/extension)
         (prefix-in (only-in ../../mop/methods/extension check prepare-shape shape snapshot) extension.)
         (only-in ../../number IntegerRange)
@@ -30,6 +28,9 @@
                    repeated-source) shared.)
         (runtime: :clan/poo/benchmarks/workloads/cyclic-access)
         (prefix-in (only-in ./cyclic-access config equations) access.))
+
+(export standard-model simple-model forwarding-model inner-model simula-model
+        cached-forwarding-model cached-simula-model compiled-forwarding-model compiled-simula-model prepared-forwarding-model prepared-simula-model child-prepared-simula-model shape-prepared-simula-model context-prepared-simula-model context-simula-model compiled-context-simula-model compiled-context-model staged-simula-model simula-workflow-model context-simula-template sized-simula-model bound-simula-model empty-storage-simula-model bound-preflight context-preflight forwarder preflight start revise)
 ;; Reserve arguments retain their ordinary runtime Type; dispatch has one C4 axis.
 (def units-type (IntegerRange min: 0))
 ;; Shared immutable projection reconstructs the same policy/view for seed and edits.

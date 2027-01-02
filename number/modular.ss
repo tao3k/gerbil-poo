@@ -31,7 +31,7 @@
   ;; add-valid? sum? mul-valid? product?
   .max: max
   .min: min)
-(def (Z/ n) {(:: @ Z/.) (n) sexp: `(Z/ ,n)})
+(def (Z/ (n : :integer)) {(:: @ Z/.) (n) sexp: `(Z/ ,n)})
 
 
 
@@ -41,8 +41,8 @@
   .bytes<-: (cut uint->u8vector <> big .length-in-bytes)
   .<-bytes: (compose .validate u8vector->uint)
   .normalize: (cut normalize-uint <> .length-in-bits)) ;; maybe faster? (λ (x) (bitwise-and x .most-positive))
-(def UIntN<-length-in-bits (make-hash-table))
-(def (UIntN .length-in-bits)
+(def UIntN<-length-in-bits (make-hash-table-eqv lock: (make-mutex 'UIntN-cache)))
+(def (UIntN (.length-in-bits : :integer))
   (hash-ensure-ref UIntN<-length-in-bits .length-in-bits
                    (lambda () {(:: @ UIntN.) (.length-in-bits) sexp: `(UIntN ,.length-in-bits)})))
 (define-type (UInt256 @ (UIntN 256)))
@@ -63,8 +63,8 @@
   .succ: (λ (x) (if (= x .most-positive) .most-negative (1+ x)))
   .pred: (λ (x) (if (= x .most-negative) .most-positive (1- x))))
 
-(def IntN<-length-in-bits (make-hash-table))
-(def (IntN .length-in-bits)
+(def IntN<-length-in-bits (make-hash-table-eqv lock: (make-mutex 'IntN-cache)))
+(def (IntN (.length-in-bits : :integer))
   (hash-ensure-ref IntN<-length-in-bits .length-in-bits
                    (lambda () {(:: @ IntN.) (.length-in-bits) sexp: `(IntN ,.length-in-bits)})))
 (define-type (JsInt @ (IntN 54))) ; From -2**53 to 2**53-1 included.

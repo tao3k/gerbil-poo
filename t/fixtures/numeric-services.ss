@@ -1,10 +1,11 @@
 ;;; Intrinsic numeric views in qualified declarations and FUN/IO publication.
-(export numeric-input numeric-output infer-numeric-service
-        residue-input residue-output infer-residue-service real-batch-input real-batch-output infer-real-batch-service)
 (import (only-in :std/func compose)
         (only-in :std/hash/misc hash-key-value-map)
         (runtime: :clan/poo/benchmarks/workloads/polymorphic-services)
         (prefix-in (only-in ../../benchmarks/workloads/polymorphic-services infer-descriptor-service) service.))
+
+(export numeric-input numeric-output infer-numeric-service
+        residue-input residue-output infer-residue-service real-batch-input real-batch-output infer-real-batch-service)
 
 ;; A readable measurement batch preserves its UInt keys and accepts real results
 ;; from calibrators whose inputs are flonums. No wire or descriptor cast is implied.

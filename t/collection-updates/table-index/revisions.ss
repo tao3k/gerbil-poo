@@ -1,5 +1,4 @@
 ;;; Index revision registration through the official dynamic TestSuite scope.
-(export register-index-revision-tests!)
 (import
   :std/test
   :std/error
@@ -16,6 +15,8 @@
   (prefix-in :clan/poo/t/fixtures/service-collection service.)
   (only-in :clan/poo/fun Wrapper.)
   (only-in :clan/poo/t/table-testing alist-table))
+
+(export register-index-revision-tests!)
 
 ;; Register the original ordered cases in the caller's current suite. Pass the
 ;; original private fixture procedures unchanged; no fixture or case is wrapped.

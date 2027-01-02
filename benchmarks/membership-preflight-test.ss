@@ -1,7 +1,11 @@
 ;;; Optional owned publication study. Run through the existing Just test entry.
-(import :std/test :std/iter :clan/poo/object :clan/poo/brace :clan/poo/mop
-        :clan/poo/support/option
+(import :std/test
+        :std/iter
         (only-in :std/error Error-message)
+        :clan/poo/object
+        :clan/poo/brace
+        :clan/poo/mop
+        :clan/poo/support/option
         (only-in :clan/poo/graph/feedback/builder component-group-builder)
         (only-in :clan/poo/graph/feedback publish-owned-feedback-graph graph-cache-partition)
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics)

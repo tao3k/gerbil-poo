@@ -1,5 +1,4 @@
 ;;; Membership edits, shared-provider migration and computed-reader replacement.
-(export provider peer summary report meter idle envelope publish-action)
 (import ../../object
         ../../mop
         ../../number
@@ -11,6 +10,8 @@
         (runtime: :clan/poo/fun)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export provider peer summary report meter idle envelope publish-action)
 
 ;; A provider recipe may be removed and later resubmitted with the SAME identity.
 ;; Reclosure must still allocate a new receiver and Reference capability for it.

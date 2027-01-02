@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export descriptor-inference-test empty-inference-test optional-inference-test record-inference-test)
 (import
   :std/test
   :std/error
@@ -16,6 +15,8 @@
   (prefix-in :clan/poo/t/fixtures/signature-service signature.)
   (prefix-in :clan/poo/benchmarks/workloads/polymorphic-services service.)
   :clan/poo/number)
+
+(export descriptor-inference-test empty-inference-test optional-inference-test record-inference-test)
 (import (only-in "descriptor-inference/intrinsic.ss" descriptor-inference-test))
 
 

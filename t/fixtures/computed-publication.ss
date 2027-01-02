@@ -1,5 +1,4 @@
 ;;; Receiver-bound inherited computation through checked factories and FUN.
-(export Transform BaseRecord ServiceRecord InitializedRecord EnvelopeContract service-action)
 (import (only-in :std/list/list foldl)
         ../../object
         ../../mop
@@ -10,6 +9,8 @@
         (prefix-in ../../benchmarks/workloads/object-contracts config.)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Transform BaseRecord ServiceRecord InitializedRecord EnvelopeContract service-action)
 
 ;; Defaults, computed delegates and nested result Functions share one interface.
 (def Transform (Fun Integer <- Integer))

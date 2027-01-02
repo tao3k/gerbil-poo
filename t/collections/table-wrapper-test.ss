@@ -1,5 +1,4 @@
 ;;; Whole table algorithms are derived from explicit representation symmetries.
-(export table-wrapper-test)
 (import :std/test :std/iter :std/error
         (only-in :clan/poo/t/table-testing box-table make-boxed-table boxed-table-raw boxed-table?)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads call-with-slot-read-observer
@@ -8,6 +7,8 @@
         (only-in :clan/poo/fun Wrapper. IdWrap) (only-in :clan/poo/support/base number-comparer)
         (only-in :clan/poo/trie SimpleTrie Trie. Branch Leaf)
         (prefix-in :clan/poo/t/fixtures/service-collection service.))
+
+(export table-wrapper-test)
 
 ;; Distinguish expected metadata refusal from unrelated backend errors.
 (def (message? text)

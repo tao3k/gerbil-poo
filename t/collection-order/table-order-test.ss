@@ -1,7 +1,24 @@
 ;;; Explicit order integrates index publication, inversion and ownership transfer.
+(import (only-in :std/list/list-builder with-list-builder)
+        :std/test
+        :std/error
+        :std/iter
+        (only-in :clan/poo/support/base number-comparer)
+        :clan/poo/object
+        :clan/poo/mop
+        :clan/poo/type
+        :clan/poo/number
+        :clan/poo/table
+        :clan/poo/table/rationaldict
+        :clan/poo/support/option
+        (only-in :clan/poo/brace @@method)
+        (only-in :clan/poo/t/table-testing alist-table)
+        (only-in :clan/poo/t/table-testing box-table)
+        (only-in :clan/poo/fun Wrapper. IdWrap)
+        (only-in :clan/poo/trie SimpleTrie Trie. Branch Leaf trie-for-each-change)
+        (prefix-in :clan/poo/t/fixtures/service-collection service.))
+
 (export table-order-test)
-(import (only-in :clan/poo/support/base number-comparer) (only-in :std/list/list-builder with-list-builder) :std/test :std/error :std/iter :clan/poo/object :clan/poo/mop :clan/poo/type :clan/poo/number :clan/poo/table :clan/poo/table/rationaldict :clan/poo/support/option
-        (only-in :clan/poo/brace @@method) (only-in :clan/poo/t/table-testing alist-table) (only-in :clan/poo/t/table-testing box-table) (only-in :clan/poo/fun Wrapper. IdWrap) (only-in :clan/poo/trie SimpleTrie Trie. Branch Leaf trie-for-each-change) (prefix-in :clan/poo/t/fixtures/service-collection service.))
 
 ;; Keep deliberate protocol refusal separate from arbitrary comparator failures.
 (def (message? text)

@@ -1,5 +1,4 @@
 ;;; Run-local admission through retained generator algebra and seeded replay.
-(export handoff-test-cases! declaration-test-cases! function-test-cases! assertion-test-cases! scope-test-cases! nested-scope-test-cases! classification-test-cases! codec-scope-test-cases!)
 (import :std/test :std/error :std/iter
         (prefix-in (only-in :std/test/base TestError? TestConfig TestCase TestResultError
           test-case! test-result-error? current-test-config current-test-exit) test.) (only-in :std/list/list delete-duplicates/hash)
@@ -7,6 +6,8 @@
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property property.)
         (prefix-in :clan/poo/testing/property/replay replay.))
+
+(export handoff-test-cases! declaration-test-cases! function-test-cases! assertion-test-cases! scope-test-cases! nested-scope-test-cases! classification-test-cases! codec-scope-test-cases!)
 
 ;; Exercise each public observation under the same transient and retained owners.
 ;; A procedure delegates invocation to function-apply; no second dispatcher exists.

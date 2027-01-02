@@ -1,5 +1,4 @@
 ;;; Parameterized service construction composes syntax, C3, generic calls and FUN.
-(export Service specialize-action quote-service)
 (import (only-in ../../type Object) ../../object
         ../../mop
         ../../number
@@ -8,6 +7,8 @@
         (prefix-in ../../types/parameters parameters.)
         (runtime: :clan/poo/fun)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export Service specialize-action quote-service)
 
 ;; Canonical generic formals evaluate defaults at the call boundary exactly once.
 (.defgeneric (quote-service self units (discount 0) currency: (currency 'USD) . notes) slot: quote)

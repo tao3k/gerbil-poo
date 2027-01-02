@@ -1,10 +1,21 @@
 ;;; Bounded model drawing uses the generic protocol and standard Gerbil contracts.
-(export trace-request-test-cases! trace-fixture-test-cases! trace-owned-test-cases! trace-lazy-test-cases! trace-draw-test-cases! trace-sequence-test-cases! trace-action-test-cases!)
-(import :std/test :std/error :std/iter (only-in :std/list/list take drop-right)
+(import :std/error
+        :std/iter
+        (only-in :std/list/list take drop-right)
+        :std/test
         (prefix-in :clan/poo/testing/property property.)
         (prefix-in :clan/poo/testing/property/generator generator.)
         (prefix-in :clan/poo/testing/property/model model.)
         (prefix-in :clan/poo/testing/property/replay replay.))
+
+(export trace-request-test-cases! trace-fixture-test-cases! trace-owned-test-cases! trace-lazy-test-cases! trace-draw-test-cases! trace-sequence-test-cases! trace-action-test-cases!)
+
+;; Keep deliberate negative-contract calls opaque to Gerbil v0.19.1's static
+;; contract checker so compiled suites exercise the runtime contract boundary.
+(def runtime-opaque #f)
+(set! runtime-opaque values)
+(defrule (runtime-call proc arg ...)
+  ((runtime-opaque proc) arg ...))
 
 ;; Register ordinary cases in the existing independent kernel suite.
 (def (trace-draw-test-cases!)
@@ -26,10 +37,10 @@
     (def starts 0)
     (def reference (model.make-model (lambda () (set! starts (1+ starts)) 0)
       (lambda (_state _command) #t) (lambda (state _command) (values state #f)) identity (lambda (_) #t) identity))
-    (check-exception (model.draw-trace #f (lambda (_state _random _size) (values #f #f))
+    (check-exception (runtime-call model.draw-trace #f (lambda (_state _random _size) (values #f #f))
       0 (generator.random-at 1) 0) Error?)
-    (check-exception (model.draw-trace reference #f 0 (generator.random-at 1) 0) Error?)
-    (check-exception (model.draw-trace reference (lambda (_state _random _size) (values #f #f))
+    (check-exception (runtime-call model.draw-trace reference #f 0 (generator.random-at 1) 0) Error?)
+    (check-exception (runtime-call model.draw-trace reference (lambda (_state _random _size) (values #f #f))
       0 #f 0) Error?)
     (check-equal? starts 0))
   (test-case "natural caps preserve state order original size and zero initialization"
@@ -426,13 +437,13 @@
   (test-case "trace generator contracts and standard source options precede initialization"
     (let ((starts 0))
       (def reference (index-model (lambda () (set! starts (1+ starts)) 0)))
-      (check-exception (model.trace-generator #f index-draw (lambda (_) []) 0) Error?)
-      (check-exception (model.trace-generator reference #f (lambda (_) []) 0) Error?)
-      (check-exception (model.trace-generator reference index-draw #f 0) Error?)
+      (check-exception (runtime-call model.trace-generator #f index-draw (lambda (_) []) 0) Error?)
+      (check-exception (runtime-call model.trace-generator reference #f (lambda (_) []) 0) Error?)
+      (check-exception (runtime-call model.trace-generator reference index-draw #f 0) Error?)
       (for (invalid '(-1 1/2 2.0 #f))
-        (check-exception (model.trace-generator reference index-draw (lambda (_) []) invalid) Error?))
-      (check-exception (model.trace-generator reference index-draw (lambda (_) []) 0 current?: #f) Error?)
-      (check-exception (model.trace-generator reference index-draw (lambda (_) []) 0 sources: '(bad)) Error?)
+        (check-exception (runtime-call model.trace-generator reference index-draw (lambda (_) []) invalid) Error?))
+      (check-exception (runtime-call model.trace-generator reference index-draw (lambda (_) []) 0 current?: #f) Error?)
+      (check-exception (runtime-call model.trace-generator reference index-draw (lambda (_) []) 0 sources: '(bad)) Error?)
       (check-equal? starts 0)))
   (test-case "paired value and owned policies retain outcomes while demanded repair work stays bounded"
     (for* ((size '(1 8 128)) (order '((value tree) (tree value))))
@@ -578,7 +589,7 @@
     (def reference (model.make-model (lambda () (set! effects (1+ effects)) 0)
       (lambda (_state _command) #t) (lambda (state command) (values state command))
       identity exact-integer? identity))
-    (check-exception (model.check-trace reference []
+    (check-exception (runtime-call model.check-trace reference []
       (lambda (_) (set! effects (1+ effects))) prepare-system: #f) Error?)
     (check-equal? effects 0))
   (test-case "closed fixture callbacks cannot prepare raw values after success or error"
@@ -682,17 +693,17 @@
     (def initialized 0) (def shrunk 0) (def built 0)
     (def reference (model.make-model (lambda () (set! initialized (1+ initialized)) 0)
       (lambda (_s _c) #t) (lambda (s _c) (values s #f)) identity (lambda (_) #t) identity))
-    (check-exception (model.repair-trace reference '(step . bad)) contract-violation-error?)
-    (check-exception (generator.data-list-shrinks '(step . bad)
+    (check-exception (runtime-call model.repair-trace reference '(step . bad)) contract-violation-error?)
+    (check-exception (runtime-call generator.data-list-shrinks '(step . bad)
       (lambda (_) (set! shrunk (1+ shrunk)) []) 0) contract-violation-error?)
-    (check-exception (property.call-with-specifications '(builder . bad)
+    (check-exception (runtime-call property.call-with-specifications '(builder . bad)
       (lambda (_) (set! built (1+ built)))) contract-violation-error?)
     (check-equal? (list initialized shrunk built) '(0 0 0)))
   (test-case "invalid requests do not acquire or clean an otherwise throwing fixture"
     (def opened 0) (def closed 0) (def initialized 0)
     (def reference (model.make-model (lambda () (set! initialized (1+ initialized)) 0)
       (lambda (_s _c) #t) (lambda (s _c) (values s #f)) identity (lambda (_) #t) identity))
-    (check-exception (model.check-trace reference [] (lambda (_use)
+    (check-exception (runtime-call model.check-trace reference [] (lambda (_use)
       (set! opened (1+ opened))
       (try (raise 'fixture) (finally (set! closed (1+ closed))))) same?: #f) contract-violation-error?)
     (check-equal? (list initialized opened closed) '(0 0 0)))

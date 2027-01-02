@@ -11,7 +11,7 @@
 (export clos-model-prototype clos-model-validation-failure
         clos-model? clos-check-model)
 
-(def (clos-model-prototype class-value)
+(def (clos-model-prototype (class-value : object))
   (.ref class-value 'instance-prototype))
 
 (def (clos-model-diagnostic-value value)
@@ -25,7 +25,7 @@
    (else 'opaque-value)))
 
 ;;; Return the first bounded diagnostic without forcing unrelated lazy slots.
-(def (clos-model-validation-failure class-value candidate)
+(def (clos-model-validation-failure (class-value : object) candidate)
   (cond
    ((not (object? candidate)) '(candidate-not-poo-object))
    ((not (prototype-instance? (clos-model-prototype class-value) candidate))
@@ -46,10 +46,10 @@
                   (clos-model-diagnostic-value (.ref candidate name))))
            (else (loop (cdr slots))))))))))
 
-(def (clos-model? class-value candidate)
-  (not (clos-model-validation-failure class-value candidate)))
+(def (clos-model? (class-value : object) candidate) => :boolean
+  (if (clos-model-validation-failure class-value candidate) #f #t))
 
-(def (clos-check-model class-value candidate)
+(def (clos-check-model (class-value : object) candidate)
   (let (failure (clos-model-validation-failure class-value candidate))
     (when failure
       (error "invalid POO model" (.ref class-value 'identity) failure))

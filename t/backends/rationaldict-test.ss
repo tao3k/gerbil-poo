@@ -1,5 +1,3 @@
-(export #t)
-
 (import
   :std/iter
   :std/test
@@ -10,6 +8,8 @@
   (only-in :clan/poo/object .call)
   :clan/poo/mop :clan/poo/table/rationaldict :clan/poo/type
   :clan/poo/t/table-testing)
+
+(export #t)
 
 (def T (RationalDict String))
 

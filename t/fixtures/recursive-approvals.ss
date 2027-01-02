@@ -1,5 +1,4 @@
 ;;; Shared graph/approval revisions composed with existing entry observers.
-(export policy local-admit? joint-admit? stage-transition entry-action)
 (import ../../object
         ../../mop
         ../../types/object-contract
@@ -14,6 +13,8 @@
         (prefix-in ./recursive-publication entry.)
         (runtime: :clan/poo/t/fixtures/recursive-topology)
         (prefix-in (only-in ./recursive-topology envelope) service.))
+
+(export policy local-admit? joint-admit? stage-transition entry-action)
 
 ;; Immutable-in-use approval metadata declares per-entry ceilings and one shared
 ;; budget, plus the exact current shape/reader expected by whole-value refinement.

@@ -1,15 +1,4 @@
 ;;; Explicit bounded Self/Super polymorphism through existing FUN and contracts.
-(export infer-tagged-worker-service infer-callback-directory-service infer-availability-service infer-plugin-service infer-retired-route-service infer-worker-service infer-measurement-service infer-handler-batch-service infer-single-handler-service infer-optional-handler-service infer-decision-service)
-(export RetiredKeywordServiceType infer-retired-keyword-service)
-(export TokenCallbackServiceType infer-token-callback-service)
-(export shared-service-calls observed-conversion-declarations signature-request-action infer-function-contract-service)
-(export MetadataServiceType infer-metadata-service metadata-service-request)
-(export infer-observed-descriptor-service)
-(export infer-observed-descriptor-calls)
-(export finalizing-service-declarations)
-(export infer-schema-service infer-type-value-service DescriptorServiceType infer-descriptor-service descriptor-service-action EmptyCallbackServiceType infer-empty-callback-service empty-callback-action scalar-union-service-type infer-scalar-service scalar-service-action BooleanServiceType infer-boolean-service boolean-service-action UnsignedUnionServiceType UnboundedUnionServiceType UnionServiceType EnumServiceType RangeServiceType infer-range-service TextServiceType infer-text-service text-service-action OptionalRoutingServiceType infer-optional-routing-service infer-signature-alias-service RecordServiceView infer-record-view-service CorrelatedRestCallback LiteralRestCallback RestCallbackServiceType LiteralCallbackServiceType infer-correlated-rest-service infer-literal-rest-service KeywordValueCallback infer-keyword-value-service KeywordPrefixCallback infer-keyword-prefix-service PositionalCallbackServiceType KeywordCallbackServiceType infer-positional-callback-service infer-keyword-callback-service CoveredServiceType infer-covered-service infer-shared-catalog-service catalog-service-action CatalogServiceType infer-catalog-service RecordServiceType record-service record-service-class infer-record-service record-service-action RoutingServiceType route-service routing-declarations infer-routing-service routing-service-action SharedServiceType report-service recover-service shared-service-declarations
-        infer-shared-service shared-service-action invoke-signature-service invoke-report-service SignatureServiceType
-        signature-service-declarations instantiate-signature-service infer-signature-service signature-service-action convert conversion-declarations instantiate-conversion infer-conversion conversion-action FunctionPrototypeType Service ServiceType service-action publish-service)
 (import (only-in :std/list/list delete-duplicates/hash)
         (only-in ../../types/function-signature encode-arguments)
         (only-in ../../type Record validate Function Object CaseFunction Bool Any)
@@ -33,6 +22,18 @@
         (prefix-in (only-in ../../mop/methods/combination after around before
                    prepare-standard primary standard-contribution?) combination.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export infer-tagged-worker-service infer-callback-directory-service infer-availability-service infer-plugin-service infer-retired-route-service infer-worker-service infer-measurement-service infer-handler-batch-service infer-single-handler-service infer-optional-handler-service infer-decision-service
+        RetiredKeywordServiceType infer-retired-keyword-service
+        TokenCallbackServiceType infer-token-callback-service
+        shared-service-calls observed-conversion-declarations signature-request-action infer-function-contract-service
+        MetadataServiceType infer-metadata-service metadata-service-request
+        infer-observed-descriptor-service
+        infer-observed-descriptor-calls
+        finalizing-service-declarations
+        infer-schema-service infer-type-value-service DescriptorServiceType infer-descriptor-service descriptor-service-action EmptyCallbackServiceType infer-empty-callback-service empty-callback-action scalar-union-service-type infer-scalar-service scalar-service-action BooleanServiceType infer-boolean-service boolean-service-action UnsignedUnionServiceType UnboundedUnionServiceType UnionServiceType EnumServiceType RangeServiceType infer-range-service TextServiceType infer-text-service text-service-action OptionalRoutingServiceType infer-optional-routing-service infer-signature-alias-service RecordServiceView infer-record-view-service CorrelatedRestCallback LiteralRestCallback RestCallbackServiceType LiteralCallbackServiceType infer-correlated-rest-service infer-literal-rest-service KeywordValueCallback infer-keyword-value-service KeywordPrefixCallback infer-keyword-prefix-service PositionalCallbackServiceType KeywordCallbackServiceType infer-positional-callback-service infer-keyword-callback-service CoveredServiceType infer-covered-service infer-shared-catalog-service catalog-service-action CatalogServiceType infer-catalog-service RecordServiceType record-service record-service-class infer-record-service record-service-action RoutingServiceType route-service routing-declarations infer-routing-service routing-service-action SharedServiceType report-service recover-service shared-service-declarations
+        infer-shared-service shared-service-action invoke-signature-service invoke-report-service SignatureServiceType
+        signature-service-declarations instantiate-signature-service infer-signature-service signature-service-action convert conversion-declarations instantiate-conversion infer-conversion conversion-action FunctionPrototypeType Service ServiceType service-action publish-service)
 
 ;; Ordinary prototype parameters remain Type descriptors. Computed inherited
 ;; methods bind to the specialized receiver, with no new metaclass or registry.
@@ -97,7 +98,7 @@
 ;; it is not an approval authority. Source edits during successful observation
 ;; refuse before any fragments escape; callback effects are not rolled back.
 (def (observed-conversion-declarations observe record instance)
-  (using (observe :~ procedure?)
+  (using (observe : :procedure)
     (def signature (instance-signature instance
       (lambda (arguments)
         (observe (.get instance prototype))
@@ -133,7 +134,7 @@
 ;; admitted constraints. Publication remains catalog-service-action's existing
 ;; refine/evidence/IO workflow, with no new approval authority or cached result.
 (def (signature-request-action schema prefix candidates requests procedure (record void))
-  (using (requests :~ procedure?)
+  (using (requests : :procedure)
     (def residual (specialize-prototype-type schema prefix))
     (.call fun.Observation. .bind requests
       (lambda (queries) (lambda (_context)
@@ -175,7 +176,7 @@
 ;; remain forbidden inside that existing guard, and effects are not rolled back.
 ;; Reuse the same whole qualified stream and precompiled standard combination.
 (def (finalizing-service-declarations finalize instance procedure record)
-  (using (finalize :~ procedure?)
+  (using (finalize : :procedure)
     (def certified (instance-signature instance
       (lambda (arguments)
         (.setslot! (.get instance prototype) .parameters
@@ -198,7 +199,7 @@
 ;; numeric, text and Boolean services. Gerbil using checks host callbacks before
 ;; inference; no target or declaration builder executes before a unique solution.
 (def (infer-signature-calls schema prefix candidates observations procedure (record void))
-  (using ((procedure :~ procedure?) (record :~ procedure?))
+  (using ((procedure : :procedure) (record : :procedure))
     (infer-declared-calls (specialize-prototype-type schema prefix) candidates observations
       (cut signature-service-declarations <> procedure record))))
 ;; FUN supplies current approval; IO consumes both checked user outputs once. A
@@ -433,7 +434,7 @@
 ;; result or admitted candidate. The public driver rechecks current metadata and
 ;; captures the caller's candidate/call lists on every attempt, including retries.
 (def (metadata-service-request prefix candidates observations operation (record void))
-  (using ((operation :~ procedure?) (record :~ procedure?))
+  (using ((operation : :procedure) (record : :procedure))
     (let (residual (specialize-prototype-type MetadataServiceType prefix))
       (lambda (budget)
         (infer-declared-calls residual candidates observations
@@ -456,7 +457,7 @@
 ;; Each policy refines the same recursively checked answer/callback object.
 ;; Keep descriptor construction and FUN/IO/evidence publication in one chain.
 (def (signature-refinement-action instance input context consume check)
-  (using (check :~ procedure?)
+  (using (check : :procedure)
     (def outputs (.get instance descriptor outputs))
     (signature-publication-action instance input context
       (refine (.cc ObjectContract. responsibilities:
@@ -639,7 +640,7 @@
 ;; Use existing route fragments, qualifiers and FUN action; no parallel optional
 ;; validator, optional dispatcher or declaration builder is introduced here.
 (def (infer-optional-routing-service prefix candidates observations (record void))
-  (using (record :~ procedure?)
+  (using (record : :procedure)
     (infer-declared-calls (specialize-prototype-type OptionalRoutingServiceType prefix)
       candidates observations (cut routing-declarations <> record))))
 
@@ -728,7 +729,7 @@
 ;; A policy can approve false just as precisely as true. Refinement occurs
 ;; before the shared FUN/IO consumer and binds evidence to the exact context.
 (def (boolean-service-action instance input context consume (required #t))
-  (using (required :~ boolean?)
+  (using (required : :boolean)
     (signature-refinement-action instance input context consume
       (lambda (subject path)
         (if (eq? (.get subject answer) required) []
@@ -793,7 +794,7 @@
 ;; Prefix binding, complete inference and qualified declarations reuse the same
 ;; factory; descriptor-service-action supplies refine/bind-evidence and FUN/IO.
 (def (infer-observed-descriptor-service observe prefix candidates observations procedure (record void))
-  (using (observe :~ procedure?)
+  (using (observe : :procedure)
     (def expression (copy-type (.get DescriptorServiceType expression)))
     (def bounds (copy-type (.get DescriptorServiceType bounds)))
     (def source (.o (.parameters (begin (observe expression bounds) '(Input Output)))))
@@ -805,7 +806,7 @@
 ;; the source hook. Qualified declarations and descriptor-service-action remain
 ;; the only dispatch, recursive wrapping and refine/evidence/FUN publication path.
 (def (infer-observed-descriptor-calls observe prefix candidates observations procedure (record void))
-  (using ((observe :~ procedure?) (procedure :~ procedure?) (record :~ procedure?))
+  (using ((observe : :procedure) (procedure : :procedure) (record : :procedure))
     (def residual (specialize-prototype-type DescriptorServiceType prefix))
     (def source (.cc (.get residual prototype)))
     (def names (.ref source '.parameters))
@@ -916,7 +917,7 @@
 ;; Closure is a checked interface policy, not a runtime projection: sealed
 ;; consumers may forget only fields whose optional payload is proved impossible.
 (def (infer-worker-service candidates procedure (record void) closed?: (closed? #f))
-  (using (closed? :~ boolean?)
+  (using (closed? : :boolean)
     (def input `(Object ((run (Function (UInt) (Integer))) (limit Integer)
       (jobs (Map (List (Function (UInt) (Integer))) <- UInt))) ,(if closed? 'closed 'open)))
     (infer-descriptor-service (list input) candidates

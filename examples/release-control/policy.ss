@@ -1,4 +1,3 @@
-(export start-release revise-release)
 (import (only-in :clan/poo/object .o .cc .get)
         (only-in :clan/poo/type Symbol Bool Enum validate)
         (only-in :clan/poo/types/object-contract ObjectContract.)
@@ -8,6 +7,8 @@
         (only-in :clan/poo/mop/methods/combination primary around)
         (only-in :clan/poo/graph/closure literal fact both either closure-ref)
         (prefix-in :clan/poo/graph/cyclic-publication release.))
+
+(export start-release revise-release)
 
 (def Analysis (Enum passed inconclusive failed))
 

@@ -1,5 +1,4 @@
 ;;; Capped three-service feedback ring with joint approval and callable methods.
-(export base prepare-services report)
 (import ../../object
         ../../mop
         ../../brace
@@ -12,6 +11,8 @@
         (prefix-in (only-in ../../mop/generalized-prototype cook-fields) gp.)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in ../../mop/methods/combination around prepare-standard primary) combination.))
+
+(export base prepare-services report)
 ;; Comparable raw data stores three allocations, joint approval and an audit frame.
 (def base (vector (vector 0 0 0) #f 'audit))
 ;; Nested Gerbil lenses reuse functional vector replacement and composition.

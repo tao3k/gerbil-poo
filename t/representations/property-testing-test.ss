@@ -1,12 +1,21 @@
 ;;; Generated evidence exercises domains, replay, source invalidation and budgets.
-(export inspection-request-test failure-preparation-test signature-preparation-test handoff-test product-row-test trace-tree-test request-preparation-test bridge-preparation-test snapshot-admission-test assertion-admission-test product-preparation-test trace-preparation-test sampler-binding-test sampler-scope-test call-admission-test property-testing-test property-kernel-test generated-batches-test generated-products-test)
-(import (prefix-in (only-in :clan/poo/support/testing require-property-passed) standard.)
+(import :std/test
+        :std/error
+        :std/iter
+        :std/io/tempfile
+        (only-in :std/misc/process run-process)
+        (only-in :std/misc/ports read-all-as-lines read-all-as-string)
+        (prefix-in (only-in :clan/poo/support/testing require-property-passed) standard.)
         (prefix-in :clan/poo/testing/property/test assertion.)
         (prefix-in :clan/poo/testing/property/generator core.)
         (prefix-in :clan/poo/testing/property property.)
-        (prefix-in :clan/poo/testing/property/replay replay.) :std/test :std/error :std/iter :std/io/tempfile
-        (only-in :std/misc/process run-process) (only-in :std/misc/ports read-all-as-lines read-all-as-string) :clan/poo/object :clan/poo/mop :clan/poo/type :clan/poo/number
-        :clan/poo/testing/type :clan/poo/testing/function
+        (prefix-in :clan/poo/testing/property/replay replay.)
+        :clan/poo/object
+        :clan/poo/mop
+        :clan/poo/type
+        :clan/poo/number
+        :clan/poo/testing/type
+        :clan/poo/testing/function
         (only-in :clan/poo/types/function-signature encode-arguments)
         (only-in :clan/poo/testing/generation-graph generation-refusal? generation-refusal-kind graph-sources-current?)
         (only-in :clan/poo/support/option some)
@@ -17,6 +26,8 @@
         (only-in :clan/poo/t/fixtures/property-kernel property-kernel-test)
         (only-in :clan/poo/t/fixtures/generated-batches generated-batches-test)
         (only-in :clan/poo/t/fixtures/generated-products generated-products-test product-row-test handoff-test))
+
+(export inspection-request-test failure-preparation-test signature-preparation-test handoff-test product-row-test trace-tree-test request-preparation-test bridge-preparation-test snapshot-admission-test assertion-admission-test product-preparation-test trace-preparation-test sampler-binding-test sampler-scope-test call-admission-test property-testing-test property-kernel-test generated-batches-test generated-products-test)
 
 (import (only-in "property-testing/preparation.ss" make-preparation-suites))
 

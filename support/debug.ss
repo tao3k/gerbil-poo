@@ -1,7 +1,7 @@
 (export traced-function)
 
 (def trace-counter (make-parameter 0))
-(def (traced-function name function (port (current-error-port)))
+(def (traced-function name (function : :procedure) (port : :port := (current-error-port))) => :procedure
   (lambda args
     (def depth (trace-counter))
     (parameterize ((trace-counter (1+ depth)))

@@ -1,4 +1,28 @@
 ;;; Finite dependency order and revisions of owned DAG schedules.
+(import (only-in :gerbil/runtime/thread with-lock)
+        (only-in :gerbil/runtime/interface interface-instance-object)
+        (only-in :gerbil/runtime/hash symbol-hash-table?)
+        (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash)
+        (only-in :std/list/list-builder with-list-builder)
+        (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-put
+                 rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
+                 rbtree-empty?)
+        (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
+        (only-in ../support/index index roster
+                 %index %index-project %index-ref %index-fork %index-write! %index-retire!
+                 %index? %index-base %index-changes
+                 %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster
+                 %roster %roster-cold-index %roster-width %roster-position %roster-keys %roster-append %roster-retire)
+        (only-in ../object/read-route standard-symbol-table-writes?)
+        (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
+                 %slot-read-active? slot-read-observers-compatible?)
+        (only-in ./computation Computation.)
+        ../object
+        (only-in ../mop/prototype define-type)
+        ../support/option)
+
 (export Declaration. declaration declaration/rows define remove set-base revise reconfigure support schedule reschedule
         schedule-order/rows
         schedule? schedule-source schedule-order schedule-reads schedule-work schedule-supports?
@@ -12,51 +36,37 @@
         %splice-witness-tree %witness-span %witness-tree-current? %witness-tree-stamp
         %witness-tree-left %witness-tree-right %witness-tree-evidence
         failure? failure-kind failure-key)
-(import :std/iter (only-in :std/list/list delete-duplicates/hash)
-        (only-in :std/list/list-builder with-list-builder)
-        (only-in :gerbil/runtime/thread with-lock)
-        (only-in :gerbil/runtime/interface interface-instance-object)
-        (only-in :gerbil/runtime/hash symbol-hash-table?)
-        (only-in :gerbil/runtime/table symbolic-table-ref symbolic-table-set!)
-        (only-in :std/struct/rbtree RBTree rbtree-copy rbtree-ref rbtree-put! rbtree-put
-                 rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
-                 in-rbtree-values rbtree-empty?)
-        (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
-        (only-in ../support/index %index %index-project %index-ref %index-fork %index-write! %index-retire!
-                 %index? %index-base %index-changes
-                 %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster
-                 %roster %roster-cold-index %roster-width %roster-position %roster-keys %roster-append %roster-retire)
-        (only-in ../object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
-                 %slot-read-active? slot-read-observers-compatible?)
-        (only-in ./computation Computation.)
-        ../object (only-in ../mop/prototype define-type) ../support/option)
+
 (extern namespace: clan/poo/graph/computation %computation-constructor-current?)
-(import (only-in ../object/read-route standard-symbol-table-writes?))
 (extern namespace: clan/poo/object/read-route %ordinal-index-routes-current? %gc-scratch-routes-current?
   %standard-symbol-table-lookup?)
 (extern namespace: clan/poo/object/prototype-map %stock-struct-construction?)
 (extern namespace: clan/poo/object/slot-observation %make-owned-list %borrow-owned-list)
-(defstruct %schedule (source order reads adjacency ranks reverse supported work positions position-changes
-                     rank-frontier owned roster) final: #t)
-(def schedule? %schedule?)
-(def schedule-source %schedule-source)
-(def (schedule-order scheduled)
-  (cond ((not (%schedule-owned scheduled)) (force (%schedule-order scheduled)))
-        ((not (%schedule-position-changes scheduled))
-         (vector->list (%schedule-positions scheduled)))
-        (else (list-copy (force (%schedule-order scheduled))))))
-(def schedule-reads %schedule-reads)
-(def schedule-work %schedule-work)
-(def (schedule-supports? scheduled key)
-  (and (symbol? key)
-       (let (supported (%schedule-supported scheduled))
-         (if supported (hash-key? supported key)
-           (and (%index-ref (%schedule-ranks scheduled) key #f) #t)))))
-(defstruct failure (kind key) final: #t)
+(defstruct %schedule
+  (source order (reads :- :procedure) adjacency (ranks :- index) (reverse :- index)
+   supported work (positions :- :vector) position-changes
+   (rank-frontier :- :fixnum) owned roster)
+  final: #t)
+(defalias schedule? %schedule?)
+(defalias schedule-source %schedule-source)
+(def (schedule-order (scheduled : %schedule))
+  (cond ((not scheduled.owned) (force scheduled.order))
+        ((not scheduled.position-changes)
+         (vector->list scheduled.positions))
+        (else (list-copy (force scheduled.order)))))
+(defalias schedule-reads %schedule-reads)
+(defalias schedule-work %schedule-work)
+(def (schedule-supports? (scheduled : %schedule) key) => :boolean
+  (if (and (symbol? key)
+           (let (supported scheduled.supported)
+             (if supported (hash-key? supported key)
+               (%index-ref scheduled.ranks key #f))))
+    #t #f))
+(defstruct failure ((kind :- :symbol) key) final: #t)
 (def (keys! keys (seen #f))
   (unless (and (list? keys) (andmap symbol? keys)) (error "component keys must be symbols"))
   (delete-duplicates/hash keys table: (or seen (make-hash-table seed: (%graph-table-seed))) from-end?: #t))
-(def (index-keys keys (index (make-hash-table-eq)))
+(def (index-keys (keys :- :list) (index (make-hash-table-eq)))
   (for (key keys) (hash-put! index key #t)) index)
 (def (table entries (result (make-hash-table-eq)))
   (for (entry entries)
@@ -76,17 +86,19 @@
 ;; materializes one Computation on demand, with a separately owned public row.
 (def declared-rows-slot (gensym 'declared-rows))
 (def declared-rows-access (cons 'declared-rows 'access))
-(defstruct %row-source (authorize) final: #t)
-(defstruct %packed-rows (names buckets offsets targets direction) final: #t)
+(defstruct %row-source ((authorize :- :procedure)) final: #t)
+(defstruct %packed-rows
+  ((names :- :vector) buckets (offsets :- :u32vector) (targets :- :u32vector) (direction :- :fixnum))
+  final: #t)
 
-(def (%decode-ordinal-row names offsets targets owner)
+(def (%decode-ordinal-row (names :- :vector) (offsets :- :u32vector) (targets :- :u32vector) (owner :- :fixnum))
   (def lo (u32vector-ref offsets owner))
   (let decode ((hi (u32vector-ref offsets (fx+ owner 1))) (row []))
     (if (fx= hi lo) row
       (let (at (fx- hi 1))
         (decode at (cons (vector-ref names (u32vector-ref targets at)) row))))))
 
-(def (row-declaration names code bases published (load-keys #f))
+(def (row-declaration names (code :- :procedure) (bases :- (Table :t :t)) published (load-keys #f))
   (def owner #f)
   (def generation #f)
   (def (authorize token query)
@@ -227,8 +239,12 @@
   (unless (andmap (lambda (entry) (or (not (cdr entry)) (some? (cdr entry)))) bases)
     (error "revision base must be an optional outcome"))
   (.cc spec
-    .code: (lambda (key) (if (hash-key? programs key) (hash-ref programs key) (.call spec .code key)))
-    .base: (lambda (key) (if (hash-key? values key) (hash-ref values key) (.call spec .base key)))))
+    .code: (lambda (key)
+             (let (found (hash-ref programs key missing-reverse-edit))
+               (if (eq? found missing-reverse-edit) (.call spec .code key) found)))
+    .base: (lambda (key)
+             (let (found (hash-ref values key missing-reverse-edit))
+               (if (eq? found missing-reverse-edit) (.call spec .base key) found)))))
 (def (revise spec codes (bases [])) (%revise spec codes bases #f))
 ;; Change finite support and code/base in one immutable batch. Removed keys lose
 ;; both bindings; newly supported keys never inherit latent old definitions.
@@ -248,22 +264,23 @@
 (def (remove spec key)
   (.cc (set-base spec key #f) .code: (lambda (query) (if (eq? key query) #f (.call spec .code query)))))
 (def (support spec keys) (.cc spec keys: (keys! keys)))
-(def (work owners footprints buckets edges assignments checks copies materialized (writes 0) (source-writes 0)
-           (retired-bucket-count 0) (retired-reader-count 0))
+(def (work (owners :- :fixnum) (footprints :- :fixnum) (buckets :- :fixnum) (edges :- :fixnum)
+           (assignments :- :fixnum) (checks :- :fixnum) (copies :- :fixnum) (materialized :- :fixnum)
+           (writes 0) (source-writes 0) (retired-bucket-count 0) (retired-reader-count 0))
   (.o owner-checks: owners footprint-reads: footprints search-buckets: buckets
       search-edges: edges rank-writes: assignments incident-checks: checks
       copied-entries: copies order-materialized: materialized patch-writes: writes
       source-patch-writes: source-writes
       retirement-buckets: retired-bucket-count retirement-readers: retired-reader-count))
 
-(def (read-projection index owned)
+(def (read-projection index owned) => :procedure
   ;; Explicitly owned snapshots never expose their authoritative row spines.
   (if owned (lambda (key)
               (let (row (%index-ref index key #f))
                 (unless row (raise (make-failure 'unsupported key)))
                 (list-copy row)))
     (lambda (key) (%index-ref index key))))
-(def (materialize-order positions changes)
+(def (materialize-order (positions :- :vector) changes)
   ;; Merge the sorted sparse assignments into the private cold order.
   ;; Only this explicit projection constructs the complete list.
   (def updates (rbtree->list changes))
@@ -275,8 +292,8 @@
              (when (cdar rest) (add (cdar rest)))
              (loop (1+ index) (cdr rest)))
             (else (add (vector-ref positions index)) (loop (1+ index) rest))))))
-(def (indexed-schedule spec emit reads read-row adjacency supported receipt owned
-                       sparse-inverse? edgeless? roster hub)
+(def (indexed-schedule spec (emit :- :procedure) reads (read-row :- :procedure) adjacency
+                       (supported :- (Table :t :t)) receipt owned sparse-inverse? edgeless? roster hub) => %schedule
   (def ranks (if owned (make-hash-table-symbolic size: (hash-length supported) seed: (%graph-table-seed))
                        (make-hash-table-eq)))
   (def readers (if (and owned (not sparse-inverse?))
@@ -301,12 +318,12 @@
     (if owned (read-projection adjacency owned) (lambda (key) (hash-ref reads key)))
     adjacency (%index ranks)
     (%index readers) supported receipt positions #f (vector-length positions) owned roster))
-(def (source-row spec key)
+(def (source-row spec (key :- :symbol))
   (def code (.call spec .code key))
   (if code (keys! (.@ code reads)) []))
-(def (schedule spec)
+(def (schedule spec) => %schedule
   (schedule-rows spec (list-copy (.@ spec keys)) (cut source-row spec <>)))
-(def (emit-dependency-order keys supported read-row add)
+(def (emit-dependency-order (keys :- :list) (supported :- (Table :t :t)) (read-row :- :procedure) (add :- :procedure))
   (def states (make-hash-table-eq))
   (def (visit key)
     (unless (hash-key? supported key) (raise (make-failure 'unsupported key)))
@@ -320,14 +337,14 @@
 
 ;; Borrow a hash table from symbols to ordered dependency lists. Supply a row
 ;; for each roster key and keep the table and lists stable during the call.
-(def (schedule-order/rows keys rows)
+(def {K V} (schedule-order/rows keys (rows : (Table K V)))
   (def supported (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def names (keys! keys supported))
   (with-list-builder (add)
     (emit-dependency-order names supported (cut hash-ref rows <>) add)))
 
-(def (schedule-rows spec keys row (owned #f) (known-support #f) (footprints #f)
-                    (borrow-rows? #f))
+(def (schedule-rows spec (keys :- :list) row (owned #f) (known-support #f) (footprints #f)
+                    (borrow-rows? #f)) => %schedule
   ;; The empty-capture arm supplies no row reader: all authored capture has
   ;; already finished, and every admitted owner gets the implicit empty row.
   (def implicit-empty? (not row))
@@ -377,12 +394,16 @@
 ;; An owned schedule saves each Computation's declared reads. Scheduling uses
 ;; those lists to order keys; value construction calls the evaluator later.
 (extern namespace: clan/poo/object %bind-current-slot-reads %register-slot-dependencies!)
-(defstruct %program (value row with-current) final: #t)
-(defstruct %owned-source (keys programs bases) final: #t)
-(defstruct %revision (parent source changes roots checked footprints added retired retirement-readers) final: #t)
-(def (%schedule-revision-retirements ticket)
-  (list-copy (%revision-retired ticket)))
-(def (schedule-owned? value) (and (schedule? value) (and (%schedule-owned value) #t)))
+(defstruct %program (value (row :- :list) (with-current :- :procedure)) final: #t)
+(defstruct %owned-source (keys (programs :- index) (bases :- index)) final: #t)
+(defstruct %revision
+  ((parent :- %schedule) (source :- %owned-source) changes (roots :- :list)
+   checked footprints (added :- :list) (retired :- :list) retirement-readers)
+  final: #t)
+(def (%schedule-revision-retirements (ticket : %revision))
+  (list-copy ticket.retired))
+(def (schedule-owned? value) => :boolean
+  (if (and (schedule? value) (%schedule-owned value)) #t #f))
 (def (capture-program program (normalize keys!) (author-read? #f))
   (and program
        (let-values (((row support)
@@ -395,45 +416,47 @@
          (def with-current (%bind-current-slot-reads support))
          (%record-slot-reads! support)
          (make-%program program row with-current))))
-(def (capture-program-batch action)
+(def (capture-program-batch (action :- :procedure))
   (defvalues (result support) (%call-with-recorded-slot-reads action unique-roots?: #t))
   ;; A later author getter may invalidate an earlier accepted observation.
   ;; Validate all edited support before issuing the detached structural patch.
   (call-with-current-slot-reads support values)
   result)
-(def (program-row program) (if program (%program-row program) []))
-(def (owned-source-names source)
-  (let (names (%owned-source-keys source))
+(def (program-row program)
+  (if program (using (program :- %program) program.row) []))
+(def (owned-source-names (source :- %owned-source))
+  (let (names source.keys)
     (if (procedure? names) (names) names)))
-(def (program-action captured)
+(def (program-action (captured :- %program)) => :procedure
   (lambda (provider)
     ((%program-with-current captured)
-      (lambda (_) (.call (%program-value captured) .evaluate provider)))))
+      (lambda (_) (.call captured.value .evaluate provider)))))
 ;; The closed stock materializer can consume the existing owned row directly.
 ;; Open observation still uses the public wrapper and its receiver identity.
-(def (%schedule-program-action scheduled key)
-  (let (captured (%index-ref (%owned-source-programs (%schedule-owned scheduled)) key #f))
+(def (%schedule-program-action (scheduled : %schedule) key)
+  (let (captured (%index-ref (%owned-source-programs scheduled.owned) key #f))
     (and captured (program-action captured))))
-(def (owned-declaration source (raw? #f))
+(def (owned-declaration (source :- %owned-source) (raw? #f))
   ;; The public source view may enumerate its own defensive copy explicitly.
   ;; Building a revision must not evaluate that slot.
   (seal-object!
     (.o keys: (list-copy (owned-source-names source))
     .code: (lambda (key)
-      (let (captured (and (symbol? key) (%index-ref (%owned-source-programs source) key #f)))
+      (let (captured (and (symbol? key) (%index-ref source.programs key #f)))
         (and captured
-             (if raw? (%program-value captured)
-               (.o reads: (list-copy (%program-row captured))
-                   .evaluate: (program-action captured))))))
-    .base: (lambda (key) (and (symbol? key) (%index-ref (%owned-source-bases source) key #f))))))
+             (using (captured :- %program)
+               (if raw? captured.value
+                 (.o reads: (list-copy captured.row)
+                     .evaluate: (program-action captured)))))))
+    .base: (lambda (key) (and (symbol? key) (%index-ref source.bases key #f))))))
 ;; Stable source positions address persistent native dependency witnesses.
 ;; Unchanged children stay shared. Weak reverse links release retired parents.
-(defstruct %witness-tree (stamp left right evidence) final: #t)
-(def (%witness-tree-current? tree)
+(defstruct %witness-tree ((stamp :- object) left right evidence) final: #t)
+(def (%witness-tree-current? tree) => :boolean
   (or (not tree) (zero? (object-revision (%witness-tree-stamp tree)))))
-(def (%witness-span width minimum)
+(def (%witness-span (width :- :fixnum) (minimum :- :fixnum))
   (if (>= width minimum) width (%witness-span (* 2 width) minimum)))
-(def (%splice-witness-tree old width edits attach-leaf! register minimum-width: (minimum width))
+(def (%splice-witness-tree old (width :- :fixnum) (edits :- :list) (attach-leaf! :- :procedure) (register :- :procedure) minimum-width: (minimum width))
   (def pending [])
   (def (node left right evidence)
     (def result (make-%witness-tree (make-object) left right evidence))
@@ -480,49 +503,52 @@
       (register (lambda () (for-each attach! nodes)))))
   root)
 
-(defstruct %component-source (storage roster authority code-witnesses base-witnesses span) final: #t)
+(defstruct %component-source
+  ((storage :- %owned-source) (roster :- roster) (authority :- object)
+   code-witnesses base-witnesses (span :- :fixnum))
+  final: #t)
 (def (component-row! reads)
   (unless (and (list? reads) (andmap symbol? reads)) (error "component reads must be symbols"))
   (if (and (pair? reads) (pair? (cdr reads)))
     (delete-duplicates/hash reads table: (make-hash-table-symbolic seed: (%graph-table-seed)))
     reads))
-(def (capture-component-program program supported?)
+(def (capture-component-program program (supported? :- :procedure))
   (def captured (capture-program program component-row! #t))
   (for (key (program-row captured))
     (unless (supported? key) (raise (make-failure 'unsupported key))))
   captured)
-(def (capture-source-evidence action)
+(def (capture-source-evidence (action :- :procedure))
   (defvalues (result reads) (%call-with-recorded-slot-reads action))
   (%record-slot-reads! reads)
   (values result (and (pair? reads) reads)))
-(def (attach-source-evidence! witness reads)
+(def (attach-source-evidence! witness reads) => :boolean
   (%register-slot-dependencies! witness reads)
   #t)
-(def (%component-source-current! source)
-  (unless (and (zero? (object-revision (%component-source-authority source)))
-               (%witness-tree-current? (%component-source-code-witnesses source))
-               (%witness-tree-current? (%component-source-base-witnesses source)))
+(def (%component-source-current! (source : %component-source))
+  (unless (and (zero? (object-revision source.authority))
+               (%witness-tree-current? source.code-witnesses)
+               (%witness-tree-current? source.base-witnesses))
     (error "component source generation is stale")))
-(def (%with-component-source source action)
+(def (%with-component-source (source : %component-source) (action : :procedure))
   (%component-source-current! source)
   (def (protect tree active) (if tree (cons (%witness-tree-stamp tree) active) active))
-  (def active (protect (%component-source-code-witnesses source)
-                (protect (%component-source-base-witnesses source) (active-object-constructions))))
-  (parameterize ((active-object-constructions (cons (%component-source-authority source) active)))
+  (def active (protect source.code-witnesses
+                (protect source.base-witnesses (active-object-constructions))))
+  (parameterize ((active-object-constructions (cons source.authority active)))
     (begin0 (action) (%component-source-current! source))))
-(def (%component-source-view source raw?: (raw? #f))
-  (owned-declaration (%component-source-storage source) raw?))
-(def (%with-component-source-rows source prepare)
+(def (%component-source-view (source : %component-source) raw?: (raw? #f))
+  (owned-declaration source.storage raw?))
+(def (%with-component-source-rows (source : %component-source) (prepare : :procedure))
   ;; Called within %with-component-source. Only the structural SCC
   ;; preparation borrows these rows; public declarations return copies.
-  (def storage (%component-source-storage source))
+  (def storage source.storage)
   (def programs (%owned-source-programs storage))
   (prepare (owned-source-names storage)
     (lambda (key) (program-row (%index-ref programs key #f)))
-    (%component-source-roster source)))
+    source.roster))
 ;; The observable key read still runs. Borrow only the current issuer's
 ;; exact symbolic order and check the table route before replacing writes.
-(def (admit-component-roster names count packed)
+(def (admit-component-roster (names :- :list) (count :- :fixnum) packed)
   (def packed-names (and packed (%packed-rows-names packed)))
   (def reuse?
     (and packed-names (= count (vector-length packed-names))
@@ -541,7 +567,7 @@
         (hash-put! positions key position))
       (%roster names positions))))
 
-(def (%capture-component-source spec register)
+(def (%capture-component-source spec (register : :procedure)) => %component-source
   (def publication (%declared-row-source spec))
   (defvalues (names key-reads) (capture-source-evidence (lambda () (list-copy (.get spec keys)))))
   (def count (length names))
@@ -574,14 +600,15 @@
   (def authority-reads (append (or key-reads []) (or accessor-reads [])))
   (when (pair? authority-reads) (register (lambda () (attach-source-evidence! stamp authority-reads))))
   (def span (max 1 count))
-  (def source
-    (make-%component-source (make-%owned-source names (%index programs) (%index bases))
-      roster stamp
-      (%splice-witness-tree #f span (reverse code-edits) attach-source-evidence! register)
-      (%splice-witness-tree #f span (reverse base-edits) attach-source-evidence! register) span))
-  (%component-source-current! source)
-  source)
-(def (%edit-component-source prior codes bases register added: (added []) removed: (removed []))
+  (using (source
+           (make-%component-source (make-%owned-source names (%index programs) (%index bases))
+             roster stamp
+             (%splice-witness-tree #f span (reverse code-edits) attach-source-evidence! register)
+             (%splice-witness-tree #f span (reverse base-edits) attach-source-evidence! register) span)
+           :- %component-source)
+    (%component-source-current! source)
+    source))
+(def (%edit-component-source (prior : %component-source) codes bases (register : :procedure) added: (added []) removed: (removed []))
   (%with-component-source prior
     (lambda ()
       (def previous (%component-source-roster prior))
@@ -632,11 +659,11 @@
 
 ;; This source projection is paired with an admitted retirement in the same
 ;; predecessor partition. The coordinator still owns successor installation.
-(def (%retire-component-source prior keys register)
+(def (%retire-component-source (prior : %component-source) (keys : :list) (register : :procedure))
   (%with-component-source prior
     (lambda ()
-      (def old (%component-source-storage prior))
-      (def previous (%component-source-roster prior))
+      (def old prior.storage)
+      (def previous prior.roster)
       (def roster (%roster-retire previous keys))
       (def programs (%index-fork (%owned-source-programs old)))
       (def bases (%index-fork (%owned-source-bases old)))
@@ -648,18 +675,18 @@
                (%index-retire! bases key)
                (cons position #f)) keys))
       (def edits (list-sort (lambda (a b) (< (car a) (car b))) removed))
-      (def span (%component-source-span prior))
+      (def span prior.span)
       (def (splice tree)
         (%splice-witness-tree tree span edits attach-source-evidence! register))
       (def result
         (make-%component-source (make-%owned-source (cut %roster-keys roster) programs bases)
-          roster (%component-source-authority prior)
-          (splice (%component-source-code-witnesses prior))
-          (splice (%component-source-base-witnesses prior)) span))
+          roster prior.authority
+          (splice prior.code-witnesses)
+          (splice prior.base-witnesses) span))
       (%component-source-current! result)
       result)))
 
-(def (check-edit-targets supports? code-keys base-keys bases)
+(def (check-edit-targets (supports? :- :procedure) (code-keys :- :list) (base-keys :- :list) bases)
   (def (check key)
     (unless (supports? key) (raise (make-failure 'unsupported key))))
   (for-each check code-keys)
@@ -669,9 +696,9 @@
       (let (value (hash-ref bases key))
         (unless (or (not value) (some? value)) (error "revision base must be an optional outcome"))))
     base-keys))
-(def (schedule-owned keys codes (bases []))
+(def (schedule-owned keys codes (bases [])) => %schedule
   (schedule-owned/rows keys codes bases #t))
-(def (schedule-owned/rows keys codes bases implicit-allowed?)
+(def (schedule-owned/rows keys codes bases (implicit-allowed? :- :boolean)) => %schedule
   (def supported (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def names (keys! keys supported))
   (def programs (table codes))
@@ -690,7 +717,7 @@
     source supported #f #t))
 ;; A quotient with a changed roster still needs a full schedule certificate.
 ;; Keep admitted program identities and capture only explicitly changed rows.
-(def (%reschedule-owned-support prior keys codes)
+(def (%reschedule-owned-support prior keys codes) => %schedule
   (unless (schedule-owned? prior) (error "support change requires an owned schedule"))
   (def names (keys! keys))
   (unless (= (length keys) (length names)) (error "duplicate component support"))
@@ -727,14 +754,15 @@
   (schedule-rows (owned-declaration owned) names
     (lambda (key) (program-row (%index-ref programs key #f)))
     owned supported (length code-keys)))
-(def (%schedule-same-program? old next key)
-  (def previous (%schedule-owned old))
-  (def current (%schedule-owned next))
-  (if (and previous current)
-    (eq? (%index-ref (%owned-source-programs previous) key #f)
-         (%index-ref (%owned-source-programs current) key #f))
-    (eq? (.call (schedule-source old) .code key) (.call (schedule-source next) .code key))))
-(def (merge-support-roster old added retired before?)
+(def (%schedule-same-program? (old : %schedule) (next : %schedule) key) => :boolean
+  (def previous old.owned)
+  (def current next.owned)
+  (if (if (and previous current)
+        (eq? (%index-ref (%owned-source-programs previous) key #f)
+             (%index-ref (%owned-source-programs current) key #f))
+        (eq? (.call (schedule-source old) .code key) (.call (schedule-source next) .code key)))
+    #t #f))
+(def (merge-support-roster (old :- :list) (added :- :list) (retired :- (Table :t :t)) (before? :- :procedure))
   (with-list-builder (add)
     (let merge ((retained old) (fresh added))
       (cond ((null? retained) (for-each add fresh))
@@ -745,11 +773,11 @@
 ;; Source ordering is supplied by the admitted partition's immutable ranks.
 ;; The successor roster itself is derived only from validated additions and
 ;; retirements, and is enumerated for public keys or independent approval.
-(def (%schedule-support-revision prior codes added retired before? representatives: (representatives #f))
+(def (%schedule-support-revision prior codes added retired before? representatives: (representatives #f)) => %revision
   (schedule-revision-for prior codes [] added retired before? representatives))
-(def (schedule-revision prior codes (bases []))
+(def (schedule-revision prior codes (bases [])) => %revision
   (schedule-revision-for prior codes bases [] [] #f #f))
-(def (schedule-revision-for prior codes bases added retired before? representatives)
+(def (schedule-revision-for prior codes bases added retired before? representatives) => %revision
   (unless (schedule-owned? prior) (error "revision requires an owned schedule"))
   (def old (%schedule-owned prior))
   (def checked-programs (table codes))
@@ -849,26 +877,26 @@
                      (hash-keys reached)))
       (values result ordered counts))
     result))
-(def (retain-schedule prior spec checked footprints (owned #f) (source-writes 0))
-  (make-%schedule spec (%schedule-order prior) (schedule-reads prior)
-    (%schedule-adjacency prior) (%schedule-ranks prior) (%schedule-reverse prior)
-    (%schedule-supported prior) (work checked footprints 0 0 0 0 0 0 0 source-writes)
-    (%schedule-positions prior) (%schedule-position-changes prior) (%schedule-rank-frontier prior)
-    owned (%schedule-roster prior)))
+(def (retain-schedule (prior :- %schedule) spec (checked :- :fixnum) (footprints :- :fixnum) (owned #f) (source-writes 0)) => %schedule
+  (make-%schedule spec prior.order (schedule-reads prior)
+    prior.adjacency prior.ranks prior.reverse
+    prior.supported (work checked footprints 0 0 0 0 0 0 0 source-writes)
+    prior.positions prior.position-changes prior.rank-frontier
+    owned prior.roster))
 
 ;; An unknown declaration cannot inherit rows on the basis of two live
 ;; program lookups. Read the incoming rows once against the admitted snapshot.
 ;; Owned revisions use the ticket path above to avoid enumerating the roster.
-(def (reschedule prior spec)
+(def (reschedule (prior : %schedule) spec) => %schedule
   (def keys (list-copy (.@ spec keys)))
-  (if (not (equal? keys (%schedule-roster prior)))
+  (if (not (equal? keys prior.roster))
     (schedule-rows spec keys (cut source-row spec <>))
     (let ((changes []) (footprints 0))
       (for (key keys)
         (def code (.call spec .code key))
         (when code (set! footprints (1+ footprints)))
         (def row (if code (keys! (.@ code reads)) []))
-        (unless (equal? row (%index-ref (%schedule-adjacency prior) key))
+        (unless (equal? row (%index-ref prior.adjacency key))
           (for (dep row)
             (unless (schedule-supports? prior dep) (raise (make-failure 'unsupported dep))))
           (set! changes (cons (cons key row) changes))))
@@ -878,32 +906,34 @@
 
 ;; A deletion owns only its mask and the path-copied active insertions.
 ;; The immutable base spine stays borrowed from the prior schedule.
-(defstruct reverse-bucket (base edited added next) final: #t)
-(def (reverse-bucket-remove row owner)
+(defstruct reverse-bucket ((base :- :list) edited added (next :- :fixnum)) final: #t)
+(def (reverse-bucket-remove row (owner :- :symbol))
   (if (reverse-bucket? row)
-    (let* ((edited (reverse-bucket-edited row))
-           (insertion (rbtree-ref edited owner #f))
-           (added (reverse-bucket-added row)))
-      (let (remaining
-             (if (and insertion (not (cdr insertion))) (rbtree-remove edited owner)
-               (rbtree-put edited owner #f)))
-        (if (rbtree-empty? remaining) (reverse-bucket-base row)
-          (make-reverse-bucket (reverse-bucket-base row) remaining
-            (if insertion (rbtree-remove added (car insertion)) added)
-            (reverse-bucket-next row)))))
+    (using (row :- reverse-bucket)
+      (let* ((edited row.edited)
+             (insertion (rbtree-ref edited owner #f))
+             (added row.added))
+        (let (remaining
+               (if (and insertion (not (cdr insertion))) (rbtree-remove edited owner)
+                 (rbtree-put edited owner #f)))
+          (if (rbtree-empty? remaining) row.base
+            (make-reverse-bucket row.base remaining
+              (if insertion (rbtree-remove added (car insertion)) added)
+              row.next)))))
     (make-reverse-bucket row (rbtree-put (RBTree %compare-symbol-identity) owner #f) (RBTree -) 0)))
-(def (reverse-bucket-add row owner)
+(def (reverse-bucket-add row (owner :- :symbol)) => reverse-bucket
   (if (reverse-bucket? row)
-    ;; The standard forward iterator sees the newest insertion first.
-    (let* ((ordinal (- (reverse-bucket-next row)))
-           (edited (reverse-bucket-edited row))
-           ;; This edge is absent. An existing edit is its borrowed-row mask.
-           (masked? (not (eq? (rbtree-ref edited owner missing-reverse-edit)
-                             missing-reverse-edit))))
-      (make-reverse-bucket (reverse-bucket-base row)
-        (rbtree-put edited owner (cons ordinal masked?))
-        (rbtree-put (reverse-bucket-added row) ordinal owner)
-        (1+ (reverse-bucket-next row))))
+    (using (row :- reverse-bucket)
+      ;; The standard forward iterator sees the newest insertion first.
+      (let* ((ordinal (- row.next))
+             (edited row.edited)
+             ;; This edge is absent. An existing edit is its borrowed-row mask.
+             (masked? (not (eq? (rbtree-ref edited owner missing-reverse-edit)
+                               missing-reverse-edit))))
+        (make-reverse-bucket row.base
+          (rbtree-put edited owner (cons ordinal masked?))
+          (rbtree-put row.added ordinal owner)
+          (1+ row.next))))
     ;; Keep the admitted spine separate even when the first edit is an
     ;; insertion. Otherwise the first deletion would borrow that insertion
     ;; as cold data and retain its mask for the lifetime of the bucket.
@@ -923,27 +953,29 @@
       mask)))
 (def (reverse-bucket-members row)
   (if (reverse-bucket? row)
-    (let ((mask (bucket-mask (reverse-bucket-edited row)))
-          (base (reverse-bucket-base row)))
-      (rbtree-foldr (lambda (_ordinal owner tail) (cons owner tail))
-        (if (symbol? mask)
-          (filter (lambda (owner) (not (eq? mask owner))) base)
-          (filter (lambda (owner) (not (hash-key? mask owner))) base))
-        (reverse-bucket-added row)))
+    (using (row :- reverse-bucket)
+      (let ((mask (bucket-mask row.edited))
+            (base row.base))
+        (rbtree-foldr (lambda (_ordinal owner tail) (cons owner tail))
+          (if (symbol? mask)
+            (filter (lambda (owner) (not (eq? mask owner))) base)
+            (filter (lambda (owner) (not (hash-key? mask owner))) base))
+          row.added)))
     row))
-(def (%for-each-reverse-bucket visit row)
+(def (%for-each-reverse-bucket (visit :- :procedure) row)
   (if (reverse-bucket? row)
-    (let ((mask (bucket-mask (reverse-bucket-edited row)))
-          (base (reverse-bucket-base row)))
-      (rbtree-for-each (lambda (_ordinal owner) (visit owner)) (reverse-bucket-added row))
-      (if (symbol? mask)
-        (for-each (lambda (owner) (unless (eq? mask owner) (visit owner))) base)
-        (for-each (lambda (owner) (unless (hash-key? mask owner) (visit owner))) base)))
+    (using (row :- reverse-bucket)
+      (let ((mask (bucket-mask row.edited))
+            (base row.base))
+        (rbtree-for-each (lambda (_ordinal owner) (visit owner)) row.added)
+        (if (symbol? mask)
+          (for-each (lambda (owner) (unless (eq? mask owner) (visit owner))) base)
+          (for-each (lambda (owner) (unless (hash-key? mask owner) (visit owner))) base))))
     (for-each visit row)))
 
 ;; Visit an edited list of readers in order. Prepend only accepted readers
 ;; to the search queue and count every reader visited.
-(def (edited-search-frontier row accept? rest)
+(def (edited-search-frontier (row :- reverse-bucket) (accept? :- :procedure) (rest :- :list))
   (def reversed [])
   (def edges 0)
   (%for-each-reverse-bucket
@@ -957,8 +989,8 @@
 ;;; Pearce/Kelly stable relabel, consumer -> provider orientation.
 ;;; All mutations belong to an unpublished candidate. Prior indices and values
 ;;; remain immutable on failure and during reentrant construction callbacks.
-(def (repair-order prior spec changes footprints checked (owned #f) (source-writes 0)
-                   (added []) (retired []) (retirement-readers 0))
+(def (repair-order (prior :- %schedule) spec (changes :- :list) (footprints :- :fixnum) (checked :- :fixnum)
+                   (owned #f) (source-writes 0) (added []) (retired []) (retirement-readers 0)) => %schedule
   (def reads (%index-fork (%schedule-adjacency prior)))
   (def ranks (%index-fork (%schedule-ranks prior)))
   (def copied-entries 0)
@@ -1199,32 +1231,42 @@
         (length retired) retirement-readers)
       positions (or position-changes old-positions) frontier owned (%schedule-roster prior))))
 
+(extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-value +empty+)
+
 ;; A cursor walks one provider's saved list of readers plus its edits.
 ;; The traversal owns the cursor and visited table; the schedule owns the rows.
-(defstruct reverse-cursor (insertions remaining base masked?) final: #t)
+;; Uses a zero-coroutine O(log N) left-spine stack over the added RBTree.
+(defstruct reverse-cursor ((stack :- :list) (remaining :- :fixnum) (base :- :list) (masked? :- :procedure)) final: #t)
 (def missing-reverse-edit (gensym 'missing-reverse-edit))
-(def (open-reverse-cursor row)
-  (def edited (reverse-bucket-edited row))
-  (def added (reverse-bucket-added row))
+(def (push-rbtree-left node (stack :- :list)) => :list
+  (let loop ((n node) (acc stack))
+    (if (eq? n +empty+) acc
+      (loop (Tree-left n) (cons n acc)))))
+(def (open-reverse-cursor (row :- reverse-bucket)) => reverse-cursor
+  (def edited row.edited)
+  (def added row.added)
   (def width (rbtree-size added))
   (def masked?
-    (if (= (rbtree-size edited) 1)
+    (if (fx= (rbtree-size edited) 1)
       (let (excluded (only-masked-owner edited)) (cut eq? excluded <>))
       (lambda (owner) (not (eq? (rbtree-ref edited owner missing-reverse-edit) missing-reverse-edit)))))
-  (make-reverse-cursor (and (positive? width) (in-rbtree-values added))
-    width (reverse-bucket-base row) masked?))
-(def (reverse-cursor-empty? cursor)
-  (and (zero? (reverse-cursor-remaining cursor)) (null? (reverse-cursor-base cursor))))
-(def (reverse-cursor-pop! cursor)
-  (if (positive? (reverse-cursor-remaining cursor))
-    (using (source (reverse-cursor-insertions cursor) :- Iterator)
-      (reverse-cursor-remaining-set! cursor (1- (reverse-cursor-remaining cursor)))
-      (source.next!))
-    (let (base (reverse-cursor-base cursor))
-      (reverse-cursor-base-set! cursor (cdr base))
+  (make-reverse-cursor
+    (if (fx> width 0) (push-rbtree-left (RBTree-root added) '()) '())
+    width row.base masked?))
+(def (reverse-cursor-empty? (cursor :- reverse-cursor)) => :boolean
+  (and (fx= cursor.remaining 0) (null? cursor.base)))
+(def (reverse-cursor-pop! (cursor :- reverse-cursor))
+  (if (fx> cursor.remaining 0)
+    (let* ((stack cursor.stack)
+           (node (car stack)))
+      (set! cursor.remaining (fx- cursor.remaining 1))
+      (set! cursor.stack (push-rbtree-left (Tree-right node) (cdr stack)))
+      (Tree-value node))
+    (let (base cursor.base)
+      (set! cursor.base (cdr base))
       (and (not ((reverse-cursor-masked? cursor) (car base))) (car base)))))
-(defstruct affected-work (readers marked raw-marked frames tail receipt) final: #t)
-(def (start-affected-work readers (receipt #f))
+(defstruct affected-work (readers marked raw-marked (frames :- :list) (tail :- :pair) receipt) final: #t)
+(def (start-affected-work readers (receipt #f)) => affected-work
   (def marked (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def raw-readers (if (%index? readers) readers (interface-instance-object readers)))
   (def raw-marked (interface-instance-object marked))
@@ -1237,114 +1279,119 @@
 ;; Fuel counts popped occurrences, including already visited owners and
 ;; masked base entries. Masked entries consume work without entering the
 ;; logical frontier. A pause retains the cursor and every older root.
-(def (advance-affected-work! work roots (fuel #f))
+(def (advance-affected-work! (work :- affected-work) roots (fuel #f)) => :boolean
   (unless (and (or (not fuel) (and (fixnum? fuel) (fx>= fuel 0)))
                (list? roots) (andmap symbol? roots))
     (error "invalid inverse work extension"))
   (when (pair? roots)
-    (let ((old-tail (affected-work-tail work)) (new-tail (list [])))
+    (let ((old-tail work.tail) (new-tail (list [])))
       (set-car! old-tail (append roots []))
       (set-cdr! old-tail new-tail)
-      (affected-work-tail-set! work new-tail)))
-  (def tail (affected-work-tail work))
-  (def readers (affected-work-readers work))
-  (def marked (affected-work-raw-marked work))
-  (def receipt (affected-work-receipt work))
+      (set! work.tail new-tail)))
+  (def tail work.tail)
+  (def readers work.readers)
+  (def marked work.raw-marked)
+  (def receipt work.receipt)
   (def (pop! frames)
     (let (frame (car frames))
       (if (reverse-cursor? frame)
         (let (name (reverse-cursor-pop! frame))
           (when (reverse-cursor-empty? frame) (set-car! frames []))
           (when receipt
-            (when name (vector-set! receipt 1 (1+ (vector-ref receipt 1))))
-            (when (> (vector-length receipt) 2)
-              (vector-set! receipt 2 (1+ (vector-ref receipt 2)))))
+            (using (receipt :- :vector)
+              (when name (vector-set! receipt 1 (1+ (vector-ref receipt 1))))
+              (when (> (vector-length receipt) 2)
+                (vector-set! receipt 2 (1+ (vector-ref receipt 2))))))
           name)
         (begin0 (car frame) (set-car! frames (cdr frame))))))
-  (let walk ((frames (affected-work-frames work)) (remaining fuel))
-    (cond ((eq? frames tail) (affected-work-frames-set! work tail) #t)
-          ((null? (car frames)) (walk (cdr frames) remaining))
-          ((and remaining (fx= remaining 0))
-           (affected-work-frames-set! work frames) #f)
-          (else
-           (let ((name (pop! frames)) (next (and remaining (fx- remaining 1))))
-             (if (or (not name) (symbolic-table-ref marked name #f)) (walk frames next)
-               (let (row (if (%index? readers) (%index-ref readers name [])
-                           (symbolic-table-ref readers name [])))
-                 (symbolic-table-set! marked name #t)
-                 (when receipt
-                   (vector-set! receipt 0 (1+ (vector-ref receipt 0)))
-                   (unless (reverse-bucket? row)
-                     (vector-set! receipt 1 (+ (vector-ref receipt 1) (length row)))))
-                 (walk (cons (if (reverse-bucket? row) (open-reverse-cursor row) row) frames) next))))))))
+  (if (let walk ((frames work.frames) (remaining fuel))
+        (cond ((eq? frames tail) (set! work.frames tail) #t)
+              ((null? (car frames)) (walk (cdr frames) remaining))
+              ((and remaining (fx= remaining 0))
+               (set! work.frames frames) #f)
+              (else
+               (let ((name (pop! frames)) (next (and remaining (fx- remaining 1))))
+                 (if (or (not name) (symbolic-table-ref marked name #f)) (walk frames next)
+                   (let (row (if (%index? readers) (%index-ref readers name [])
+                               (symbolic-table-ref readers name [])))
+                     (symbolic-table-set! marked name #t)
+                     (when receipt
+                       (using (receipt :- :vector)
+                         (vector-set! receipt 0 (1+ (vector-ref receipt 0)))
+                         (unless (reverse-bucket? row)
+                           (vector-set! receipt 1 (+ (vector-ref receipt 1) (length row))))))
+                     (walk (cons (if (reverse-bucket? row) (open-reverse-cursor row) row) frames) next)))))))
+    #t #f))
 
 (def (affected-owners readers roots (receipt #f) (removed []))
-  (def work (start-affected-work readers receipt))
-  (advance-affected-work! work roots)
-  (when (pair? removed) (advance-affected-work! work removed))
-  (affected-work-marked work))
+  (using (work (start-affected-work readers receipt) :- affected-work)
+    (advance-affected-work! work roots)
+    (when (pair? removed) (advance-affected-work! work removed))
+    work.marked))
 
 ;; One work state belongs to one admitted schedule. Its mutex protects only
 ;; frame updates and capture of the reached set, never a producer callback.
-(defstruct %invalidation (schedule work lock roots) final: #t)
-(def (schedule-invalidation scheduled)
-  (def readers (%schedule-reverse scheduled))
+(defstruct %invalidation ((schedule :- %schedule) (work :- affected-work) lock roots) final: #t)
+(def (schedule-invalidation (scheduled : %schedule)) => %invalidation
+  (def readers scheduled.reverse)
   (make-%invalidation scheduled
     (start-affected-work (if (%index-changes readers) readers (%index-base readers)))
     (make-mutex 'schedule-invalidation) (make-hash-table-symbolic)))
-(def (require-schedule-invalidation! scheduled invalidation)
+(def (require-schedule-invalidation! (scheduled :- %schedule) invalidation)
   (unless (and (%invalidation? invalidation)
                (eq? (%invalidation-schedule invalidation) scheduled))
     (error "invalidation belongs to another schedule")))
-(def (schedule-invalidate! scheduled invalidation roots)
+(def (schedule-invalidate! (scheduled : %schedule) invalidation roots)
   (require-schedule-invalidation! scheduled invalidation)
   (unless (and (list? roots) (andmap symbol? roots))
     (error "invalid schedule invalidation roots"))
-  (with-lock (%invalidation-lock invalidation) (lambda ()
-    (def state (%invalidation-work invalidation))
-    (def reached (affected-work-marked state))
-    (def supplied (%invalidation-roots invalidation))
-    (advance-affected-work! state
-      (filter (lambda (root)
-                (hash-put! supplied root #t)
-                (not (hash-key? reached root))) roots))
-    ;; Copy the reached set only. A subsequent restage can extend its work
-    ;; without racing with or changing the current candidate's lookup.
-    (let (captured (hash-copy reached)) (cut hash-key? captured <>)))))
+  (using (invalidation :- %invalidation)
+    (with-lock invalidation.lock (lambda ()
+      (def state invalidation.work)
+      (def reached (affected-work-marked state))
+      (def supplied invalidation.roots)
+      (advance-affected-work! state
+        (filter (lambda (root)
+                  (hash-put! supplied root #t)
+                  (not (hash-key? reached root))) roots))
+      ;; Copy the reached set only. A subsequent restage can extend its work
+      ;; without racing with or changing the current candidate's lookup.
+      (let (captured (hash-copy reached)) (cut hash-key? captured <>))))))
 
 ;; A restage is a complete replacement proposal, not necessarily a root union.
 ;; Continue only when all previous roots remain present. Dropped roots restart
 ;; on the SAME old inverse; previously returned membership snapshots stay fixed.
-(def (revision-invalidated-owners scheduled invalidation roots)
+(def (revision-invalidated-owners (scheduled :- %schedule) invalidation (roots :- :list))
   (require-schedule-invalidation! scheduled invalidation)
-  (with-lock (%invalidation-lock invalidation) (lambda ()
-    (def supplied (%invalidation-roots invalidation))
-    (def next (make-hash-table-symbolic))
-    (def retained 0)
-    (for (root roots)
-      (unless (hash-key? next root)
-        (hash-put! next root #t)
-        (when (hash-key? supplied root) (set! retained (1+ retained)))))
-    (let* ((previous (%invalidation-work invalidation))
-           (receipt (or (affected-work-receipt previous) (vector 0 0)))
-           (buckets (vector-ref receipt 0))
-           (edges (vector-ref receipt 1))
-           (state
-            (if (= retained (hash-length supplied)) previous
-              (let (readers (%schedule-reverse scheduled))
-                (start-affected-work
-                  (if (%index-changes readers) readers (%index-base readers)) receipt))))
-           (reached (affected-work-marked state)))
-      (affected-work-receipt-set! state receipt)
-      (%invalidation-work-set! invalidation state)
-      (%invalidation-roots-set! invalidation next)
-      (advance-affected-work! state (filter (lambda (root) (not (hash-key? reached root))) roots))
-      (values (hash-copy reached)
-        (vector (- (vector-ref receipt 0) buckets) (- (vector-ref receipt 1) edges)))))))
+  (using (invalidation :- %invalidation)
+    (with-lock invalidation.lock (lambda ()
+      (def supplied invalidation.roots)
+      (def next (make-hash-table-symbolic))
+      (def retained 0)
+      (for (root roots)
+        (unless (hash-key? next root)
+          (hash-put! next root #t)
+          (when (hash-key? supplied root) (set! retained (1+ retained)))))
+      (let* ((previous invalidation.work)
+             (receipt (or (affected-work-receipt previous) (vector 0 0)))
+             (buckets (vector-ref receipt 0))
+             (edges (vector-ref receipt 1))
+             (state
+              (if (= retained (hash-length supplied)) previous
+                (let (readers scheduled.reverse)
+                  (start-affected-work
+                    (if (%index-changes readers) readers (%index-base readers)) receipt))))
+             (reached (affected-work-marked state)))
+        (affected-work-receipt-set! state receipt)
+        (set! invalidation.work state)
+        (set! invalidation.roots next)
+        (advance-affected-work! state (filter (lambda (root) (not (hash-key? reached root))) roots))
+        (values (hash-copy reached)
+          (vector (- (vector-ref receipt 0) buckets) (- (vector-ref receipt 1) edges))))))))
 
 ;; A complete replacement's predicate must not contain roots of a revoked
 ;; proposal. Keep the cumulative public extension operation separate.
-(def (%schedule-replacement-invalidate! scheduled invalidation roots)
+(def (%schedule-replacement-invalidate! (scheduled : %schedule) invalidation roots)
   (unless (and (list? roots) (andmap symbol? roots))
     (error "invalid schedule invalidation roots"))
   (defvalues (reached _) (revision-invalidated-owners scheduled invalidation roots))

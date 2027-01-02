@@ -1,26 +1,72 @@
 ;;; Explicit typed order, transported through the existing key Wrapper protocol.
 
+(defstruct %ordered-seek-iterator
+  ((producer :- :procedure) input (source :- (Maybe Iterator))
+   binding comparer bound (inclusive? :- :boolean) (done? :- :boolean))
+  final: #t)
+(implement Iterator %ordered-seek-iterator
+  (next! (lambda (self)
+    (using (self :- %ordered-seek-iterator)
+      (if self.done?
+        #!eof
+        (let (src (or self.source
+                      (let (opened (iter (self.producer self.input)))
+                        (set! self.source opened)
+                        opened)))
+          (using (src :- Iterator)
+            (let loop ()
+              (let (response (src.next!))
+                (if (eq? response #!eof)
+                  (begin (set! self.done? #t) #!eof)
+                  (using (entry (some-value (require-table-entry self.binding (some response))) :- :pair)
+                    (if (or (not self.bound)
+                            (let (sign (.call self.comparer .compare (car entry) (some-value self.bound)))
+                              (if self.inclusive? (>= sign 0) (> sign 0))))
+                      entry
+                      (loop)))))))))))))
+(seal-class! %ordered-seek-iterator::t)
+
+(defstruct %ordered-range-iterator
+  ((source :- Iterator) comparer hi (upper-inclusive? :- :boolean) (done? :- :boolean))
+  final: #t)
+(implement Iterator %ordered-range-iterator
+  (next! (lambda (self)
+    (using (self :- %ordered-range-iterator)
+      (if self.done?
+        #!eof
+        (let (entry (self.source.next!))
+          (if (eq? entry #!eof)
+            (begin (set! self.done? #t) #!eof)
+            (using (entry :- :pair)
+              (if (and self.hi
+                       (let (sign (.call self.comparer .compare (car entry) (some-value self.hi)))
+                         (not (if self.upper-inclusive? (<= sign 0) (< sign 0)))))
+                (begin (set! self.done? #t) #!eof)
+                entry)))))))))
+(seal-class! %ordered-range-iterator::t)
+
 ;; Weak seals contain only the constructor revision and numeric dependency stamps.
 ;; They retain no descriptors; copied protocols cannot borrow another seal.
-(def %table-comparer-versions (make-table test: eq? weak-keys: #t))
+(def %table-comparer-versions (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-comparer-versions)))
 
 ;; The capability identity check is valid only for the constructor's unchanged fields.
-(def (table-comparer-current? comparer)
-  (def seal (table-ref %table-comparer-versions comparer #f))
-  (and seal (= (car seal) (object-revision comparer))
-    (equal? (cdr seal) (map object-revision (.@ comparer .sources)))))
+(def (table-comparer-current? comparer) => :boolean
+  (def seal (hash-get %table-comparer-versions comparer))
+  (if (and seal (= (car seal) (object-revision comparer))
+           (equal? (cdr seal) (map object-revision (.@ comparer .sources))))
+    #t #f))
 
 ;; Admit known constructor seals before discovery/callbacks, even for empty reads.
 ;; Unsealed custom comparers retain reference sorting under their declared laws;
 ;; the separate capability predicate never grants them a backend fast path.
-(def (with-table-comparer comparer extra action)
+(def (with-table-comparer comparer (extra :- :list) (action :- :procedure))
   (with-table-sources (cons comparer extra) (lambda ()
     ;; Metadata edits revoke capability evidence, but may leave a deliberately
     ;; reused comparison closure valid. Such protocols use reference fallback.
-    (def registered (table-ref %table-comparer-versions comparer #f))
+    (def registered (hash-get %table-comparer-versions comparer))
     (def seal (and registered (= (car registered) (object-revision comparer)) registered))
     (def sources (.@ comparer .sources))
-    (using (sources :~ list?)
+    (using (sources : :list)
       (with-table-sources sources (lambda ()
         (when (and seal (not (table-comparer-current? comparer)))
           (error "stale table comparer"))
@@ -29,28 +75,28 @@
 ;; Bind a three-way comparer to its key Type and current source revisions.
 ;; Totality, transitivity and purity are caller laws; encountered zero/equality
 ;; disagreement and non-sign results refuse rather than silently merging keys.
-(def (table-comparer key compare (dependencies []) equal?: (same? equal?))
-  (using ((compare :~ procedure?) (same? :~ procedure?) (dependencies :~ list?))
-    ;; Retain dependency identities, not the caller-owned declaration cells.
-    (def sources (cons key (map identity dependencies)))
-    (def versions (map object-revision sources))
-    (def result (.cc Type. Key: key .sources: sources .procedure: compare .equality: same?
-      .compare: (lambda (left right)
-        ;; The primitive's captured sources remain authoritative even if public
-        ;; labels change; capability seals separately govern backend positioning.
-        (with-table-sources sources (lambda ()
-          (unless (equal? versions (map object-revision sources)) (error "stale table comparer"))
-          (unless (element? key left) (raise-type-error key left 'table-comparer))
-          (unless (element? key right) (raise-type-error key right 'table-comparer))
-          (def sign (compare left right))
-          ;; An invalid sign refuses before a caller equality predicate runs.
-          (unless (memv sign '(-1 0 1)) (error "invalid table comparison" left right sign))
-          (let (same (same? left right))
-            (using (same :~ boolean?)
-              (unless (eq? (= sign 0) same)
-                (error "invalid table comparison" left right sign)) sign)))))))
-    (table-set! %table-comparer-versions result (cons (object-revision result) versions))
-    result))
+(def (table-comparer key (compare : :procedure) (dependencies : :list := [])
+       equal?: (same? : :procedure := equal?))
+  ;; Retain dependency identities, not the caller-owned declaration cells.
+  (def sources (cons key (map identity dependencies)))
+  (def versions (map object-revision sources))
+  (def result (.cc Type. Key: key .sources: sources .procedure: compare .equality: same?
+    .compare: (lambda (left right)
+      ;; The primitive's captured sources remain authoritative even if public
+      ;; labels change; capability seals separately govern backend positioning.
+      (with-table-sources sources (lambda ()
+        (unless (equal? versions (map object-revision sources)) (error "stale table comparer"))
+        (unless (element? key left) (raise-type-error key left 'table-comparer))
+        (unless (element? key right) (raise-type-error key right 'table-comparer))
+        (def sign (compare left right))
+        ;; An invalid sign refuses before a caller equality predicate runs.
+        (unless (memv sign '(-1 0 1)) (error "invalid table comparison" left right sign))
+        (let (same (same? left right))
+          (using (same : :boolean)
+            (unless (eq? (= sign 0) same)
+              (error "invalid table comparison" left right sign)) sign)))))))
+  (hash-put! %table-comparer-versions result (cons (object-revision result) versions))
+  result)
 
 ;; Pull order back through an explicit key isomorphism. Negated numeric keys thus
 ;; retain source order, not their incidental host numeric order. Check encountered
@@ -75,51 +121,45 @@
 ;; copying a tree. Positioning filters the prefix in linear time; no height-bound
 ;; seek is inferred. Capture bounds and admit the complete persistent snapshot
 ;; once; every pull, including EOF, checks origins and every emitted row is typed.
-(def (table-ordered-cursor descriptor input lower inclusive? producer compare same?)
-  (using ((inclusive? :~ boolean?) (producer :~ procedure?)
-          (compare :~ procedure?) (same? :~ procedure?))
-    (def bound (map/option identity lower))
-    (def comparer (.@ descriptor Comparer))
-    (with-table-comparer comparer (list descriptor) (lambda ()
-      (def sources (append (table-sources descriptor) (list comparer) (.@ comparer .sources)))
-      (def versions (map object-revision sources))
-      ;; Use the same source scope at construction and across each deferred pull.
-      (def (guard action)
-        (with-table-sources sources (lambda ()
-          (unless (and (equal? versions (map object-revision sources))
-                       (table-comparer-current? comparer)
-                       (eq? (.@ comparer Key) (.@ descriptor Key)))
-            (error "stale ordered table cursor"))
-          ;; Replacing a backend's advertised comparer cannot change its producer.
-          ;; Check the actual producer's declared comparison/equality pair here.
-          (unless (and (eq? (.@ comparer .procedure) compare)
-                       (eq? (.@ comparer .equality) same?))
-            (error "incompatible ordered table cursor"))
-          (action))))
-      (guard (lambda ()
-        (require-table descriptor input)
-        (require-table-option (.@ descriptor Key) bound)
-        (def binding (Pair (.@ descriptor Key) (.@ descriptor Value)))
-        ;; Capture/recognize each producer-owned shell before comparing its key.
-        ;; Even a filtered row must be valid; comparator effects cannot repair or
-        ;; replace the return-time binding. Leaves retain their admitted identity.
-        (iterator-map identity (in-coroutine (lambda (yield)
-          (for (response (producer input))
-            (let (entry (some-value (require-table-entry binding (some response))))
-              (when (or (not bound)
-                (let (sign (.call comparer .compare (car entry) (some-value bound)))
-                  (if inclusive? (>= sign 0) (> sign 0))))
-                (yield entry)))))) guard)))))))
+(def (table-ordered-cursor descriptor input lower (inclusive? : :boolean)
+       (producer : :procedure) (compare : :procedure) (same? : :procedure))
+  (def bound (map/option identity lower))
+  (def comparer (.@ descriptor Comparer))
+  (with-table-comparer comparer (list descriptor) (lambda ()
+    (def sources (append (table-sources descriptor) (list comparer) (.@ comparer .sources)))
+    (def versions (map object-revision sources))
+    ;; Use the same source scope at construction and across each deferred pull.
+    (def (guard (action :- :procedure))
+      (with-table-sources sources (lambda ()
+        (unless (and (equal? versions (map object-revision sources))
+                     (table-comparer-current? comparer)
+                     (eq? (.@ comparer Key) (.@ descriptor Key)))
+          (error "stale ordered table cursor"))
+        ;; Replacing a backend's advertised comparer cannot change its producer.
+        ;; Check the actual producer's declared comparison/equality pair here.
+        (unless (and (eq? (.@ comparer .procedure) compare)
+                     (eq? (.@ comparer .equality) same?))
+          (error "incompatible ordered table cursor"))
+        (action))))
+    (guard (lambda ()
+      (require-table descriptor input)
+      (require-table-option (.@ descriptor Key) bound)
+      (def binding (Pair (.@ descriptor Key) (.@ descriptor Value)))
+      ;; Capture/recognize each producer-owned shell before comparing its key.
+      ;; Even a filtered row must be valid; comparator effects cannot repair or
+      ;; replace the return-time binding. Leaves retain their admitted identity.
+      (iterator-map identity
+        (Iterator (make-%ordered-seek-iterator producer input #f binding comparer bound (if inclusive? #t #f) #f))
+        guard))))))
 
  ;; Compare admitted cursor rows without constructing a merge result. Pair shells
 ;; are copied before any other pull/callback; value leaves keep their identity.
-(def (compare-table-cursors descriptor comparer compare left right)
+(def (compare-table-cursors descriptor comparer (compare :- :procedure) left right)
   (def binding (Pair (.@ descriptor Key) (.@ descriptor Value)))
   ;; Standard Iterator owns EOF and producer effects, including original failures.
-  (def (pull cursor)
-    (using (cursor :- Iterator)
-      (let (row (cursor.next!))
-        (if (eq? row #!eof) row (some-value (require-table-entry binding (some row)))))))
+  (def (pull (cursor :- Iterator))
+    (let (row (cursor.next!))
+      (if (eq? row #!eof) row (some-value (require-table-entry binding (some row))))))
   (let* ((a (.call descriptor .iter<- left)) (b (.call descriptor .iter<- right))
          (x (pull a)) (y (pull b)))
     (let loop ((x x) (y y))
@@ -127,13 +167,14 @@
         ((eq? x #!eof) (if (eq? y #!eof) 0 -1))
         ((eq? y #!eof) 1)
         (else
-          (let (key-sign (.call comparer .compare (car x) (car y)))
-            (cond
-              ((negative? key-sign) 1)
-              ((positive? key-sign) -1)
-              (else (let (sign (compare (cdr x) (cdr y)))
-                (if (zero? sign)
-                  (let* ((x (pull a)) (y (pull b))) (loop x y)) sign))))))))))
+          (using ((x :- :pair) (y :- :pair))
+            (let (key-sign (.call comparer .compare (car x) (car y)))
+              (cond
+                ((negative? key-sign) 1)
+                ((positive? key-sign) -1)
+                (else (let (sign (compare (cdr x) (cdr y)))
+                  (if (zero? sign)
+                    (let* ((x (pull a)) (y (pull b))) (loop x y)) sign)))))))))))
 
 ;; Union-key order places absence before presence. Both complete roots precede
 ;; shortcuts; only explicitly ordered descriptors may compare. Structural backend
@@ -142,7 +183,7 @@
   (with-table-sources (table-sources descriptor) (lambda ()
     (require-table descriptor left)
     (require-table descriptor right)
-    (using (compare :~ procedure?)
+    (using (compare : :procedure)
       (unless (.has? descriptor Comparer) (error "unsupported table comparison"))
       (let (comparer (.@ descriptor Comparer))
         (with-table-comparer comparer [] (lambda ()
@@ -150,7 +191,7 @@
           ;; Unlike key equality, value comparison may equate distinct payloads.
           ;; Its exact Integer result and original callback exceptions are retained.
           (def (checked a b)
-            (let (sign (compare a b)) (using (sign :~ exact-integer?) sign)))
+            (let (sign (compare a b)) (using (sign : :integer) sign)))
           ;; Reference comparison needs a lawful declared order, not positioning
           ;; evidence. Only a current constructor may select the backend shortcut.
           (if (and (table-comparer-current? comparer) (.has? descriptor .compare/key))
@@ -177,21 +218,21 @@
     (def admit-source (table-shape-checker source))
     (def versions (map object-revision sources)) (def result #f) (def result-version #f)
     ;; Complete queries/folds hold metadata guards, including the public receiver.
-    (def (protect action)
+    (def (protect (action :- :procedure))
       (with-table-sources (if result (cons result sources) sources) action sources versions "stale table order"))
     ;; Existing observations still admit their root within the common protected scope.
-    (def (observe state action)
+    (def (observe state (action :- :procedure))
       (protect (lambda () (admit-source state) (action))))
     ;; Admit inherited/changed receivers once, instead of merely their source.
     ;; Only this constructor's unchanged result reuses its original admission:
     ;; it adds no refinement and must retain deferred representation conversion.
     ;; Retained cursors check the exact receiver family without readmission.
-    (def (query receiver state action)
+    (def (query receiver state (action :- :procedure))
       (protect (lambda ()
         (def live (table-sources receiver))
         (def stamps (map object-revision live))
         ;; Keep both the original order scope and the inherited receiver current.
-        (def (guard pull)
+        (def (guard (pull :- :procedure))
           (protect (lambda ()
             (with-table-sources live pull live stamps "stale ordered table receiver"))))
         (guard (lambda ()
@@ -202,7 +243,7 @@
     ;; A typed point update preserves shape only when the backend declares that law.
     ;; Run the operation before recording its result: raised callbacks retain no root.
     ;; Unknown roots still pass full admission, including after a failed update.
-    (def (update state key action)
+    (def (update state key (action :- :procedure))
       (observe state (lambda ()
         (unless (element? (.@ source Key) key)
           (raise-type-error (.@ source Key) key 'table-order))
@@ -211,30 +252,32 @@
     ;; list or Pair cells. Standard sorting reorders those private rows; admitted
     ;; key/value leaves (including checked Functions) retain their identities.
     (def (bindings state)
-      (list-sort (lambda (left right) (< (.call comparer .compare (car left) (car right)) 0))
+      (list-sort (lambda (left right)
+                   (using ((left :- :pair) (right :- :pair))
+                     (< (.call comparer .compare (car left) (car right)) 0)))
         (capture-table-bindings (.call source .list<- state))))
     ;; Shared admission runs before backend positioning or the fallback enumeration.
-    (def (bounds lower upper lower-inclusive? upper-inclusive?)
-      (using ((lower-inclusive? :~ boolean?) (upper-inclusive? :~ boolean?))
-        (for-each (lambda (bound)
-          (unless (or (not bound) (some? bound)) (error "table range bound must be Option"))) (list lower upper))
-        ;; Own both Option shells before predicates/comparisons can alter caller
-        ;; buffers. Logical key immutability remains the existing order premise.
-        (def lo (map/option identity lower)) (def hi (map/option identity upper))
-        (for-each (lambda (bound)
-          (when (some? bound)
-            (unless (element? (.@ source Key) (some-value bound))
-              (raise-type-error (.@ source Key) (some-value bound) 'table-order)))) (list lo hi))
-        (when (and lo hi (> (.call comparer .compare (some-value lo) (some-value hi)) 0))
-          (error "reversed table range"))
-        (values lo hi)))
+    (def (bounds lower upper (lower-inclusive? : :boolean) (upper-inclusive? : :boolean))
+      (for-each (lambda (bound)
+        (unless (or (not bound) (some? bound)) (error "table range bound must be Option"))) (list lower upper))
+      ;; Own both Option shells before predicates/comparisons can alter caller
+      ;; buffers. Logical key immutability remains the existing order premise.
+      (def lo (map/option identity lower)) (def hi (map/option identity upper))
+      (for-each (lambda (bound)
+        (when (some? bound)
+          (unless (element? (.@ source Key) (some-value bound))
+            (raise-type-error (.@ source Key) (some-value bound) 'table-order)))) (list lo hi))
+      (when (and lo hi (> (.call comparer .compare (some-value lo) (some-value hi)) 0))
+        (error "reversed table range"))
+      (values lo hi))
     ;; Position once in the declared backend; mismatched order retains the reference
     ;; sort/filter path. No backend cursor is trusted merely because it is present.
-    (def (entries state lower inclusive?)
+    (def (entries state lower (inclusive? :- :boolean))
       (if seek? (.call source .seek<- state lower inclusive?)
         (iter (filter (lambda (entry)
-          (or (not lower) (let (sign (.call comparer .compare (car entry) (some-value lower)))
-            (if inclusive? (>= sign 0) (> sign 0))))) (bindings state)))))
+          (using (entry :- :pair)
+            (or (not lower) (let (sign (.call comparer .compare (car entry) (some-value lower)))
+              (if inclusive? (>= sign 0) (> sign 0)))))) (bindings state)))))
     ;; Publish the same ordered cursor for further order/Wrapper composition.
     ;; Existing Iterator mapping guards every deferred pull, including EOF, without
     ;; copying entries or keeping metadata protection across coroutine suspension.
@@ -254,13 +297,8 @@
       (query receiver state (lambda (guard)
         (let-values (((lo hi) (bounds lower upper lower-inclusive? upper-inclusive?)))
           (def cursor (entries state lo lower-inclusive?))
-          (iterator-map identity (in-coroutine (lambda (yield)
-            (let/cc stop
-              (for (entry cursor)
-                (when hi
-                  (let (sign (.call comparer .compare (car entry) (some-value hi)))
-                    (unless (if upper-inclusive? (<= sign 0) (< sign 0)) (stop (void)))))
-                (yield entry)))))
+          (iterator-map identity
+            (Iterator (make-%ordered-range-iterator (iter cursor) comparer hi (if upper-inclusive? #t #f) #f))
             guard)))))
     ;; Materialization is now an ordinary consumer of the same bounded cursor.
     (def (range receiver state lower upper (lower-inclusive? #t) (upper-inclusive? #t))
@@ -273,7 +311,7 @@
       (set! lower (map/option identity lower))
       (query receiver state (lambda (_guard)
         (let-values (((lo _hi) (bounds lower #f inclusive? #t)))
-          (using ((cursor (entries state lo inclusive?) :- Iterator))
+          (using (cursor (entries state lo inclusive?) :- Iterator)
             (def entry (cursor.next!))
             (if (eq? entry #!eof) #f (some entry)))))))
     (set! result (.o (:: @ methods.table) Key: (.@ source Key) Value: (.@ source Value)
@@ -302,10 +340,11 @@
       ;; delta with point writes could reject transient unique-index conflicts.
       .apply-delta: (lambda (state delta)
         (unless (table-delta? delta) (error "table delta required"))
-        (with-table-sources (table-delta-sources delta) (lambda () (protect (lambda ()
-          (require-table-delta result delta)
-          (admit-source state)
-          (admit-source (.call source .apply-delta state delta)))))))
+        (using (delta :- table-delta)
+          (with-table-sources delta.sources (lambda () (protect (lambda ()
+            (require-table-delta result delta)
+            (admit-source state)
+            (admit-source (.call source .apply-delta state delta))))))))
       ;; Unbounded iteration is the same positioned cursor without a lower bound;
       ;; retain declared seek and every-pull guards instead of materializing a fold.
       .iter<-: (lambda (state) (position @ state #f #t))
@@ -314,9 +353,11 @@
       .seek: (lambda (state lower (inclusive? #t)) (seek @ state lower inclusive?))
       .seek<-: (lambda (state lower inclusive?) (position @ state lower inclusive?))
       .foldl: (lambda (f seed state) (observe state (lambda ()
-        (for/fold (acc seed) (entry (entries state #f #t)) (f (car entry) (cdr entry) acc)))))
+        (for/fold (acc seed) (entry (entries state #f #t))
+          (using (entry :- :pair) (f (car entry) (cdr entry) acc))))))
       .foldr: (lambda (f seed state) (observe state (lambda ()
-        (foldr (lambda (entry acc) (f (car entry) (cdr entry) acc)) seed
+        (foldr (lambda (entry acc)
+                 (using (entry :- :pair) (f (car entry) (cdr entry) acc))) seed
           ;; Positioned order needs no sort, but callbacks may still recycle the
           ;; source's temporary observation cells before the next fold step.
           (if seek? (capture-table-bindings (.call source .list<- state)) (bindings state))))))))
@@ -341,7 +382,7 @@
       (def middle (require-table-option (.@ descriptor Value)
         (map/option identity (.call descriptor .ref/opt input pivot))))
       ;; Classify with the declared comparer, not the host order of encoded keys.
-      (def (side keep?)
+      (def (side (keep? :- :procedure))
         (.call descriptor .filter-map/2 (lambda (key value)
           (and (keep? (.call comparer .compare key pivot)) (some value))) input))
       (def left (side negative?))

@@ -1,8 +1,10 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export class-validation-test computed-validation-test container-validation-test contract-checks-test contract-family-test contract-publication-test evidence-binding-test object-contract-flow-test object-contract-test)
 (import
   :std/test
+  :std/error
+  :std/iter
+  (only-in :std/values first-value)
   :clan/poo/object
   :clan/poo/mop
   :clan/poo/number
@@ -19,7 +21,6 @@
   (prefix-in :clan/poo/t/fixtures/container-publication batch.)
   (prefix-in :clan/poo/benchmarks/workloads/contract-publication container-validation.publication.)
   (prefix-in :clan/poo/benchmarks/workloads/object-contracts container-validation.service.)
-  :std/error
   :clan/poo/types/relation
   :clan/poo/types/syntax
   :clan/poo/types/prototype-types
@@ -27,8 +28,6 @@
   (prefix-in :clan/poo/types/function-signature signatures.)
   (prefix-in :clan/poo/t/fixtures/row-services rows.)
   (prefix-in :clan/poo/t/fixtures/contract-interop interop.)
-  :std/iter
-  (only-in :std/values first-value)
   (prefix-in :clan/poo/mop/contract-family family.)
   (prefix-in :clan/poo/benchmarks/workloads/service-metadata contract-family.service.)
   (prefix-in :clan/poo/benchmarks/workloads/service-bundle bundle.)
@@ -42,6 +41,8 @@
   :clan/poo/io
   (prefix-in :clan/poo/benchmarks/workloads/object-contracts object-contract-flow.service.)
   (only-in :clan/poo/type String))
+
+(export class-validation-test computed-validation-test container-validation-test contract-checks-test contract-family-test contract-publication-test evidence-binding-test object-contract-flow-test object-contract-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (class-validation-test)

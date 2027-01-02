@@ -1,5 +1,4 @@
 ;;; Shared-input invalidation across closed feedback groups and joint admission.
-(export source keys required-keys build-group admit report publish)
 (import ../../object
         ../../mop
         ../../support/option
@@ -11,6 +10,8 @@
         (runtime: :clan/poo/graph/computation)
         (prefix-in (only-in ../../graph/computation both make-success map need pure) code.)
         (prefix-in ./feedback-services service.))
+
+(export source keys required-keys build-group admit report publish)
 ;; Group support is explicit; internal feedback is closed atomically in each node.
 (def keys '(quota left right stable))
 ;; Every service group must be available before joint approval may run.

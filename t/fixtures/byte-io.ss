@@ -1,8 +1,9 @@
 ;;; Exact bounded byte transfer composed through the existing FUN Reader.
-(export copy-bytes-action)
 (import (only-in :clan/poo/fun Observation.)
         (only-in :clan/poo/object .get .call)
         (only-in :clan/poo/io object-read-bytes object-write-bytes))
+
+(export copy-bytes-action)
 
 ;; Read exactly count bytes before writing them through the SAME environment.
 ;; The caller owns its input/output ports or standard Reader/Writer objects.

@@ -1,15 +1,16 @@
 ;;; Matched full/reused fold transport, with fixed prefixes, AB/BA and A/A controls.
-(export main run-slot-index-study run-values-study run-offset-study run-shape-study run-shape-revision-study run-map-study run-names-study run-chain-study run-traversal-study run-composition-study run-catalog-study run-declaration-study run-cold-query-study run-dependency-study)
 (import :std/iter
         (only-in :clan/poo/benchmarks/prototype-map-benchmark
           +slot-index-phases+ slot-index-workload +slot-value-phases+ slot-values-workload
           +traversal-phases+ traversal-workload +catalog-phases+ catalog-workload
           +declaration-phases+ declaration-workload declaration-preparation-workload
           layout-admission-workload dependency-workload shape-workload)
-        "collection-paired-slots.ss"
-        "collection-paired-order.ss"
-        "collection-paired-backends.ss"
-        (only-in "closure-measure.ss" measure measure-pair median mean))
+        ./collection-paired-slots
+        ./collection-paired-order
+        ./collection-paired-backends
+        (only-in ./closure-measure measure measure-pair median mean))
+
+(export main run-slot-index-study run-values-study run-offset-study run-shape-study run-shape-revision-study run-map-study run-names-study run-chain-study run-traversal-study run-composition-study run-catalog-study run-declaration-study run-cold-query-study run-dependency-study)
 
 ;; One inventory drives diagnostic setup and the full measured suite.
 (def +backend-phases+

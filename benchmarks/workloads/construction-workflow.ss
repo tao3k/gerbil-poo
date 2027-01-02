@@ -1,5 +1,4 @@
 ;;; ConstructionWorkflow's shared settlement graph, using Gerbil computations.
-(export graph model start revise value)
 (import :std/iter
         ../../object
         ../../support/option
@@ -13,6 +12,8 @@
         (prefix-in ../../graph/staged-publication staged.)
         (prefix-in ../../graph/cyclic-publication publication.)
         (prefix-in ./service-bundle bundle.))
+
+(export graph model start revise value)
 (def keys '(total release invoice settlement tax risk reserve freight cover audit gate input discount blocked permit))
 (def (need key transform) (code.need key transform))
 (def (both left right combine) (code.both (need left identity) (need right identity) combine))

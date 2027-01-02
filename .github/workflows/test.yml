@@ -17,9 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # One worker uses the synchronous compiler path in std/make.
-      # The asynchronous shared build failed with a worker stack overflow.
-      GERBIL_BUILD_CORES: '1'
+      GERBIL_BUILD_CORES: '4'
     outputs:
       matrix: ${{ steps.groups.outputs.matrix }}
       compiler-key: ${{ steps.gerbil.outputs.compiler-key }}
@@ -102,7 +100,7 @@ jobs:
         run: test '${{ steps.gerbil.outputs.compiler-key }}' = '${{ needs.build.outputs.compiler-key }}'
       - name: Build the linked representation programs
         env:
-          GERBIL_BUILD_CORES: '1'
+          GERBIL_BUILD_CORES: '4'
         run: just _build-root benchmarks/representation-startup
       - name: Exercise linked and runtime-loaded entries, including refusals
         run: just _test benchmarks/representation-startup.ss

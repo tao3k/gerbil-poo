@@ -1,5 +1,4 @@
 ;;; Shared declaration revisions across inherited service branches and their join.
-(export make-services report revision-action protocol-action combined-action precedence-workflow precedence-cache-workflow callback-workflow query-workflow read-key-workflow)
 (import (only-in :std/error contract-violation-error?)
         (only-in ../../object/slot-observation call-with-slot-read-observer slot-read-key slot-read-receiver slot-read-value slot-read-dependencies)
         ../../object
@@ -13,6 +12,8 @@
         (prefix-in (only-in ../../mop/methods/combination compile-simula-context
                    simula-body) combination.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export make-services report revision-action protocol-action combined-action precedence-workflow precedence-cache-workflow callback-workflow query-workflow read-key-workflow)
 ;; Derive an audited protocol using ordinary inherited method continuations.
 ;; Compilation is lazy with respect to slot bodies; the log runs only on demand.
 (def (service-protocol log)

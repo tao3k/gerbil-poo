@@ -1,8 +1,9 @@
 ;;; Index sizing is an effect boundary unless its live delegate is stock.
-(import :std/test :clan/poo/object
-        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads slot-read-key)
+(import (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.)
+        :std/test
         (only-in :std/error Error? Error-message)
-        (prefix-in (only-in :gerbil/runtime/mop slot-ref slot-set!) runtime.))
+        :clan/poo/object
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads slot-read-key))
 (export read-index-boundary-test)
 (extern namespace: clan/poo/object call-with-issued-reads)
 

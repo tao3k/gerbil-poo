@@ -1,8 +1,9 @@
 ;;; Multi-round SCC merge/split with component replacement and shared migration.
-(export source build-group value report contributions admit revision-action)
 (import (only-in :std/list/list filter) ../../object ../../mop ../../brace ../../graph/feedback ../../mop/lens-laws
         (prefix-in ../../graph/component/revision revision.)
         (prefix-in ./component-membership membership.) (prefix-in ./component-migration migration.))
+
+(export source build-group value report contributions admit revision-action)
 ;; Initial compact publication and the fixed lawful lens family are reused.
 (def source membership.source)
 ;; Whole feedback groups use the existing source-driven lens/closure builder.
@@ -14,11 +15,18 @@
 ;; Stable original recipes restore both deleted endpoints explicitly; no latent
 ;; provider is allowed to reappear merely because a name is added back.
 (def template (source 0 0))
+(instantiate-object! template)
 ;; Joining bridge nodes uses exactly the earlier validated merge recipe family.
 (def merged [(revision.fragment '(e f) [] (membership.code-edits #t))])
 ;; E/F already exist after merging. Reuse replacement service contributions while
 ;; keeping their independent code namespaces and deleting the old B/D endpoints.
-(def replaced (map (lambda (part) (.cc part added: [])) migration.contributions))
+(def replaced
+  (map (lambda (part)
+         (let (updated (.cc part added: []))
+           (instantiate-object! updated)
+           (.@ updated added) (.@ updated removed) (.@ updated codes) (.@ updated bases)
+           updated))
+       migration.contributions))
 ;; Returning to compact support restores A as well as shared/B/C/D/settlement;
 ;; A's replacement recipe otherwise retains a dangling read of deleted E.
 (def restored [(revision.fragment '(b d) '(e f)

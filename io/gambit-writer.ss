@@ -32,9 +32,10 @@
                       (s " "))
                     (w (string->keyword (symbol->string k)))
                     (s " "))
-                  (if (and h (hash-key? h k))
-                    (w (hash-get h k))
-                    (s "…")))
+                  (let ((v (and h (hash-ref h k absent-value))))
+                    (if (and h (not (eq? v absent-value)))
+                      (w v)
+                      (s "…"))))
                 slots)
       (s "}"))
     (cond
@@ -83,4 +84,4 @@
                   (s " #;(TV ") (w type) (s " ") (w value) (s ")")))))))))
 
 (def (TS type json-string) (TS type (<-string type string)))
-(def (TJ type json-string) (TV type (<-json-string type json-string)))
+(def (TJ (type : object) (json-string : :string)) => TV (TV type (<-json-string type json-string)))

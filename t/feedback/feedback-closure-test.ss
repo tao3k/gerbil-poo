@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Static record definitions retain their original module-level type bindings.
-(export cyclic-access-test feedback-cache-test feedback-closure-test)
 (import
   :std/test
   :std/iter
@@ -20,6 +19,8 @@
   :clan/poo/mop/generalized-closure
   :clan/poo/graph/feedback/closure
   (prefix-in :clan/poo/benchmarks/workloads/feedback-services services.))
+
+(export cyclic-access-test feedback-cache-test feedback-closure-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (cyclic-access-test)

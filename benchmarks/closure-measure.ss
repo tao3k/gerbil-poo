@@ -1,6 +1,7 @@
 ;;; Gambit's own process statistics, as used by its time form. Data only IO.
-(export report-process-counters run-child measure qualified-metrics measure-pair read-datum write-datum source-digests median mean monotonic-seconds monotonic-ticks monotonic-frequency)
 (import :gerbil/runtime/gambit :std/iter :std/misc/ports :std/crypto/digest :std/encoding/hex)
+
+(export report-process-counters run-child measure qualified-metrics measure-pair read-datum write-datum source-digests median mean monotonic-seconds monotonic-ticks monotonic-frequency)
 ;; Use the released runtime clock, without replacing process-statistics wall
 ;; time. mach_absolute_time and system time can disagree across suspension or
 ;; clock correction; neither disagreement is attributed to workload execution.

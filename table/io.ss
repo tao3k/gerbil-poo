@@ -3,7 +3,7 @@
 ;; One scope covers root recognition, child codec lookup/calls and final admission.
 ;; Set payloads are elements; Table payloads are bindings. Neither path normalizes
 ;; admitted leaves again or rolls back bytes already consumed/emitted on a port.
-(def (collection-codec descriptor set? method input . args)
+(def (collection-codec descriptor (set? :- :boolean) method input . args)
   ;; Resolve the current schema only inside the complete descriptor/origin guard.
   (def (run)
     (def schema (.ref descriptor (if set? '.List '.Bindings)))

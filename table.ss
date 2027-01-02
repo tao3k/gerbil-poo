@@ -1,5 +1,25 @@
 ;;; Common declarations and methods for tables
 
+(import
+  (only-in :gerbil/runtime/thread with-lock)
+  :std/interface
+  :std/iter
+  (only-in :std/list/list-builder with-list-builder)
+  (only-in :std/list/list delete-duplicates/hash append-map find)
+  (only-in :std/list/alist acons)
+  (only-in :std/func compose)
+  (only-in :std/number/misc uint?)
+  (only-in ./types/variant-validation validate-bindings rebuild-bindings)
+  (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
+  (only-in ./support/option some some? option-ref option-ref/some option-get/default map/option map/option/some some-value)
+  (only-in ./brace @method @@method)
+  (only-in ./io marshal)
+  (only-in ./mop/prototype define-type Type. Function. Any validate element? raise-type-error TypeError? Lens lens-of-get-set)
+  (only-in ./fun Wrapper. Wrap.)
+  (only-in ./types/function-signature signature-shape?)
+  (only-in ./object .o object<-alist .all-slots .all-slots/object .@ .ref .ref/object .slot? .slot?/object .call .cc .mix .has? object-revision object-revision/object active-object-constructions instantiate-object!)
+  (only-in ./type List Pair Sum Unit Bool))
+
 (export methods.table Set<-Table. PreZipping. Zipping. FocusableZipping.
         with-set-tables fold-set/shared-backing iterator-map table-element? validate-table table-for-each-change table-styles set-styles table-indexes
         table-comparer table-comparer-wrapper table-order table-ordered-cursor
@@ -9,26 +29,6 @@
         table-projection-compose
         table-isomorphism-failure? table-isomorphism-failure-kind table-isomorphism-failure-value
         table-conflict? table-conflict-key)
-
-(import
-  (only-in ./types/variant-validation validate-bindings rebuild-bindings)
-  (only-in ./object/slot-observation %slot-read-active? slot-read-observers-compatible?)
-  (only-in :gerbil/runtime/thread with-lock)
-  :std/interface
-  :std/iter
-  (only-in :std/list/list-builder with-list-builder)
-  (only-in :std/list/list delete-duplicates/hash append-map find)
-  (only-in :std/list/alist acons)
-  (only-in :std/func compose)
-  (only-in :std/number/misc uint?)
-  (only-in ./support/option some some? option-ref option-get/default map/option some-value)
-  (only-in ./brace @method @@method)
-  (only-in ./io marshal)
-  (only-in ./mop/prototype define-type Type. Function. Any validate element? raise-type-error TypeError? Lens lens-of-get-set)
-  (only-in ./fun Wrapper. Wrap.)
-  (only-in ./types/function-signature signature-shape?)
-  (only-in ./object .o object<-alist .all-slots .@ .ref .slot? .call .cc .mix .has? object-revision active-object-constructions instantiate-object!)
-  (only-in ./type List Pair Sum Unit Bool))
 
 (include "table/iterator.ss")
 

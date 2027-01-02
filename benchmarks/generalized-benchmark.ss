@@ -1,15 +1,16 @@
-(export main workload)
 (import :clan/poo/object
         (runtime: :clan/poo/benchmarks/workloads/generalized-checkout)
         (prefix-in (only-in :clan/poo/benchmarks/workloads/generalized-checkout base declarations
                    nested-base nested-declarations nested-protocol nested-root
                    prepare-checkout prepare-nested protocol root) checkout.)
-        (only-in "closure-measure.ss" run-child)
-        (prefix-in "generalized-cases.ss" study.)
-        (prefix-in "generalized-observation-reference.ss" reference.)
+        (only-in ./closure-measure run-child)
+        (prefix-in ./generalized-cases study.)
+        (prefix-in ./generalized-observation-reference reference.)
         (runtime: :clan/poo/mop/generalized-prototype)
         (prefix-in (only-in :clan/poo/mop/generalized-prototype bind-observer observe
                    prepare-inheritance step) gp.))
+
+(export main workload)
 ;; Use actual old/new public interfaces; phase ablations change one construction
 ;; choice at a time. Instrumented callback counters are tested outside timed loops.
 (def (workload scenario)

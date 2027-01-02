@@ -1,11 +1,11 @@
-(export #t)
-
 (import
   :std/iter
   :std/test
   :clan/poo/support/base :clan/poo/support/testing
   :clan/poo/object :clan/poo/mop :clan/poo/number :clan/poo/type :clan/poo/trie
   :clan/poo/t/table-testing)
+
+(export #t)
 
 (def (simple-tests T)
   (table-test-case T "manual tests ported from legilogic_lib"

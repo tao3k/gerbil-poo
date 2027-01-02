@@ -5,14 +5,15 @@
 
 ;;; Hygienic CLOS declaration lowering and lambda-list conformance.
 
-(import (only-in :clan/poo/type TypeError?) (only-in :std/test
-                 test-suite test-case check-equal? check-exception check)
-        (only-in :clan/poo/object .def .o .ref .get .call)
-        (only-in :clan/poo/fun Observation.)
-        (only-in :gerbil/expander datum->syntax)
+(import (only-in :gerbil/expander datum->syntax)
         (only-in :gerbil/runtime/gambit
                  call-with-output-string display-exception
                  with-exception-catcher)
+        (only-in :std/test
+                 test-suite test-case check-equal? check-exception check)
+        (only-in :clan/poo/type TypeError?)
+        (only-in :clan/poo/object .def .o .ref .get .call)
+        (only-in :clan/poo/fun Observation.)
         (only-in :clan/poo/mop/clos/declaration-ir
                  parse-clos-class-declaration-ir
                  parse-clos-generic-declaration-ir

@@ -1,16 +1,19 @@
 ;;; Optional phase study. No addition to default build or CI.
-(export quotient-routes-test)
-(import :std/test :std/iter
+(import (only-in :gerbil/runtime/gambit default-random-source)
+        :std/test
+        :std/iter
         (only-in :std/list/list delete-duplicates/hash)
         (only-in :std/list/list-builder with-list-builder)
-        (only-in :gerbil/runtime/gambit default-random-source)
         :clan/poo/object
-        :clan/poo/mop :clan/poo/support/option
+        :clan/poo/mop
+        :clan/poo/support/option
         (prefix-in :clan/poo/graph/computation code.)
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/scc scc.)
         (only-in :clan/poo/graph/feedback graph-cache?)
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics))
+
+(export quotient-routes-test)
 (extern namespace: #f random-source-state-ref random-source-state-set!)
 (extern namespace: clan/poo/graph/feedback dependencies group-code)
 

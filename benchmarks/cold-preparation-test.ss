@@ -1,25 +1,31 @@
+;;; -*- Gerbil -*-
 ;;; Optional native study; deliberately absent from the default development build.
 ;;; Compile with the standard compiler and execute through Just test-file.
-(export root-linearization-test root-protocol-test leaf-demand-test shape-construction-test scalar-layout-paired-test slot-assembly-test constructor-call-test inverse-walk-test frontier-selection-test certified-frontier-test)
-(import :std/test :std/iter :clan/poo/object (only-in :std/error Error?)
-        (only-in :gerbil/runtime/c3 c4-linearize*)
+(import (only-in :gerbil/runtime/c3 c4-linearize*)
+        (only-in :gerbil/runtime/gambit default-random-source string->uninterned-symbol)
+        (only-in :gerbil/runtime/hash HashTable::interface)
+        (only-in :gerbil/runtime/interface &interface-descriptor-type interface-instance-object)
         (only-in :gerbil/runtime/loader list-modules)
+        (prefix-in (only-in :gerbil/runtime/mop object-class make-class-slot-accessor class-slot-offset slot-ref) assembly.)
+        (only-in :gerbil/runtime/table raw-table-for-each &raw-table-free &raw-table-table symbolic-hash)
+        (only-in :std/error Error?)
+        (only-in :std/hash/misc hash-ensure-modify!)
+        :std/iter
+        (only-in :std/list/list map-in-order)
+        :std/test
         (only-in :std/values first-value)
+        (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics)
+        (only-in :clan/poo/graph/schedule %reverse-bucket-remove %for-each-reverse-bucket)
+        :clan/poo/object
+        :clan/poo/object/prototype-map
+        (only-in :clan/poo/object/read-route standard-symbol-table-writes?)
         (only-in :clan/poo/object/slot-layout make-slot-layout slot-layout-shape slot-layout-index slot-layout-set!)
         (only-in :clan/poo/object/state object-state-revision)
-        (only-in :gerbil/runtime/gambit string->uninterned-symbol)
-        (prefix-in (only-in :gerbil/runtime/mop object-class make-class-slot-accessor class-slot-offset slot-ref) assembly.)
-        (only-in :gerbil/runtime/interface &interface-descriptor-type interface-instance-object)
-        (only-in :gerbil/runtime/hash HashTable::interface)
-        (only-in :gerbil/runtime/table raw-table-for-each &raw-table-free &raw-table-table symbolic-hash)
-        (only-in :clan/poo/object/read-route standard-symbol-table-writes?)
-        :clan/poo/object/prototype-map
-        (only-in :std/list/list map-in-order)
-        (only-in :std/hash/misc hash-ensure-modify!)
-        (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics)
-        (only-in :gerbil/runtime/gambit default-random-source))
-(import (only-in :clan/poo/graph/schedule %reverse-bucket-remove %for-each-reverse-bucket)
         (only-in :clan/poo/support/index %index %index-ref))
+
+(export root-linearization-test root-protocol-test leaf-demand-test shape-construction-test
+        scalar-layout-paired-test slot-assembly-test constructor-call-test inverse-walk-test
+        frontier-selection-test certified-frontier-test)
 (extern namespace: clan/poo/graph/schedule reverse-bucket-members)
 (extern namespace: #f random-source-state-ref random-source-state-set!)
 (extern namespace: clan/poo/object/slot-layout shape-for-names intern-ordered-shape make-layout
@@ -136,7 +142,7 @@
           (if (eq? kind 'symbolic) (make-hash-table-symbolic) (make-hash-table-eq)))
         (def (literal)
           (if (eq? kind 'symbolic)
-            (make-hash-table test: eq? hash: symbolic-hash)
+            (make-hash-table-symbolic)
             (make-hash-table test: eq?)))
         ;; Warm native adapters only; no business object or slot is constructed.
         (helper) (literal)
@@ -192,7 +198,7 @@
 ;; The first snapshot remains private; its rows are rewritten after each
 ;; successful compile/write. All thunks are frozen BEFORE the original hook loop.
 (def (assemble-slot-funs! self fused?)
-  (def h (make-hash-table test: eq? hash: symbolic-hash))
+  (def h (make-hash-table-symbolic))
   (def prepared (map-in-order (lambda (super) (cons super (prepare-declaration-specifications super)))
                              (reverse (object-%precedence-list self))))
   (def sources (map-in-order (lambda (entry)
@@ -350,18 +356,17 @@
 
 ;; Frozen former public constructor, including its keyword and contract boundary.
 ;; Only shape preparation differs; cells, initialization and revisions are identical.
-(def (ordinary-layout names initial missing previous: (previous #f) state: (state #f))
-  (using (names :~ list?)
-    (def hint (and previous (slot-layout-shape previous)))
-    (def canonical
-      (if (and hint (same-shape-names? names hint)) hint (ordinary-shape-for-names names hint)))
-    (def keys (shape-names canonical))
-    (def result (make-layout canonical (make-vector (length keys) missing) missing 0
-      state (and state (object-state-revision state))))
-    (when initial
-      (for ((name keys) (index (in-range (length keys))))
-        (slot-layout-set! result index (hash-ref initial name missing))))
-    result))
+(def (ordinary-layout (names : :list) initial missing previous: (previous #f) state: (state #f))
+  (def hint (and previous (slot-layout-shape previous)))
+  (def canonical
+    (if (and hint (same-shape-names? names hint)) hint (ordinary-shape-for-names names hint)))
+  (def keys (shape-names canonical))
+  (def result (make-layout canonical (make-vector (length keys) missing) missing 0
+    state (and state (object-state-revision state))))
+  (when initial
+    (for ((name keys) (index (in-range (length keys))))
+      (slot-layout-set! result index (hash-ref initial name missing))))
+  result)
 
 (def scalar-layout-paired-test
   (test-suite "paired native scalar layout construction"

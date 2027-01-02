@@ -1,18 +1,14 @@
 ;;; Small control-plane primitives owned by gerbil-poo.
 
+(import
+  (only-in :std/error deferror-class defraise/context contract-violation-error?))
+
 (export #t)
 
-(import
-  (only-in :std/error deferror-class defraise/context contract-violation-error?)
-  (only-in :std/func rcompose))
-
 (defalias λ lambda)
-(defrule (lambda-match clauses ...) (match <> clauses ...))
-(defalias λ-match lambda-match)
+(defrule (λ-match clauses ...) (match <> clauses ...))
 (defrule (ignore-errors body ...) (with-catch false (lambda () body ...)))
-(defrule (awhen (id test) body ...) (let (id test) (when id body ...)))
 (defrule (until test body ...) (let loop () (unless test body ... (loop))))
-(defrule (hash (key value) ...) (list->hash-table [(cons key value) ...]))
 
 (defsyntax (nest stx)
   (syntax-case stx ()
@@ -39,9 +35,7 @@
   (Invalid "invalid" irritants: irritants))
 (def (invalid . args) (raise-invalid invalid args))
 
-(def (looking-for value test: (test equal?) key: (key identity))
-  (λ (x) (test value (key x))))
-(def (comparing-key test: (test equal?) key: (key identity))
+(def (comparing-key test: (test : :procedure := equal?) key: (key : :procedure := identity)) => :procedure
   (λ (x y) (test (key x) (key y))))
 
 ;; Gerbil draws a random hash seed when given #f. The checked component build
@@ -55,12 +49,17 @@
 
 ;; A stored symbol hash is stable even when a caller changes the string
 ;; supplied to an uninterned symbol. Resolve collisions by exact identity.
-(def (%compare-symbol-identity left right)
+(def (%compare-symbol-identity (left : :symbol) (right : :symbol)) => :fixnum
   (if (eq? left right) 0
-    (let (hash-order (- (symbol-hash left) (symbol-hash right)))
-      (if (zero? hash-order)
-        (- (object->serial-number left) (object->serial-number right))
-        hash-order))))
+    (let ((hl (symbol-hash left))
+          (hr (symbol-hash right)))
+      (cond
+        ((fx< hl hr) -1)
+        ((fx> hl hr) 1)
+        (else
+         (let ((sl (object->serial-number left))
+               (sr (object->serial-number right)))
+           (if (< sl sr) -1 (if (> sl sr) 1 0))))))))
 
 (defrules let-id-rule ()
   ((_ ((id val) ...) body ...)
@@ -70,21 +69,14 @@
    (let-id-rule ((id val)) body ...)))
 
 (defrule (defonce (id) body)
-  (def id (let ((promise (delay body))) (lambda () (force promise)))))
+  (def id (let ((promise (delay-atomic body))) (lambda () (force promise)))))
 
-(defrules modify! ()
-  ((_ x f) (set! x (f x)))
-  ((_ x f1 fs ...) (set! x ((rcompose f1 fs ...) x)))
-  ((_ x) (void)))
+(def (number-comparer (x : :real) (y : :real)) => :fixnum
+  (if (and (fixnum? x) (fixnum? y))
+    (if (fx< x y) -1 (if (fx> x y) 1 0))
+    (if (= x y) 0 (if (< x y) -1 1))))
 
-(def (number-comparer x y) (if (= x y) 0 (if (< x y) -1 1)))
-
-;; Preserve the caller's POO refusal policy while using Gerbil's core guard.
-;; The predicate runs once outside translation; only the local using failure is
-;; translated. User predicate/body errors retain their original exception object.
-(def (require-value value predicate refuse)
-  (let (accepted (predicate value))
-    (try
-      (using (value :~ (lambda (_) accepted)) value)
-      (catch (cause)
-        (if (contract-violation-error? cause) (refuse) (raise cause))))))
+;; Preserve the caller's POO refusal policy with zero exception-handler overhead.
+;; The predicate runs once; user predicate/body errors propagate unchanged.
+(def (require-value value (predicate : :procedure) (refuse : :procedure))
+  (if (predicate value) value (refuse)))

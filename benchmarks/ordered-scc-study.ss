@@ -1,8 +1,9 @@
 ;;; Compiled, fixed-input structural study; ordinary gxtest owns execution.
-(export run-ordered-scc-study run-component-stable-study)
 (import :std/iter :clan/poo/object
         (prefix-in :clan/poo/graph/scc scc.)
         (only-in ./closure-measure measure qualified-metrics))
+
+(export run-ordered-scc-study run-component-stable-study)
 
 (def (fixture count shape)
   (def keys (list->vector (for/collect (i (in-range count))

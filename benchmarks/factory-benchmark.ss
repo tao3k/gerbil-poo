@@ -1,5 +1,4 @@
 ;;; Current qualified versus compact item factories share C3/lenses/FUN/policy code.
-(export main workload)
 (import :std/iter
         :clan/poo/object
         (runtime: :clan/poo/mop/generalized-prototype)
@@ -11,8 +10,10 @@
                    prepare-envelope prepare-envelope-items) checkout.)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in :clan/poo/mop/methods/combination item) combination.)
-        (prefix-in "factory-cases.ss" study.)
-        (only-in "closure-measure.ss" run-child))
+        (prefix-in ./factory-cases study.)
+        (only-in ./closure-measure run-child))
+
+(export main workload)
 ;; Identical fixed-field projection on both sides, matching the actual public report.
 (def (fields view)
   (list (view 'price) (view 'rebate) (view 'service) (view 'tenant) (view 'approved)))

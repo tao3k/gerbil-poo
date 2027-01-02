@@ -1,13 +1,15 @@
 ;;; Sparse rank repair in the existing Graph and ConstructionCache paths.
-(export graph-order-repair-test main owned-delta-study owned-cache-study owned-invalidation-study reverse-bucket-study
-        local-components-test local-components-study local-component-pressure-study)
-(import :std/test :std/iter :clan/poo/object :clan/poo/support/option
-        (only-in :clan/poo/benchmarks/closure-measure measure measure-pair qualified-metrics)
+(import (prefix-in (only-in :gerbil/runtime/mop slot-set!) runtime.)
+        :std/test
+        :std/iter
         (only-in :std/error Error? Error-message UnboundKeyError?)
+        (only-in :std/struct/rbtree rbtree-size)
+        :clan/poo/object
+        :clan/poo/support/option
+        (only-in :clan/poo/benchmarks/closure-measure measure measure-pair qualified-metrics)
         (only-in :clan/poo/support/index %index %index-project %index-ref %index-fork %index-write!
                  %index-changes %index-base %index-retire! %roster %roster-append %roster-retire %roster-keys
                  %roster-width %roster-position)
-        (only-in :std/struct/rbtree rbtree-size)
         (only-in :clan/poo/mop/lens-laws lens-check)
         (only-in :clan/poo/mop lens-of-get-set)
         (only-in :clan/poo/graph/feedback/builder component-group-builder)
@@ -17,11 +19,13 @@
         (prefix-in :clan/poo/graph/component/publication publication.)
         (prefix-in :clan/poo/graph/component/revision revision.)
         (only-in :clan/poo/object/slot-observation call-with-slot-read-observer slot-read-receiver slot-read-key)
-        (prefix-in (only-in :gerbil/runtime/mop slot-set!) runtime.)
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/construction cache.)
         (prefix-in :clan/poo/graph/computation code.)
         (prefix-in :clan/poo/graph/scc scc.))
+
+(export graph-order-repair-test main owned-delta-study owned-cache-study owned-invalidation-study reverse-bucket-study
+        local-components-test local-components-study local-component-pressure-study)
 
 (extern namespace: clan/poo/graph/schedule %invalidation-work affected-work-receipt-set!
   %schedule-reverse reverse-bucket-remove reverse-bucket-add reverse-bucket-members reverse-bucket-edited

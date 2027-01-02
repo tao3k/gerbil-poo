@@ -1,6 +1,7 @@
 ;;; Real host calls exercise descriptor admission, defaults and recursive wrappers.
-(export function-signature-test)
 (import :std/test :std/error :clan/poo/object :clan/poo/mop :clan/poo/type :clan/poo/number)
+
+(export function-signature-test)
 
 ;; Check protocol errors explicitly so arithmetic/host failures cannot pass controls.
 (def (type-error? cause) (TypeError? cause))

@@ -1,16 +1,26 @@
+;;; -*- Gerbil -*-
 ;;; Descriptor-driven finite testing; pseudo-random sources belong to one run.
+(import :std/error
+        :std/iter
+        (only-in :std/func compose)
+        (only-in :std/list/list append-map map-in-order delete-duplicates/hash length=n?)
+        (prefix-in (only-in ../fun Observation.) fun.)
+        ../mop/prototype
+        (only-in ../number Integer UInt IntegerRange. Z/. IntN. UIntN.)
+        ../object
+        (only-in ../support/base require-value)
+        ../support/option
+        (only-in ../type Rational String Symbol Keyword Bytes BytesN. Exactly. Enum. List Record OrFalse Or Map.)
+        ./generation-graph
+        (prefix-in ./property testing.)
+        (prefix-in ./property/generator core.)
+        (prefix-in (only-in ./property/generator make-generator) testing.)
+        (only-in ./property/generator integer-shrinks)
+        (prefix-in ./property/model model.)
+        (prefix-in ./property/replay replay.)
+        ./recursive-generation)
+
 (export snapshot with-source-stamps source-guard retain-source-stamps! write-counterexample read-counterexample PropertyConfiguration inspect-generator report-diagnostics make-generator from-generator generator-core generator product-generator map-generator check-property replay-property replay-counterexample trace-generator valid-trace? repair-trace check-trace trace-property property-action TraceModel TraceGenerator TraceSystem)
-(import (only-in :std/func compose) (only-in ../support/base require-value) :std/error :std/iter (only-in :std/list/list map-in-order delete-duplicates/hash length=n?)
-        ../object ../mop/prototype (only-in ../type Rational String Symbol Keyword Bytes BytesN. Exactly. Enum. List Record OrFalse Or Map.)
-        ./generation-graph ./recursive-generation ../support/option
-        (only-in ../number Integer UInt IntegerRange. Z/.)
-        (prefix-in :clan/poo/testing/property testing.)
-        (prefix-in :clan/poo/testing/property/replay replay.)
-        (prefix-in :clan/poo/testing/property/generator core.)
-        (prefix-in (only-in :clan/poo/testing/property/generator make-generator) testing.)
-        (only-in :clan/poo/testing/property/generator integer-shrinks)
-        (prefix-in :clan/poo/testing/property/model model.)
-        (prefix-in (only-in ../fun Observation.) fun.))
 ;; Recognition-only callable fields deliberately do not wrap shrink callbacks:
 ;; invalid proposals must reach the existing attempt-budget/domain gate, rather
 ;; than become premature Function output errors. No arity/termination is inferred.
@@ -95,15 +105,16 @@
     (reverse stamps)))
 ;; One pure epoch fold serves growing discovery ledgers and closed guards.
 ;; It observes original owner identities and declared epochs without refreshing.
-(def (stamps-current? sources)
-  (every (lambda (entry) (= (cdr entry) (object-revision (car entry)))) sources))
+(def (stamps-current? (sources :- :list)) => :boolean
+  (if (every (lambda (entry) (= (cdr entry) (object-revision (car entry)))) sources) #t #f))
 ;; Refuse result admission after any declared source changed, including callbacks.
 ;; A malformed observer is an error, rather than truthy authority or retirement.
-(def (current? sources (sampler #f))
-  (and (stamps-current? sources)
-       (or (not sampler) (not (.has? sampler .current?))
-         (and (core.boolean-result (.call sampler .current?) "source observer must return a boolean")
-              (stamps-current? sources)))))
+(def (current? (sources :- :list) (sampler #f)) => :boolean
+  (if (and (stamps-current? sources)
+           (or (not sampler) (not (.has? sampler .current?))
+             (and (core.boolean-result (.call sampler .current?) "source observer must return a boolean")
+                  (stamps-current? sources))))
+    #t #f))
 ;; Read optional observer metadata once at the existing checked action boundary.
 ;; Absence alone is opt-out; present values must be callable before any later
 ;; declaration getter. This returns the original procedure, not a wrapper/cache.
@@ -113,23 +124,23 @@
       (lambda () (error "source observer must be a procedure")))))
 ;; Admit the finite row at its public boundary, then detach only stamp pairs.
 ;; Owner identity and declared epochs remain exact; this never refreshes a clock.
-(def (copy-source-stamps sources)
+(def (copy-source-stamps (sources :- :list))
   (map (lambda (entry) (cons (car entry) (cdr entry))) sources))
 ;; Copy declared epochs before reading hook metadata. The product may omit a
 ;; passive guard only when its earlier aggregate epoch check already covers it.
-(def (bind-source-guard sources sampler retain?)
+(def (bind-source-guard (sources :- :list) sampler retain?)
   (def owned (copy-source-stamps sources))
   (def hook (source-observer sampler))
   (and (or (not retain?) (retain? hook))
     (lambda () (and (stamps-current? owned)
       (or (not hook) (and (core.live? hook) (stamps-current? owned)))))))
 ;; Public guards retain their detached epochs and optional hook in all cases.
-(def (source-guard (sources :~ proper-list?) (sampler #f))
+(def (source-guard (sources : :list) (sampler #f))
   (bind-source-guard sources sampler #f))
 ;; Bind from one admitted snapshot. Metadata getters and the optional owned
 ;; factory are separate actions: an obsolete getter cannot invoke its result,
 ;; and an obsolete false factory result cannot enter the raw fallback.
-(def (sampler-generation sampler sources)
+(def (sampler-generation sampler (sources :- :list))
   (with-source-stamps sources
     (def owned (core.with-sources [] (.get sampler generation)))
     (def candidate (checked-generation (and owned (core.with-sources [] (owned sampler)))))
@@ -152,22 +163,22 @@
     n))
 ;; Replace one coordinate using the product's shared checked action. A revised
 ;; shrink callback cannot reach packing or a later child's shrink callback.
-(def (coordinate-shrinks children values pack call)
-  (let loop ((children children) (values values) (before []))
+(def (coordinate-shrinks (children :- :list) (vals :- :list) (pack :- :procedure) (call :- :procedure))
+  (let loop ((children children) (vals vals) (before []))
     (if (null? children) []
       (append
         (map-in-order (lambda (smaller)
           ;; A packer may consume its temporary row. Fresh prefix AND suffix
           ;; pairs keep that mutation away from the remaining coordinates.
-          (call pack (foldl cons (cons smaller (list-copy (cdr values))) before)))
-          (sampler-children (car children) (car values) call))
-        (loop (cdr children) (cdr values) (cons (car values) before))))))
+          (call pack (foldl cons (cons smaller (list-copy (cdr vals))) before)))
+          (sampler-children (car children) (car vals) call))
+        (loop (cdr children) (cdr vals) (cons (car vals) before))))))
 ;; Identity sharing retains first-observation stamps. Product and Map factories
 ;; use the same standard hash policy; rediscovery never refreshes old authority.
-(def (retain-source-stamps! ledger stamps)
+(def (retain-source-stamps! (ledger :- (Table :t :t)) (stamps : :list))
   (delete-duplicates/hash stamps table: ledger key: car from-end?: #t))
 ;; Products share draw/shrink/measure composition for tuples, pairs and call rows.
-(def (product-generator descriptor (children :~ proper-list?) (unpack : :procedure) (pack : :procedure))
+(def (product-generator descriptor (children : :list) (unpack : :procedure) (pack : :procedure))
   (set! children (list-copy children))
   (unless (object? descriptor) (validate Type descriptor))
   (for (child children) (unless (object? child) (validate GeneratorRecord child)))
@@ -222,7 +233,7 @@
         (core.generator-map (core.generator-sequence (map-in-order generator-core children)) pack current?: current)
         (lambda (value) (testing.specification-weight domain (unpack-row value)))
         shrink: (lambda (value) (coordinate-shrinks children (unpack-row value) pack checked))
-        dependencies: (apply append (map generator-sources children))) .current?: current))))
+        dependencies: (append-map generator-sources children)) .current?: current))))
 
 ;; Finite-key Maps reuse their existing validation/wrapping protocol once per
 ;; materialized node. Key validation must preserve the supplied representation;
@@ -324,7 +335,15 @@
 ;; Omitted endpoints are admitted only for IntegerRange; fixed/modular carriers
 ;; must expose exact finite endpoints. Custom predicates must faithfully admit
 ;; their declared interval or supply their own .generator override.
-(def (integer-range-generator descriptor finite?)
+(def (integer-range-generator descriptor (finite? :- :boolean) (ancestors :- :list := []))
+  (when (memq IntN. ancestors)
+    (let (bits (core.with-sources [] (.get descriptor .length-in-bits)))
+      (unless (and (exact-integer? bits) (> bits 0))
+        (error "positive integer bit width required" bits))))
+  (when (memq UIntN. ancestors)
+    (let (bits (core.with-sources [] (.get descriptor .length-in-bits)))
+      (unless (and (exact-integer? bits) (>= bits 0))
+        (error "non-negative integer bit width required" bits))))
   (def lower (core.with-sources [] (.get descriptor .most-negative)))
   (def upper (core.with-sources [] (.get descriptor .most-positive)))
   (unless (and (or (exact-integer? lower) (and (not finite?) (not lower)))
@@ -376,7 +395,7 @@
              (from-generator descriptor (core.generator-elements values) rank
                shrink: (lambda (item) (map value (integer-shrinks (rank item))))))))
         ((or (memq IntegerRange. ancestors) (memq Z/. ancestors))
-         (integer-range-generator descriptor (and (memq Z/. ancestors) #t)))
+         (integer-range-generator descriptor (and (memq Z/. ancestors) #t) ancestors))
         (else (error "descriptor requires an explicit .generator" descriptor))))))
 
 ;; Recursive carrier graphs share one bounded compiler, including mutually
@@ -388,13 +407,14 @@
 
 ;; Recognition uses the sampler's bounded grammar when present, avoiding an unbounded
 ;; recursive Type predicate on cyclic carriers or unguarded descriptor aliases.
-(def (accepts-value? sampler value)
-  (if (.has? sampler .accept?) (.call sampler .accept? value)
-    (element? (.get sampler descriptor) value)))
+(def (accepts-value? sampler value) => :boolean
+  (if (if (.has? sampler .accept?) (.call sampler .accept? value)
+        (element? (.get sampler descriptor) value))
+    #t #f))
 
 ;; Compile the typed domain boundary once. The independent kernel receives only
 ;; admission/cost/current callbacks, never a Type, Record or object-revision API.
-(def (property-specification sampler sources (retain? #f))
+(def (property-specification sampler (sources :- :list) (retain? #f))
   (with-source-stamps sources
     (def measure (core.with-sources [] (.@ sampler measure)))
     (def guard (core.with-sources [] (bind-source-guard sources sampler retain?)))
@@ -403,7 +423,7 @@
       (testing.make-specification accept measure))))
 ;; One ordered binding path serves runs and diagnostics, without rereading
 ;; declaration snapshots or retaining a transient checker during execution.
-(def (prepare-sampler sampler sources)
+(def (prepare-sampler sampler (sources :- :list))
   (let* ((generation (sampler-generation sampler sources))
          (specification (property-specification sampler sources)))
     (values generation specification)))
@@ -422,7 +442,7 @@
 
 ;; Interpret only POO's own generation refusal categories. All other exceptions
 ;; keep their original cause and the kernel owns ordinary failure/error reporting.
-(def (generation-status cause)
+(def (generation-status cause) => :symbol
   (cond ((and (generation-refusal? cause) (eq? (generation-refusal-kind cause) 'stale)) 'stale)
         ((and (generation-refusal? cause) (eq? (generation-refusal-kind cause) 'unguarded)) 'unsupported)
         ((generation-refusal? cause) 'exhausted) (else 'error)))
@@ -481,38 +501,41 @@
       replayable?: (and execution #t) execution: execution
       depth: depth node-budget: nodes descriptor-budget: descriptors search-budget: search
       limits: (and metadata? sampler (.has? sampler limits) (.get sampler limits))))
-  (let/cc refuse
-    ;; Static generic refusal has no run/source authority to classify. Return the
-    ;; same typed preparation error receipt without polling sampler metadata.
-    (def run (with-catch (lambda (cause) (refuse (report 'error #f #f 0 0 #f cause #f #f)))
-      (lambda () (testing.prepare-property-check seed: seed cases: cases size: size
-        size-limit: size-limit shrink-budget: shrink-budget policy: policy name: name
-        classify-error: generation-status))))
-    (with-catch
-      ;; Classification observers may fail too; the shared core preserves the
-      ;; first cause and refuses success without swallowing application consumer IO.
-      (lambda (cause) (report (testing.failure-status cause
-        (lambda () (current? sources sampler)) generation-status)
-        #f #f 0 0 #f cause #f))
-      (lambda ()
-        (when (some? failure) (raise (some-value failure)))
-        (set! sources (append initial
-          (snapshot #f (append (if supplied (list supplied) []) declared) descriptor)))
-        (let-values (((generation specification)
-                      (with-source-stamps sources
-                        (set! sampler (or supplied (generator descriptor depth node-budget: nodes
-                          descriptor-budget: descriptors search-budget: search)))
-                        (set! sources (snapshot sampler declared descriptor))
-                        (prepare-sampler sampler sources))))
-          (let (execution (run generation property specification))
-            (report (testing.report-status execution) (testing.report-original execution)
-              (testing.report-counterexample execution) (testing.report-attempts execution)
-              (testing.report-steps execution) (testing.report-minimal? execution)
-              (testing.report-cause execution) execution)))))))
+  ;; Static generic refusal has no run/source authority to classify. Return the
+  ;; same typed preparation error receipt without polling sampler metadata.
+  (def prep-failure #f)
+  (def run (with-catch (lambda (cause)
+                         (set! prep-failure (report 'error #f #f 0 0 #f cause #f #f))
+                         #f)
+    (lambda () (testing.prepare-property-check seed: seed cases: cases size: size
+      size-limit: size-limit shrink-budget: shrink-budget policy: policy name: name
+      classify-error: generation-status))))
+  (or prep-failure
+      (with-catch
+        ;; Classification observers may fail too; the shared core preserves the
+        ;; first cause and refuses success without swallowing application consumer IO.
+        (lambda (cause) (report (testing.failure-status cause
+          (lambda () (current? sources sampler)) generation-status)
+          #f #f 0 0 #f cause #f))
+        (lambda ()
+          (when (some? failure) (raise (some-value failure)))
+          (set! sources (append initial
+            (snapshot #f (append (if supplied (list supplied) []) declared) descriptor)))
+          (let-values (((generation specification)
+                        (with-source-stamps sources
+                          (set! sampler (or supplied (generator descriptor depth node-budget: nodes
+                            descriptor-budget: descriptors search-budget: search)))
+                          (set! sources (snapshot sampler declared descriptor))
+                          (prepare-sampler sampler sources))))
+            (let (execution (run generation property specification))
+              (report (testing.report-status execution) (testing.report-original execution)
+                (testing.report-counterexample execution) (testing.report-attempts execution)
+                (testing.report-steps execution) (testing.report-minimal? execution)
+                (testing.report-cause execution) execution)))))))
 
 ;; Project generic replay back to the same POO metadata, retaining the exact
 ;; originally captured sources rather than taking a permissive fresh snapshot.
-(def (replayed-report report execution sources sampler)
+(def (replayed-report report execution (sources :- :list) sampler)
   (.cc report sources: sources sampler: sampler name: (testing.report-name execution) accepted: (testing.report-accepted execution)
     discarded: (testing.report-discarded execution) labels: (testing.report-labels execution)
     status: (testing.report-status execution) trial: (testing.report-trial execution)
@@ -537,7 +560,7 @@
 ;; predicate through ordinary higher-order/multiple-value Scheme composition.
 ;; The metadata scope ends before the runner: it must own error/stale receipts,
 ;; rather than have its original cause replaced by an enclosing post-check.
-(def (call-with-replay-execution report admit use)
+(def (call-with-replay-execution report (admit :- :procedure) (use :- :procedure))
   (def epoch (object-revision report))
   (def sources []) (def hook #f) (def sampler-stamp #f)
   ;; Report revision is invocation-only; it is not added to returned source rows.
@@ -558,7 +581,7 @@
       (core.with-sources []
         (core.with-sources [] (admit))
         (core.with-sources []
-          (using (declared (.get report sources) :~ proper-list?)
+          (using (declared (.get report sources) : :list)
             (set! sources (copy-source-stamps declared))))
         ;; A derived sampler absent from the declared row still owns its metadata
         ;; during this call. Capture before returning checks, without publishing
@@ -572,7 +595,7 @@
     (use execution sources sampler current)))
 ;; Seed replay retains the captured typed owners on the new report. Only the
 ;; generic runner observes the supplied predicate and classifies callback failure.
-(def (replay-property (report :~ object?))
+(def (replay-property (report : object))
   (call-with-replay-execution report
     (lambda () (unless (.get report replayable?) (error "property report has no replayable generator")))
     (lambda (execution sources sampler current)
@@ -580,14 +603,14 @@
 
 ;; Pure argument contracts precede all computed report metadata. The same owner
 ;; reaches confirmation, encoding and delivery via the existing codec protocol.
-(def (write-counterexample (report :~ object?) (codec :~ replay.codec?) (port :~ output-port?))
+(def (write-counterexample (report : object) (codec :~ replay.codec?) (port :~ output-port? :- :port))
   (call-with-replay-execution report
     (lambda () (unless (.get report replayable?) (error "property report has no replayable generator")))
     (lambda (execution _sources _sampler current)
       (replay.write-counterexample execution codec port current?: current))))
 ;; Reuse the sampler's bounded domain without drawing or opening a new runner.
 ;; Application codecs reconstruct ordinary validated Record/Function carriers.
-(def (read-counterexample (sampler :~ object?) (codec :~ replay.codec?) (port :~ input-port?)
+(def (read-counterexample (sampler : object) (codec :~ replay.codec?) (port :~ input-port? :- :port)
                           (property : :procedure) policy: (policy :~ testing.policy? := (testing.make-policy)))
   (def sources (snapshot sampler []))
   (replay.read-counterexample codec port (property-specification sampler sources) property policy: policy))
@@ -639,7 +662,7 @@
 ;; Concrete replay reuses revision/domain admission but consumes no PRNG draws.
 ;; A passing/error/stale report cannot impersonate a valid false witness. Source
 ;; currentness is checked again after successful execution; callback errors escape.
-(def (replay-counterexample (report :~ object?))
+(def (replay-counterexample (report : object))
   (call-with-replay-execution report
     (lambda () (unless (eq? (.get report status) 'failed) (error "failed property report required")))
     (lambda (execution _sources _sampler current)
@@ -681,7 +704,7 @@
 
 ;; Shared callback lifting keeps validation/transition stages separate under the
 ;; active declaration scope, including pure admission and dependency repair.
-(def (trace-callback action)
+(def (trace-callback (action :- :procedure)) => :procedure
   (lambda arguments (core.with-sources [] (apply action arguments))))
 
 ;; Type preparation is a domain layer over the ordinary Gerbil model protocol.
@@ -721,8 +744,8 @@
 ;; Only the bounded command spine is specialized, not the generation framework.
 ;; Pure configuration contracts precede computed model metadata and snapshots.
 (def (trace-generator command-type model
-                      steps: (steps :~ (lambda (n) (and (fixnum? n) (<= 0 n 65536))) := 64)
-                      dependencies: (dependencies :~ proper-list? := []))
+                      steps: (steps :~ (in-range-inclusive? 0 65536) :- :fixnum := 64)
+                      dependencies: (dependencies : :list := []))
   (def source model)
   ;; Capture owner identities before metadata can mutate the caller's spine;
   ;; the same model scope registers their first epochs before reading fields.
@@ -769,14 +792,14 @@
 
 ;; Validate observed replies and snapshots at ONE comparison boundary. A declared
 ;; equality relation must return Boolean; an exception is an error, never a pass.
-(def (trace-equal? descriptor same? expected actual call)
+(def (trace-equal? descriptor (same? :- :procedure) expected actual (call :- :procedure))
   (def left (call validate descriptor expected)) (def right (call validate descriptor actual))
   (call same? left right))
 
 ;; Preflight the whole normalized command list before opening a fresh scoped
 ;; fixture. Compare initial state, then each reply/state exactly once; stop on
 ;; first divergence. Reports contain observations, never actual fixture owners.
-(def (check-trace model (commands :~ proper-list?) (with-system : :procedure)
+(def (check-trace model (commands : :list) (with-system : :procedure)
                   same?: (same? : :procedure := equal?))
   ;; Record normalization consumes the admitted row, never a metadata-edited alias.
   (def owned (list-copy commands))
@@ -821,5 +844,5 @@
 ;; Bind only a valid callable request; constructing a property cannot postpone
 ;; a static fixture/equality error until after an unrelated generator has drawn.
 (def (trace-property model (with-system : :procedure)
-                     same?: (same? : :procedure := equal?))
+                     same?: (same? : :procedure := equal?)) => :procedure
   (lambda (commands) (.get (check-trace model commands with-system same?: same?) matched?)))

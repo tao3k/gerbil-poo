@@ -1,5 +1,4 @@
 ;;; Interleaved staged SCC edits composed with refinement and bound publication.
-(export stage-transition publication-action)
 (import ../../object
         (prefix-in ../../recursive/staging staging.)
         (runtime: :clan/poo/recursive/validation)
@@ -9,6 +8,8 @@
         (prefix-in (only-in ./recursive-topology names peer-recipes publish-action) service.)
         (prefix-in ./recursive-migration migration.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export stage-transition publication-action)
 
 ;; Reuse the existing checked peer/summary recipes for independently staged edits.
 ;; Select only changed peer recipes; declared dependencies perform the reclosure.

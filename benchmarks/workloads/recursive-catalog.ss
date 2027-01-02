@@ -1,5 +1,4 @@
 ;;; RecursiveCatalog / RecursiveDispatch: shared requests with current Type admission.
-(export program registry expected run-service)
 (import (only-in ../../type Any Type. validate) ../../object
         (only-in ../../number IntegerRange)
         (prefix-in ../../mop/prototype-composition proto.)
@@ -11,6 +10,8 @@
         (prefix-in (only-in ../../mop/methods/dispatch contribute prototype standard) dispatch.)
         (runtime: :clan/poo/mop/methods/combination)
         (prefix-in (only-in ../../mop/methods/combination primary) combination.))
+
+(export program registry expected run-service)
 ;; Immutable source requests use the final self. The inherited head implementation
 ;; is overridden below, so every chain observes the same composed final program.
 (def (base self _)

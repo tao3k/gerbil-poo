@@ -1,9 +1,10 @@
 ;;; Native generalized-hook study, using the shared strict source-bound driver.
-(export specification scenarios strategies repetitions)
 (import (only-in :std/list/list delete-duplicates/hash)
         :clan/poo/object
         (runtime: :clan/poo/benchmarks/metadata-paired-cases)
-        (prefix-in (only-in "metadata-paired-cases.ss" sources) metadata.))
+        (prefix-in (only-in ./metadata-paired-cases sources) metadata.))
+
+(export specification scenarios strategies repetitions)
 ;; Cold captures construction; repeated finite observation and cooked calls stay distinct.
 (def scenarios '(cold observation reuse field-cooking binding hook self-sharing nested cold-allocation observation-allocation nested-allocation))
 ;; A/A controls duplicate each implementation in balanced independent processes.

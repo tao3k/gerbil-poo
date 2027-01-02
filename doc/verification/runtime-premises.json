@@ -1,0 +1,647 @@
+{
+  "schema": "leanpoo.premises.v1",
+  "version": "0.19.1",
+  "$sealed": ["schema", "version"],
+  "ruleTemplates": {
+    "scheme-blocking": {
+      "tier": "blocking",
+      "$sealed": ["tier"],
+      "suffixes": [".ss"],
+      "commentPrefixes": [";", ";;", ";;;"]
+    }
+  },
+  "premiseRules": [
+    {
+      "extends": "scheme-blocking",
+      "name": "slot-miss-revocation",
+      "domain": "object-state",
+      "roots": ["object/state.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "depend-on-slot-miss!",
+        "prepare-slot-population",
+        "(fx= (cdr observed) dependent.revision)",
+        "(hash-remove! misses slot)",
+        "(set! state.misses #f)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "live-layout-detach-guard",
+      "domain": "slot-layout",
+      "roots": ["object/slot-layout.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "require-detached-layout!",
+        "(def (slot-layout-set!",
+        "(def (slot-layout-put!",
+        "layout-revision-current?"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "weak-shape-sentinel-guard",
+      "domain": "slot-layout",
+      "roots": ["object/slot-layout.ss"],
+      "kind": "callsiteMustGuard",
+      "calleeTokens": ["(table-ref backend keys #f)", "(hash-ref shapes keys #f)"],
+      "guardTokens": ["(shape? cached)"],
+      "windowLines": 4
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "smp-weak-table-locking",
+      "domain": "smp-weak-tables",
+      "roots": ["object/slot-layout.ss", "object/observation.ss", "object/read-route.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(mutex-lock! shapes-lock)",
+        "(mutex-unlock! shapes-lock)",
+        "(with-lock shapes-lock",
+        "(mutex-lock! owners-lock)",
+        "(mutex-unlock! owners-lock)",
+        "(mutex-lock! issued-lock)",
+        "(mutex-unlock! issued-lock)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "clos-pure-dispatch-revocation",
+      "domain": "clos-dispatch",
+      "roots": ["mop/clos/cache.ss", "mop/clos/types.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defstruct pure-dispatch-cache",
+        "%revoke-pure-dispatch-cache!",
+        "(set! cache.active? #f)",
+        "(%quiet-clos-dispatch?)",
+        "(%stock-clos-validators-current?)",
+        "(fx>= count 8)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "recursive-active-set-parity",
+      "domain": "recursive-cache",
+      "roots": ["recursive/cache.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "(def active-set (make-hash-table))",
+        "(hash-key? active-set input)",
+        "(hash-put! active-set input #t)",
+        "(hash-remove! active-set input)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "sealed-stack-iterators",
+      "domain": "containers",
+      "roots": ["table/order.ss", "trie/protocol.ss", "support/rationaldict.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(implement Iterator rationaldict-from-iterator",
+        "(seal-class! rationaldict-from-iterator::t)",
+        "(implement Iterator %trie-key-iterator",
+        "(seal-class! %trie-key-iterator::t)",
+        "(implement Iterator %ordered-seek-iterator",
+        "(seal-class! %ordered-seek-iterator::t)",
+        "(implement Iterator %ordered-range-iterator",
+        "(seal-class! %ordered-range-iterator::t)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "property-sealed-iterators-and-delay-relay",
+      "domain": "property-testing",
+      "roots": ["testing/property/generator.ss", "testing/property/model.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(implement Iterator %sources-map-iterator",
+        "(seal-class! %sources-map-iterator::t)",
+        "(def current-delay-cursor (make-parameter #f))",
+        "(set! self.allowance (delay-allowance #f))",
+        "(set! self.allowance #f)",
+        "(implement Iterator %chain-iterator",
+        "(seal-class! %chain-iterator::t)",
+        "(implement Iterator %deletion-iterator",
+        "(seal-class! %deletion-iterator::t)",
+        "(implement Iterator %sequence-shrink-iterator",
+        "(seal-class! %sequence-shrink-iterator::t)",
+        "(implement Iterator %list-map-iterator",
+        "(seal-class! %list-map-iterator::t)",
+        "(implement Iterator %lazy-map-iterator",
+        "(seal-class! %lazy-map-iterator::t)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "single-lookup-override-sentinel",
+      "domain": "object-observation",
+      "roots": ["object/observation.ss"],
+      "kind": "requireAllTokens",
+      "requiredTokens": [
+        "(override (and overrides (hash-ref overrides slot absent-value)))",
+        "(and overrides",
+        "(not (eq? override absent-value))",
+        "(eq? value override)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "packed-rows-direction-fixnum",
+      "domain": "graph-capture",
+      "roots": ["graph/schedule.ss", "graph/scc.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defstruct %packed-rows",
+        "(defstruct compact-graph",
+        "(direction :- :fixnum)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "parametric-template-nominal-preservation",
+      "domain": "containers",
+      "roots": ["support/rationaldict.ss", "support/option.ss"],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(deftemplate {V} RationalDictOf",
+        "(definstance rationaldict (RationalDictOf :t))",
+        "RBTreeOf::template-root",
+        "(struct-copy dict)",
+        "(implement Iterable RationalDictOf::template",
+        "(deftype (Option T) (Maybe (SomeOf T)))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "compile-time-specializer-coverage",
+      "domain": "specializers",
+      "roots": [
+        "support/option.ss",
+        "object/representation.ss",
+        "object/slot-values.ss",
+        "object/slot-access.ss",
+        "object/operations.ss",
+        "object/prototype-map.ss",
+        "mop/clos/dispatch.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defspecializer {T} (option-ref/some",
+        "(defspecializer {T} (map/option/some",
+        "(defspecializer {T} (object-revision/object",
+        "(defspecializer {T} (object-instantiated?/object",
+        "(defspecializer {T} (%prepared-vector-slot-ref/object",
+        "(defspecializer {T} (.all-slots/object",
+        "(defspecializer {V} (prototype-map-put/symbol",
+        "(defspecializer {T} (argument-clos-class/object"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "smp-locked-caches-and-zero-cc-predicates",
+      "domain": "smp-and-codecs",
+      "roots": [
+        "table/order.ss",
+        "table/validation.ss",
+        "graph/feedback/builder.ss",
+        "number/modular.ss",
+        "types/scalar-codecs.ss",
+        "mop/clos/classes.ss",
+        "mop/clos/objects.ss",
+        "support/base.ss",
+        "support/io.ss",
+        "support/json.ss",
+        "number/polynomial.ss",
+        "types/associative.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def %table-comparer-versions (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-comparer-versions)))",
+        "(admitted (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-shape-checker)))",
+        "(def member-builders (make-hash-table-eq weak-keys: #t lock: (make-mutex 'component-member-builders)))",
+        "(def UIntN<-length-in-bits (make-hash-table-eqv lock: (make-mutex 'UIntN-cache)))",
+        "(def BytesN<-n (make-hash-table-eqv lock: (make-mutex 'BytesN-cache)))",
+        "(def clos-class-registry (make-hash-table-eq lock: (make-mutex 'clos-class-registry)))",
+        "(def clos-generic-function-registry (make-hash-table-eq lock: (make-mutex 'clos-generic-function-registry)))",
+        "(delay-atomic body)",
+        "(write-u8 (fxarithmetic-shift-right n 8) port)",
+        "(def %json-write-options (JSONWriteOptions sort-keys: #t))",
+        "(def (vector-index-right (pred : :procedure) (vec : :vector)) => (Maybe :fixnum)",
+        "(not (hash-find (lambda (k v) (not (and (element? Key k) (element? Value v)))) x))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "continuation-free-table-trie-and-locked-weak-caches",
+      "domain": "smp-and-zero-cc",
+      "roots": [
+        "mop/methods/combination.ss",
+        "types/function-signature.ss",
+        "table/protocol.ss",
+        "trie/protocol.ss",
+        "graph/scc.ss",
+        "mop/clos/objects.ss",
+        "mop/clos/instance-state.ss",
+        "mop/clos/lifecycle.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(make-hash-table-eq weak-keys: #t lock: (make-mutex 'contribution-evidence-table))",
+        "(make-hash-table-eq weak-keys: #t lock: (make-mutex 'function-issuances))",
+        "(def %absent-table-value (gensym 'absent-table-value))",
+        "(def (%return-absent-table-value . _) %absent-table-value)",
+        "(not (eq? (.ref t key %return-absent-table-value) %absent-table-value))",
+        "(if (eq? next right) t (.make-branch h left next))",
+        "(if (eq? next child) t (.make-skip h bits-height bits next))",
+        "(def (sparse-ordinal-backward (keys :- :vector) (offsets :- :u32vector) (targets :- :u32vector))",
+        "(let (generic-source (hash-get registry key))",
+        "(let (cell (hash-get (.ref state 'storage) slot-name))",
+        "(hash-get (.ref state 'storage) (.ref slot 'identity))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "zero-alloc-hash-iteration-and-continuation-free-certification",
+      "domain": "zero-alloc-and-zero-cc",
+      "roots": [
+        "graph/scc.ss",
+        "recursive/validation.ss",
+        "mop/prototype.ss",
+        "testing/type.ss",
+        "graph/closure.ss",
+        "table/delta.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def (certify-ordinal-return (index :- compact-graph) choices ranks sizes (marks :- :u8vector) (span-groups #f)) => :boolean",
+        "(hash-for-each (lambda (id _) (u8vector-set! marks id 1)) sparse)",
+        "(for (provider (in-hash-keys buckets))",
+        "(for (consumer (in-hash-keys removed))",
+        "(when (hash-find (lambda (k _) (not (hash-key? sources k))) types)",
+        "(hash-for-each (lambda (_ node) (seal-object! node)) nodes)",
+        "(append-map node-spec-watches specifications)",
+        "(hash-for-each (lambda (s v) (emit (cons (make-symbol s) (<-json type v)))) j)",
+        "(def prep-failure #f)",
+        "(vector-set! counts index (fx+ (vector-ref counts index) amount))",
+        "(append-map table-delta-changes captured)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "staged-struct-record-and-native-poo-interfaces",
+      "domain": "record-and-interface-alignment",
+      "roots": [
+        "types/associative.ss",
+        "types/nominal.ss",
+        "types/record.ss",
+        "types/interfaces.ss",
+        "types/relation.ss",
+        "types/object-contract.ss",
+        "testing/generation-graph.ss",
+        "testing/recursive-generation.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(define-type (Record. @ Class.)",
+        "(define-type (StagedType. @ [methods.bytes<-marshal methods.string<-json ClassType.] class-type)",
+        "(define-type (StructRecord. @ StagedType. class-type field-specs constructor sealed)",
+        "(defsyntax (defrecord stx)",
+        "(defsyntax (defrecord-template stx)",
+        "(defsyntax (defrecord-instance stx)",
+        "(interface PooObject",
+        "(interface PooType",
+        "(interface (PooCodec PooType)",
+        "(interface PooLens",
+        "(def (record-subtype? source target (budget 8192)) => :boolean",
+        "(def (record->contract (descriptor : object))",
+        "((memq StructRecord. ancestors)",
+        "((struct-record)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "staged-struct-sum-optics-and-exhaustive-match",
+      "domain": "staged-algebraic-sums-and-optics",
+      "roots": [
+        "types/optics.ss",
+        "types/record.ss",
+        "types/sum.ss",
+        "types/interfaces.ss",
+        "types/relation.ss",
+        "testing/generation-graph.ss",
+        "testing/recursive-generation.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(define-type (Prism. @ Class.)",
+        "(define-type (SkewLens. @ Class.)",
+        "(def (field-lens* (root : object) . fields)",
+        "(def (record-update (desc : object) inst . plist)",
+        "(define-type (StructSum. @ StagedType. class-type variant-specs)",
+        "(defsyntax (defsum stx)",
+        "(defsyntax (defsum-template stx)",
+        "(defsyntax (defsum-instance stx)",
+        "(defsyntax (match-sum stx)",
+        "(interface PooPrism",
+        "(def (in-object (obj : object)) => Iterator",
+        "(def (sum-subtype? source target (budget 8192)) => :boolean",
+        "((memq StructSum. ancestors)",
+        "((struct-sum) (car children))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "ltuo-method-combination-protocol-and-optimizations",
+      "domain": "method-combinations-and-hot-paths",
+      "roots": [
+        "support/base.ss",
+        "mop/methods/combination.ss",
+        "mop/methods/protocol.ss",
+        "mop/methods/dispatch.ss",
+        "mop/methods/declaration.ss",
+        "mop/clos/method-combination.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(if (predicate value) value (refuse))",
+        "(def (partition-standard (contributions : :list))",
+        "(def (prepare-standard-core (before : :list) (primary : :procedure) (after : :list)) => :procedure",
+        "(def (flatten-reversed-chunks (chunks : :list))",
+        "(def product (.cc SimplePolicy.",
+        "(def progn-policy (.cc SimplePolicy.",
+        "(interface PooMethodCombination",
+        "(define-type (MethodCombination. @ [] name .admit? .prepare)",
+        "(defstruct prepared-combiner-entry",
+        "(def (partition-qualified (groups : :list) (contributions : :list)) => :list",
+        "(define-type (MonadicCombination. @ MethodCombination. monad)",
+        "(def (prepare-monadic (monad : object) (contributions : :list)",
+        "(def (with-combination inputs output precedence (combination : object)",
+        "(def (prepared-with-combination inputs output precedence (combination : object)",
+        "(def (shape-equal? (a : :list) (b : :list)) => :boolean",
+        "(defstruct combiner-mru ((key :- object) (fn :- :procedure)) final: #t)",
+        "(def (clos-partition-standard-methods (ranked : :list))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "ltuo-subjective-effects-orthogonal-and-epoch-cache",
+      "domain": "subjective-effects-orthogonal-and-epoch-cache",
+      "roots": [
+        "object/state.ss",
+        "object/construction.ss",
+        "mop/clos/cache.ss",
+        "mop/clos/types.ss",
+        "mop/clos/method-combination.ss",
+        "mop/clos/invocation.ss",
+        "mop/methods/dispatch.ss",
+        "mop/methods/conventions.ss",
+        "mop/methods/effects.ss",
+        "mop/methods/subjective.ss",
+        "mop/methods/orthogonal.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def (%object-mutation-epoch) => :fixnum",
+        "(set! %global-object-mutation-epoch (fx+ 1 %global-object-mutation-epoch))",
+        "(def (%object-all-constant-slots? (self : object)) => :boolean",
+        "(def (%object-direct-constant-slots? (self : object) (names : :list)) => :boolean",
+        "(def (%enter-clos-body!) => :void",
+        "(def (pure-cache-usable? (cache :- pure-dispatch-cache) (allow-post-body? :- :boolean)) => :boolean",
+        "(def (clos-partition-short-methods (ranked : :list) short-qualifier)",
+        "(def (invoke-standard-effective-method (effective-method : object) (owner : object))",
+        "(defstruct cached-validator",
+        "(def (apply-cached-validator (cv :- cached-validator) value)",
+        "(define-effect YieldResult)",
+        "(define-effect AbortCombination)",
+        "(define-effect ChooseBranch)",
+        "(define-effect AskSubject)",
+        "(define-type (FirstYieldCombination. @ proto.MethodCombination.)",
+        "(define-type (AllYieldCombination. @ proto.MethodCombination.)",
+        "(define-type (NondetCombination. @ proto.MethodCombination.)",
+        "(def (poo-monad<-std std-m)",
+        "(interface PooSubjective",
+        "(def (subjective-run (thunk : :procedure) initial-subject (generic : object))",
+        "(interface PooOrthogonalProtocol",
+        "(interface PooCallingConvention",
+        "(def (curried-accepter (arity : :fixnum)) => :procedure",
+        "(def (clos-method-combination<-protocol (combination : object)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+      "domain": "specializers-direct-call-next-and-plain-chain",
+      "roots": [
+        "mop/clos/publication.ss",
+        "mop/methods/specializers.ss",
+        "mop/methods/conventions.ss",
+        "mop/methods/effects.ss",
+        "mop/methods/orthogonal.ss",
+        "mop/methods/subjective.ss",
+        "object/construction.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(defstruct dispatch-publication",
+        "(defstruct dispatch-admission",
+        "(interface PooSpecializer",
+        "(define-type (PredicateSpecializer. @ Specializer. base predicates depth)",
+        "(define-type (EqlSpecializer. @ Specializer. value test base)",
+        "(def (compare-spec-data (da :- spec-data) (db :- spec-data) (precedence-list : :list)) => :fixnum",
+        "(define-type (SpecializerGeneric. @ [] %desc)",
+        "(define-effect CallNext)",
+        "(define-effect NextMethod?)",
+        "(def (make-tail-replacement-validator (applicable-for-phase : :procedure)",
+        "(define-type (DirectCallNextCombination. @ proto.MethodCombination.)",
+        "(define-type (TraceCombination. @ proto.MethodCombination. base tag)",
+        "(def (parse-convention-args (raw : :list)",
+        "(define-type (OptionalKeywordConvention. @ CallingConvention.",
+        "(define-type (GenericWithConvention. @ [] convention dispatch-list entry)",
+        "(def (plain-chain-entries (self : object))",
+        "(def protocol-evidence-table",
+        "(def subjective-evidence-table",
+        "(if (eq? cur-entry.generic next-mm)"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "ltuo-families-dictionaries-combinators-and-fast-caches",
+      "domain": "families-dictionaries-combinators-and-fast-caches",
+      "roots": [
+        "mop/methods/families.ss",
+        "mop/methods/dictionaries.ss",
+        "mop/methods/specializers.ss",
+        "object/slot-values.ss",
+        "object/slot-access.ss",
+        "mop/clos/cache.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(interface PooNestedFamily",
+        "(def (poi-mix/list (protos : :list))",
+        "(def (collect-member-specs (desc :- family-desc) (member : :symbol)) => :list",
+        "(def (family-member-skew-lens (member : :symbol) mode: (mode 'replace))",
+        "(defrules deffamily ()",
+        "(interface PooMethodDictionary",
+        "(def (protocol->dictionary (protocol : object) shape-or-alist",
+        "(def (specializer-generic->dictionary (op-name : :symbol) (sg : object) (shape : :list)",
+        "(def (filter-combination (comb : object) (predicate : :procedure)",
+        "(def (around-combination (comb : object) (wrapper : :procedure)",
+        "(def (fallback-combination (primary-comb : object) (fallback-comb : object)",
+        "(define-type (SubjectiveSpecializerGeneric. @ [] priority underlying)",
+        "(defstruct spec-shape-bucket",
+        "(def (select-bucket-contribs (bucket :- spec-shape-bucket) (args : :list) (shape : :list)) => :list",
+        "(def (specializer-compile-for-shape (generic : object) (shape : :list)) => :procedure",
+        "(def (constant-slot-thunk? fn) => :boolean",
+        "(def (live-constant-slot-thunk (self : object) (slot : :symbol))",
+        "(def (cached-methods-spine? (cache :- pure-dispatch-cache) xs) => :boolean",
+        "(def (effective-method-post-body-valid? (cache :- pure-dispatch-cache) (em : object)) => :boolean"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "ltuo-retroactive-generics-family-contracts-and-plain-object",
+      "domain": "retroactive-generics-family-contracts-and-plain-object",
+      "roots": [
+        "mop/methods/retroactive.ss",
+        "mop/methods/families.ss",
+        "mop/methods/family-contracts.ss",
+        "object/representation.ss",
+        "object/slot-observation.ss",
+        "object/slot-layout.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(interface PooOpenGenericSuite",
+        "(interface PooClosedGenericSuite",
+        "(def (suite-extend (suite : object) (spec : RetroMethodSpec) name: (name #f))",
+        "(def (suite-close-eager (suite : object))",
+        "(def (suite-close-lazy (suite : object))",
+        "(def (suite-invoke (closed : object) (op : :symbol) . args)",
+        "(defrules defopen-suite ()",
+        "(defrules extend-open-suite ()",
+        "(def (compute-family-mixin-flatten (self : object) (parents : :list)) => :list",
+        "(def (family-single-inheritance? (fam : object)) => :boolean",
+        "(def (family-tree-dag? (fam : object)) => :boolean",
+        "(def (family-monotonic? (fam : object)) => :boolean",
+        "(let (last desc.last-member)",
+        "(interface PooFamilyContract",
+        "(def (family-conforms? (contract : object) (fam : object)) => :boolean",
+        "(def (family-matches-beta-suffix? (fam : object)) => :boolean",
+        "(def (family-matches-newspeak-mixins? (fam : object)) => :boolean",
+        "(def (%make-plain-object supers (slots :- %specifications) (defaults :- %specifications)) => object",
+        "(def (make-slot-read/7 receiver key revision instance value dependencies current?) => slot-read",
+        "(def (sort-admit-shape-names (names : :list)) => :list"
+      ]
+    },
+    {
+      "name": "runtime-assume-guarantee-closure",
+      "domain": "alignment-closure",
+      "roots": ["doc/alignment.md"],
+      "tier": "blocking",
+      "kind": "assumeGuaranteeClosure",
+      "prosePatterns": ["assumed externally", "TODO: verify"],
+      "nodes": [
+        {
+          "id": "scheme-runtime-guards",
+          "rank": 1,
+          "assumes": [
+            "slot-miss-revocation",
+            "live-layout-detach-guard",
+            "weak-shape-sentinel-guard",
+            "smp-weak-table-locking",
+            "clos-pure-dispatch-revocation",
+            "recursive-active-set-parity",
+            "sealed-stack-iterators",
+            "property-sealed-iterators-and-delay-relay",
+            "single-lookup-override-sentinel",
+            "packed-rows-direction-fixnum",
+            "parametric-template-nominal-preservation",
+            "compile-time-specializer-coverage",
+            "smp-locked-caches-and-zero-cc-predicates",
+            "continuation-free-table-trie-and-locked-weak-caches",
+            "zero-alloc-hash-iteration-and-continuation-free-certification",
+            "staged-struct-record-and-native-poo-interfaces",
+            "staged-struct-sum-optics-and-exhaustive-match",
+            "ltuo-method-combination-protocol-and-optimizations",
+            "ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "ltuo-families-dictionaries-combinators-and-fast-caches",
+            "ltuo-retroactive-generics-family-contracts-and-plain-object"
+          ],
+          "guarantees": [
+            "g-slot-miss-filtered-revocation",
+            "g-detached-layout-writes",
+            "g-weak-shape-typed-guard",
+            "g-smp-weak-table-serialized",
+            "g-pure-dispatch-revoked-before-hooks",
+            "g-recursive-active-set-paired",
+            "g-property-sealed-iterators-and-delay-relay",
+            "g-single-lookup-override-sentinel",
+            "g-packed-rows-direction-fixnum",
+            "g-parametric-template-nominal-preservation",
+            "g-compile-time-specializer-coverage",
+            "g-smp-locked-caches-and-zero-cc-predicates",
+            "g-continuation-free-table-trie-and-locked-weak-caches",
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification",
+            "g-staged-struct-record-and-native-poo-interfaces",
+            "g-staged-struct-sum-optics-and-exhaustive-match",
+            "g-ltuo-method-combination-protocol-and-optimizations",
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches",
+            "g-ltuo-retroactive-generics-family-contracts-and-plain-object"
+          ]
+        },
+        {
+          "id": "leanpoo-runtime-cache-alignment",
+          "rank": 2,
+          "assumes": [
+            "g-slot-miss-filtered-revocation",
+            "g-detached-layout-writes",
+            "g-weak-shape-typed-guard",
+            "g-pure-dispatch-revoked-before-hooks",
+            "g-recursive-active-set-paired",
+            "g-property-sealed-iterators-and-delay-relay",
+            "g-single-lookup-override-sentinel",
+            "g-packed-rows-direction-fixnum",
+            "g-parametric-template-nominal-preservation",
+            "g-compile-time-specializer-coverage",
+            "g-smp-locked-caches-and-zero-cc-predicates",
+            "g-continuation-free-table-trie-and-locked-weak-caches",
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification",
+            "g-staged-struct-record-and-native-poo-interfaces",
+            "g-staged-struct-sum-optics-and-exhaustive-match",
+            "g-ltuo-method-combination-protocol-and-optimizations",
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches",
+            "g-ltuo-retroactive-generics-family-contracts-and-plain-object"
+          ],
+          "guarantees": [
+            "g-runtime-cache-alignment-certified"
+          ]
+        }
+      ]
+    }
+  ]
+}

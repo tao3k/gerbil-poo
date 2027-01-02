@@ -1,8 +1,9 @@
 ;;; Joint revisions of one recursive graph and shared approval metadata.
-(export stage-with submit! observe! submit-sequence! call-with-submissions
-        attempt-request attempt-snapshot attempt-values attempt-failed? attempt-failure)
 (import (only-in :std/list/list foldl) (prefix-in :std/struct/queue queue.) ../object ../mop/prototype ../mop/lens-laws
         (prefix-in ./publication publication.))
+
+(export stage-with submit! observe! submit-sequence! call-with-submissions
+        attempt-request attempt-snapshot attempt-values attempt-failed? attempt-failure)
 
 ;; Capture Gerbil supported revisions of installed/proposed metadata. Existing
 ;; lens guards reject ABA writes and protect both objects throughout callbacks.
@@ -17,7 +18,7 @@
 ;; graph request. final-admission runs after local normalization/admission but before
 ;; old graph retirement. Every entry's approval and the joint rule belong there.
 ;; Freeze both installed/proposed metadata using existing lens revision guards.
-(def (stage-with owner proposed prepare admit)
+(def (stage-with owner proposed (prepare : :procedure) (admit : :procedure))
   (publication.stage-joint-with owner
     (lambda (expected)
       (def installed (publication.snapshot-metadata expected))
@@ -31,25 +32,25 @@
           (lambda () (values (request (publication.snapshot-graph actual)) proposed)))))))
 
 ;; Guard the metadata of one captured snapshot through its complete observer.
-(def (observe-state state observer)
+(def (observe-state state (observer : :procedure))
   (def metadata (publication.snapshot-metadata state))
   (with-lens-checks (guards metadata metadata) (lambda () (observer state))))
 
 ;; Install the admitted whole pair, then run the entry's guarded observer. Late
 ;; effect refusal/exception keeps the new pair, matching ordinary graph publication.
-(def (submit! owner request observer)
+(def (submit! owner (request : :procedure) (observer : :procedure))
   (publication.submit-joint! owner request (lambda (state) (observe-state state observer))))
 
 ;; Observe one consistent installed graph/approval pair. Existing supported-write
 ;; guards keep metadata immutable during refinement and exact evidence publication.
 ;; Failure retains installed state; explicit staging captures any newer revisions.
-(def (observe! owner observer)
+(def (observe! owner (observer : :procedure))
   (publication.observe-joint! owner
     (lambda (state) (observe-state state observer))))
 
 ;; One immutable observation belongs to its exact request. Returned effect refusal
 ;; remains in values; failure records only an exception, including observer errors.
-(defstruct %attempt (request snapshot values failed? failure) final: #t)
+(defstruct %attempt (request snapshot (values :- :list) (failed? :- :boolean) failure) final: #t)
 ;; Retain request identity so historical attempts can be attributed across rounds.
 (def attempt-request %attempt-request)
 ;; Each attempt records its own post-attempt snapshot, not the batch's final head.
@@ -64,7 +65,7 @@
 ;; Observe one existing submission without inventing a success or a new request.
 ;; An observer exception can follow installation: capture the actual current pair
 ;; AFTER guard cleanup, so the receipt never pretends that graph was rolled back.
-(def (submit-attempt owner submission)
+(def (submit-attempt owner (submission : :pair))
   (try
     (call-with-values (lambda () (submit! owner (car submission) (cdr submission)))
       (lambda returned
@@ -121,7 +122,7 @@
         (lambda () (submit-attempt owner (queue.dequeue! pending)))
         (lambda () (set! phase 'open)))))
   ;; Querying the queue also requires the active, non-reentrant coordinator scope.
-  (def (pending?)
+  (def (pending?) => :boolean
     (check-open)
     (not (queue.queue-empty? pending)))
   ;; Complete cleanup before capturing the outcome or invoking recovery policy.

@@ -1,9 +1,13 @@
 ;;; Optional prepared-family membership study; not Module loading or full EVAL.
-(export component-family-index-test)
-(import :std/test :std/iter :clan/poo/object :clan/poo/mop
-        (only-in :gerbil/runtime/gambit default-random-source)
+(import (only-in :gerbil/runtime/gambit default-random-source)
+        :std/test
+        :std/iter
+        :clan/poo/object
+        :clan/poo/mop
         (only-in :clan/poo/object/read-route gc-table-route-current?)
         (only-in :clan/poo/benchmarks/closure-measure measure qualified-metrics))
+
+(export component-family-index-test)
 (extern namespace: #f random-source-state-ref)
 (def (list-accepts? keys members)
   (and (andmap (lambda (key) (memq key keys)) members) #t))

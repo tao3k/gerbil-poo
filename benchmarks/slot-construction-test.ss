@@ -1,6 +1,7 @@
 ;;; Standard test entry for complete explicit/opaque SlotSpec construction costs.
-(export slot-construction-test)
 (import :std/test (only-in :clan/poo/benchmarks/collection-paired-benchmark run-chain-study))
+
+(export slot-construction-test)
 ;; Every phase keeps its full oracle, AB/BA ordering and A/A/B/B controls.
 (def slot-construction-test
   (test-suite "SlotSpec construction and publication costs"

@@ -2,7 +2,7 @@
 
 (export pair-tree-for-each!)
 
-(def (pair-tree-for-each! x f)
+(def (pair-tree-for-each! x (f : :procedure))
   (let loop ((x x))
     (match x
       ([head . tail] (loop head) (loop tail))

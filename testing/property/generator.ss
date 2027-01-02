@@ -1,4 +1,6 @@
 ;;; Independent generators and lazy shrinking provenance; no POO dependencies.
+(import :std/error :std/iter :std/interface (only-in :std/list/list append-map delete-duplicates/hash take drop))
+
 (export make-generator make-tree-generator make-sample generator? integer-shrinks
         generator-unit generator-map generator-bind generator-sequence bind-generators
         generator-choice generator-frequency generator-sized generator-resize generator-scale
@@ -10,34 +12,33 @@
         function-table function-from-table
         generator-integer generator-integer-range integer-range-anchor integer-range-shrinks generator-rational rational-weight rational-shrinks generator-character generator-byte generator-list
         generator-string generator-symbol generator-keyword generator-bytes generator-elements prepare-hash-generator generator-hash finite-shrink-children data-list-shrinks character-shrinks list-deletions list-deletion-count sample-sequence)
-(import :std/error :std/iter :std/interface (only-in :std/list/list append-map delete-duplicates/hash take drop))
 (extern namespace: #f make-random-source random-source-pseudo-randomize! random-source-make-integers
         random-source-state-ref random-source-state-set!)
 ;; Producers and nodes retain flat source leaves, never recursively composed guards.
-(defstruct generation (run sources) final: #t)
+(defstruct generation ((run :- :procedure) (sources :- :list)) final: #t)
 ;; Nodes have immutable-by-protocol value/child/source ownership within one run.
-(defstruct sample-node (value children sources) final: #t)
+(defstruct sample-node (value (children :- :procedure) (sources :- :list)) final: #t)
 ;; A pruned child is still charged, but never reaches a value callback.
-(defstruct rejected (sources) final: #t)
+(defstruct rejected ((sources :- :list)) final: #t)
 ;; Resource exhaustion and source invalidation cannot impersonate false properties.
 (defstruct generation-exhausted () final: #t)
 ;; Stale source refusal is classified before domain-specific exception mapping.
 (defstruct stale () final: #t)
 ;; Public recognition preserves ordinary Gerbil record identity.
-(def generator? generation?)
+(defalias generator? generation?)
 ;; Public recognition does not expose node mutators.
-(def sample? sample-node?)
+(defalias sample? sample-node?)
 ;; Values and factories retain their existing public accessors.
-(def sample-value sample-node-value)
+(defalias sample-value sample-node-value)
 ;; Child factories are invoked only by positive-budget consumers.
-(def sample-children sample-node-children)
+(defalias sample-children sample-node-children)
 ;; Only the precise source refusal is classified as stale generation.
-(def stale-generation? stale?)
+(defalias stale-generation? stale?)
 ;; Immutable defaults contribute no source leaves and allocate no per-node guard.
-(def (immutable-current) #t)
+(def (immutable-current) => :boolean #t)
 ;; Explicit callbacks are leaves. Hash deduplication uses callback identity;
 ;; separately captured revision epochs remain separate callbacks and are retained.
-(def (merge-sources left right)
+(def (merge-sources (left :- :list) (right :- :list))
   (cond ((null? left) right)
         ((or (null? right) (eq? left right)) left)
         ;; Gerbil retains last occurrences. Normalize the right side first with
@@ -56,10 +57,11 @@
     (if (and (pair? owned) (pair? (cdr owned)))
       (delete-duplicates/hash owned table: (make-hash-table-eq)) owned)))
 ;; Predicate results are strict Boolean judgments, never truthy authorization.
-(def (boolean-result value message)
-  (unless (boolean? value) (error message value)) value)
+(def (boolean-result value (message : :string)) => :boolean
+  (unless (boolean? value) (error message value))
+  value)
 ;; User source observers remain explicit pure callbacks.
-(def (live? current) (boolean-result (current) "source observer must return a boolean"))
+(def (live? current) => :boolean (boolean-result (current) "source observer must return a boolean"))
 ;; Run-local checks use standard dynamic scope. They are never copied into
 ;; sample ownership: a checker may read the runner's mutable observer ledger.
 (def current-generation-checks (make-parameter []))
@@ -73,7 +75,7 @@
       body ...)))
 ;; Transient checks precede retained leaves, preserving the outer runner's
 ;; existing stale refusal and exact callback exceptions at every boundary.
-(def (require-sources! sources)
+(def (require-sources! (sources :- :list))
   (for-each (lambda (check) (check)) (current-generation-checks))
   (unless (every live? sources) (raise (make-stale))))
 ;; Standard dynamic scope carries inherited leaves through selected child
@@ -82,7 +84,7 @@
 ;; One hygienic callback boundary checks the merged leaves. Dynamic binding is
 ;; skipped for an already shared context identity, avoiding an extra frame.
 ;; Exceptions bypass post-return checks unchanged, and the callback runs once.
-(def (call-with-sources sources action)
+(def (call-with-sources (sources :- :list) (action :- :procedure))
   (let* ((inherited (current-generation-sources)) (owned (merge-sources inherited sources)))
     (require-sources! owned)
     (begin0
@@ -93,26 +95,140 @@
 ;; dynamic-scope implementation once rather than expanding it into every caller.
 (defrule (with-sources sources body ...)
   (call-with-sources sources (lambda () body ...)))
-;; One private iteration form uses the standard Iterator protocol. Factory
-;; evaluation and every next! (including EOF) share the inherited source boundary;
-;; a paused traversal therefore refuses before resuming stale producer effects.
-(defrule (for-sources (value sequence sources) body ...)
-  (let (owned (merge-sources (current-generation-sources) sources))
-    ;; With neither retained leaves nor a run check there is nothing to recheck.
-    ;; Keep the standard loop for that scope-free immutable-data path.
-    (if (and (null? owned) (null? (current-generation-checks))) (for (value sequence) body ...)
-      (let (returned (with-sources owned sequence))
-        ;; Standard Iterable conversion has its own inherited source scope. The
-        ;; earlier factory gate remains intact before this user callback begins.
-        (using (children (with-sources owned (iter returned)) :- Iterator)
-          (let next ()
-            (let (value (with-sources owned (children.next!)))
-              (unless (eq? value #!eof)
-                (let () body ...) (next)))))))))
+;; Lazy source-checked iterator: initializes the underlying Iterable on the
+;; first next! pull, enforces source checks on factory, iter, and every pull,
+;; and relays the live caller delay allowance to any user-supplied coroutine.
+(defstruct %sources-map-iterator
+  ((open :- :procedure) (sources :- :list) (transform :- :procedure)
+   (inner :- (Maybe Iterator)) (owned :- (Maybe :list)) (done? :- :boolean)
+   allowance)
+  final: #t)
+(def current-delay-cursor (make-parameter #f))
+(def (%sources-open! (self :- %sources-map-iterator)) => Iterator
+  (let ((owned (merge-sources (current-generation-sources) self.sources)))
+    (set! self.owned owned)
+    (using (it (if (and (null? owned) (null? (current-generation-checks)))
+                 (iter (self.open))
+                 (let ((returned (with-sources owned (self.open))))
+                   (with-sources owned (iter returned))))
+               :- Iterator)
+      (set! self.inner it)
+      it)))
+(def (%sources-pull! (self :- %sources-map-iterator) (it :- Iterator))
+  (let* ((owned (or self.owned []))
+         (val (if (and (null? owned) (null? (current-generation-checks)))
+                (it.next!)
+                (with-sources owned (it.next!)))))
+    (if (eq? val #!eof)
+      (begin (set! self.done? #t) #!eof)
+      (self.transform val))))
+(implement Iterator %sources-map-iterator
+  (next! (lambda (self)
+    (using (self :- %sources-map-iterator)
+      (if self.done? #!eof
+        (begin
+          (set! self.allowance (delay-allowance #f))
+          (if self.inner
+            (begin0 (%sources-pull! self self.inner)
+              (set! self.allowance #f))
+            (parameterize ((current-delay-cursor self))
+              (begin0 (%sources-pull! self (%sources-open! self))
+                (set! self.allowance #f))))))))))
+(seal-class! %sources-map-iterator::t)
+(def (sources-map-iterator (open :- :procedure) (sources :- :list) (transform :- :procedure)) => Iterator
+  (Iterator (%sources-map-iterator open sources transform #f #f #f #f)))
+;; Chain two lazy iterators sequentially without capturing continuations.
+(defstruct %chain-iterator
+  ((first :- Iterator) (second :- Iterator) (on-first? :- :boolean))
+  final: #t)
+(implement Iterator %chain-iterator
+  (next! (lambda (self)
+    (using (self :- %chain-iterator)
+      (if self.on-first?
+        (let ((val (self.first.next!)))
+          (if (eq? val #!eof)
+            (begin (set! self.on-first? #f) (self.second.next!))
+            val))
+        (self.second.next!))))))
+(seal-class! %chain-iterator::t)
+;; Sealed state machine for structural block deletions (replaces in-coroutine).
+(defstruct %deletion-iterator
+  ((owned :- :list) (size :- :fixnum) (width :- :fixnum) (start :- :fixnum))
+  final: #t)
+(implement Iterator %deletion-iterator
+  (next! (lambda (self)
+    (using (self :- %deletion-iterator)
+      (let ((w self.width))
+        (if (fxzero? w) #!eof
+          (let* ((s self.start)
+                 (next-s (fx+ s w))
+                 (result (append (take self.owned s) (drop self.owned next-s))))
+            (if (fx<= next-s (fx- self.size w))
+              (set! self.start next-s)
+              (begin
+                (set! self.width (fxquotient w 2))
+                (set! self.start 0)))
+            result)))))))
+(seal-class! %deletion-iterator::t)
+;; Sealed two-phase sequence shrinker (block deletions then per-coordinate shrinks).
+(defstruct %sequence-shrink-iterator
+  ((trees :- :list) (minimum :- :fixnum) (observed :- :list) (build :- :procedure)
+   (phase :- :fixnum) (deletions :- (Maybe Iterator))
+   (tail :- :list) (before :- :list) (coord :- (Maybe Iterator)))
+  final: #t)
+(implement Iterator %sequence-shrink-iterator
+  (next! (lambda (self)
+    (using (self :- %sequence-shrink-iterator)
+      (when (fx= self.phase 0)
+        (require-sources! self.observed)
+        (set! self.deletions (list-deletions self.trees self.minimum))
+        (set! self.phase 1))
+      (let loop ()
+        (cond
+         ((fx= self.phase 1)
+          (using (dels self.deletions :- Iterator)
+            (let ((smaller (dels.next!)))
+              (if (eq? smaller #!eof)
+                (begin
+                  (set! self.deletions #f)
+                  (set! self.tail self.trees)
+                  (set! self.before [])
+                  (set! self.coord #f)
+                  (set! self.phase 2)
+                  (loop))
+                (self.build smaller self.observed)))))
+         ((fx= self.phase 2)
+          (let ((it self.coord))
+            (if it
+              (using (it :- Iterator)
+                (let ((val (it.next!)))
+                  (if (eq? val #!eof)
+                    (begin
+                      (set! self.coord #f)
+                      (set! self.before (cons (car self.tail) self.before))
+                      (set! self.tail (cdr self.tail))
+                      (loop))
+                    val)))
+              (if (null? self.tail)
+                (begin (set! self.phase 3) #!eof)
+                (let* ((head (car self.tail))
+                       (rest (cdr self.tail))
+                       (prefix (reverse self.before))
+                       (observed self.observed)
+                       (build self.build))
+                  (set! self.coord
+                    (sources-map-iterator
+                      (lambda () ((sample-children head)))
+                      observed
+                      (lambda (child)
+                        (build (append prefix (cons child rest)) observed))))
+                  (loop))))))
+         (else #!eof)))))))
+(seal-class! %sequence-shrink-iterator::t)
 ;; Public source lists are copies, so a downstream consumer cannot edit node ownership.
-(def (sample-sources tree) (map identity (sample-node-sources tree)))
+(def (sample-sources (tree : sample-node)) (map identity tree.sources))
 ;; Each node exposes an ordinary callback for consumers outside the core algebra.
-(def (sample-current tree) (lambda () (every live? (sample-node-sources tree))))
+(def (sample-current (tree : sample-node)) => :procedure (lambda () (every live? tree.sources)))
 ;; Internal immutable lists can be shared without crossing the public boundary.
 (def (proposal-owned-sources proposal)
   (cond ((sample? proposal) (sample-node-sources proposal))
@@ -121,9 +237,9 @@
 ;; Both ordinary and pruned proposals export detached observer lists.
 (def (proposal-sources proposal) (map identity (proposal-owned-sources proposal)))
 ;; External observation uses the same leaves without a parallel callback registry.
-(def (proposal-current proposal) (lambda () (every live? (proposal-owned-sources proposal))))
+(def (proposal-current proposal) => :procedure (lambda () (every live? (proposal-owned-sources proposal))))
 ;; Advanced tree construction accepts explicit leaves, retaining one callback boundary.
-(def (make-sample value children (current immutable-current) sources: (sources []))
+(def (make-sample value children (current immutable-current) sources: (sources [])) => sample-node
   (unless (procedure? children) (error "sample child factory required"))
   (make-sample-node value children (observer-sources current sources)))
 ;; Bind owns an invocation-local checkpoint table, like the existing delay quota.
@@ -133,9 +249,9 @@
 ;; This scope never shares a mutable random source or observes a generated value.
 (def current-replay-checkpoints (make-parameter #f))
 (def +replay-checkpoint-limit+ 256)
-(defstruct random-checkpoints (states) final: #t)
+(defstruct random-checkpoints ((states :- (Table :t :t))) final: #t)
 ;; Fork a private checkpoint table even when replaying the same report twice.
-(def (call-with-random-checkpoints action (initial #f))
+(def (call-with-random-checkpoints (action : :procedure) (initial #f))
   (parameterize ((current-replay-checkpoints
                   (if initial (hash-copy (random-checkpoints-states initial))
                     (make-hash-table-eqv))))
@@ -177,9 +293,9 @@
     (random-at seed)))
 
 ;; Split once per parent/child pair; dependent regeneration reuses the child seed.
-(def (split-seed random) (random 4294967087))
+(def (split-seed (random :- :procedure)) (random 4294967087))
 ;; Root admission merges producer and node sources without nesting callback guards.
-(def (generate generator random size)
+(def (generate generator (random : :procedure) size) => sample-node
   (unless (generator? generator) (error "generator required"))
   (unless (and (exact-integer? size) (>= size 0)) (error "natural generator size required" size))
   (def observed (merge-sources (current-generation-sources) (generation-sources generator)))
@@ -188,46 +304,49 @@
   (make-sample-node (sample-value tree) (sample-children tree)
     (merge-sources observed (sample-node-sources tree))))
 ;; Signed shrinking is a general value algorithm independent of POO Types.
-(def (integer-shrinks value)
+(def (integer-shrinks (value : :integer))
   (if (zero? value) []
     (delete-duplicates/hash (list 0 (quotient value 2) (- value (if (> value 0) 1 -1))))))
 ;; Lift value callbacks once; do not force child factories while constructing roots.
 (def (make-generator (draw : :procedure) (shrink : :procedure)
-                    current?: (current immutable-current) sources: (sources []))
+                    current?: (current immutable-current) sources: (sources [])) => generation
   (def observed (observer-sources current sources))
   ;; Capture invocation ownership in the recursive tree, so later independently
   ;; retained children keep inherited leaves after dynamic scope has unwound.
   (def (tree value owned)
     (make-sample-node value
-      (lambda () (sample-iterator (lambda (yield)
-        (for-sources (child (shrink value) owned) (yield (tree child owned)))))) owned))
+      (lambda ()
+        (sources-map-iterator (lambda () (shrink value)) owned
+          (lambda (child) (tree child owned))))
+      owned))
   (make-generation (lambda (random size)
     (tree (draw random size) (merge-sources (current-generation-sources) observed))) observed))
 ;; An advanced producer returns a validated sample tree using the same protocol.
-(def (make-tree-generator (draw : :procedure) current?: (current immutable-current) sources: (sources []))
+(def (make-tree-generator (draw : :procedure) current?: (current immutable-current) sources: (sources [])) => generation
   (make-generation draw (observer-sources current sources)))
 ;; Constants consume no randomness and have no shrink children.
-(def (generator-unit value)
+(def (generator-unit value) => generation
   (def tree (make-sample-node value (lambda () []) []))
   (make-generation (lambda (_random _size) tree) []))
 ;; Node mapping retains preimages and flat ownership; rejected proposals skip mapping.
-(def (map-sample tree transform sources)
+(def (map-sample tree (transform :- :procedure) (sources :- :list))
   (def observed (merge-sources sources (proposal-owned-sources tree)))
   (with-sources observed
     (cond ((rejected? tree) (make-rejected observed))
       ;; Identity can share an internal node only when it adds no source ownership.
       ((and (eq? transform identity) (eq? observed (sample-node-sources tree))) tree)
       (else (make-sample-node (transform (sample-value tree))
-        (lambda () (sample-iterator (lambda (yield)
-          (for-sources (child ((sample-children tree)) observed)
-            (yield (map-sample child transform observed)))))) observed)))))
+        (lambda ()
+          (sources-map-iterator (lambda () ((sample-children tree))) observed
+            (lambda (child) (map-sample child transform observed))))
+        observed)))))
 ;; Mapping is separate from the domain specification and its decreasing measure.
-(def (generator-map generator (transform : :procedure) current?: (current immutable-current))
-  (def sources (merge-sources (observer-sources current []) (generation-sources generator)))
+(def (generator-map (generator : generation) (transform : :procedure) current?: (current immutable-current)) => generation
+  (def sources (merge-sources (observer-sources current []) generator.sources))
   (make-generation (lambda (random size) (map-sample (generate generator random size) transform sources)) sources))
 ;; Parent shrinks regenerate the dependent child using its captured seed. A rejected
 ;; parent never invokes selection; source leaves are unioned rather than rewrapped.
-(def (bind-sample parent select seed size sources states allowance)
+(def (bind-sample parent (select :- :procedure) seed (size :- :integer) (sources :- :list) (states :- (Table :t :t)) allowance)
   (def observed (merge-sources sources (proposal-owned-sources parent)))
   (require-sources! observed)
   (if (rejected? parent) (make-rejected observed)
@@ -240,19 +359,26 @@
            (owned (merge-sources observed (sample-node-sources child))))
       (require-sources! owned)
       (make-sample-node (sample-value child)
-        (lambda () (sample-iterator (lambda (yield)
-          (for-sources (smaller ((sample-children parent)) owned)
-            ;; Only regeneration restores a captured delayed-construction scope.
-            ;; Unbounded trees use the active caller directly, without a frame.
-            (yield (if allowance
-              (parameterize ((current-delay-budget (delay-allowance allowance)))
-                (bind-sample smaller select seed size owned states (current-delay-budget)))
-              (bind-sample smaller select seed size owned states (delay-allowance #f)))))
-          (for-sources (smaller ((sample-children child)) owned)
-            (yield (map-sample smaller identity owned)))))) owned))))
+        (lambda ()
+          (Iterator
+            (%chain-iterator
+              (sources-map-iterator
+                (lambda () ((sample-children parent))) owned
+                (lambda (smaller)
+                  ;; Only regeneration restores a captured delayed-construction scope.
+                  ;; Unbounded trees use the active caller directly, without a frame.
+                  (if allowance
+                    (parameterize ((current-delay-budget (delay-allowance allowance)))
+                      (bind-sample smaller select seed size owned states (current-delay-budget)))
+                    (bind-sample smaller select seed size owned states (delay-allowance #f)))))
+              (sources-map-iterator
+                (lambda () ((sample-children child))) owned
+                (lambda (smaller) (map-sample smaller identity owned)))
+              #t)))
+        owned))))
 ;; Bind owns no output-value cache or second PRNG owner.
-(def (generator-bind generator (select : :procedure) current?: (current immutable-current))
-  (def sources (merge-sources (observer-sources current []) (generation-sources generator)))
+(def (generator-bind (generator : generation) (select : :procedure) current?: (current immutable-current)) => generation
+  (def sources (merge-sources (observer-sources current []) generator.sources))
   (make-generation (lambda (random size)
     (def states (or (current-random-states) (make-hash-table-eqv)))
     (parameterize ((current-random-states states))
@@ -262,7 +388,7 @@
 ;; Admit finite topology before mapping or source discovery, then own its spine.
 ;; Retain the established bind/map checkpoint owner and split schedule: a direct
 ;; iterative draw candidate did not pass the full-workflow GC cost acceptance.
-(def (sampled-sequence (generators :~ proper-list?))
+(def (sampled-sequence (generators : :list)) => generation
   (unless (every generator? generators) (error "product generators required"))
   (def fields (list-copy generators))
   (def roots
@@ -277,7 +403,7 @@
 ;; Fixed products share sample-sequence's coordinate policy. Changing one field
 ;; retains every other field's original node, sources and hidden preimage; it
 ;; never redraws a suffix. Only explicit generator-bind rebuilds dependencies.
-(def (generator-sequence generators)
+(def (generator-sequence generators) => generation
   (def roots (sampled-sequence generators))
   (def width (length generators))
   (make-tree-generator (lambda (random size)
@@ -285,18 +411,19 @@
       (sample-sequence (sample-value tree) min-length: width sources: (sample-sources tree))))
     sources: (generation-sources roots)))
 ;; Producer freshness is one flat leaf walk.
-(def (generator-current? generator) (every live? (generation-sources generator)))
+(def (generator-current? (gen : generation)) => :boolean
+  (if (every live? gen.sources) #t #f))
 ;; Dependent syntax is only the existing bind/unit algebra, evaluated once.
 (defrules bind-generators ()
   ((_ () body ...) (generator-unit (let () body ...)))
   ((_ ((name expression) rest ...) body ...)
    (generator-bind expression (lambda (name) (bind-generators (rest ...) body ...)))))
 ;; Dynamic branches contribute their own producer/node leaves when generated.
-(def (selected-sample selected random size sources)
+(def (selected-sample selected (random :- :procedure) (size :- :integer) (sources :- :list))
   (unless (generator? selected) (error "selector must return a generator"))
   (map-sample (generate selected random size) identity sources))
 ;; Validate and copy the finite weight table once. Zero weights are never selected.
-(def (generator-frequency choices)
+(def (generator-frequency choices) => generation
   (unless (and (pair? choices) (list? choices)
     (every (lambda (entry) (and (pair? entry) (exact-integer? (car entry))
       (>= (car entry) 0) (generator? (cdr entry)))) choices)
@@ -312,56 +439,32 @@
   (generator-frequency (map (lambda (generator) (cons 1 generator)) generators)))
 ;; Size selection retains explicit common leaves before selection, while dynamic
 ;; branches add only the leaves of the producer actually chosen.
-(def (generator-sized (select : :procedure) current?: (current immutable-current) sources: (sources []))
+(def (generator-sized (select : :procedure) current?: (current immutable-current) sources: (sources [])) => generation
   (def observed (observer-sources current sources))
   (make-generation (lambda (random size)
     (selected-sample (with-sources observed (select size)) random size observed)) observed))
 ;; Size overrides are explicit natural values, not descriptor-budget overrides.
-(def (generator-resize generator size)
+(def (generator-resize generator size) => generation
   (unless (and (generator? generator) (exact-integer? size) (>= size 0)) (error "invalid generator size" size))
   (make-generation (lambda (random _) (generate generator random size)) (generation-sources generator)))
 ;; Scale always uses its known input. Sized owns its leaves directly, avoiding
 ;; a replacement descriptor or another callback wrapper around the same run.
-(def (generator-scale generator (scale : :procedure) current?: (current immutable-current))
+(def (generator-scale generator (scale : :procedure) current?: (current immutable-current)) => generation
   (generator-sized (lambda (size) (generator-resize generator (scale size)))
     current?: current sources: (generation-sources generator)))
 ;; Delay quota is invocation-local and shared by nested delayed constructors.
 (def current-delay-budget (make-parameter #f))
-;; A suspended standard coroutine restores its earlier dynamic bindings. This
-;; private cursor relays only the incoming numeric allowance, never source hooks,
-;; reports or caller continuations. There is one relay per bind child iterator.
-(defstruct delay-cursor (iterator allowance started?) final: #t)
-;; First entry installs the relay which the standard continuation retains.
-(def current-delay-cursor (make-parameter #f))
 ;; False is unbounded and zero is exhausted; the same meet serves all entries.
 (def (meet-delay-allowance retained active)
   (if (and retained active) (min retained active) (or retained active)))
-;; Meet retained, saved-dynamic and incoming-caller limits without renewing any.
+;; Meet retained, live dynamic, and active cursor-relay limits without renewing any.
 (def (delay-allowance retained)
   (def cursor (current-delay-cursor))
   (meet-delay-allowance retained (meet-delay-allowance (current-delay-budget)
-    (and cursor (delay-cursor-allowance cursor)))))
-;; Delegate to the official Iterator without changing proposal/EOF accounting or
-;; exception routing. Later pulls update a scalar relay, without another frame;
-;; begin0 clears normal returns, while raw failures keep the standard cursor law.
-(implement Iterator delay-cursor
-  (next! (lambda (self)
-    (set! (delay-cursor-allowance self) (delay-allowance #f))
-    (using (children (delay-cursor-iterator self) :- Iterator)
-      (if (delay-cursor-started? self)
-        (begin0 (children.next!) (set! (delay-cursor-allowance self) #f))
-        (begin
-          (set! (delay-cursor-started? self) #t)
-          (parameterize ((current-delay-cursor self))
-            (begin0 (children.next!) (set! (delay-cursor-allowance self) #f)))))))))
-;; Every callback-bearing sample coroutine shares one incoming-allowance entry.
-;; Composition must pass the caller limit before any outer continuation restores
-;; its saved scope. Pure structural deletion uses the standard coroutine directly.
-(def (sample-iterator produce)
-  (make-delay-cursor (in-coroutine produce) #f #f))
+    (and cursor (%sources-map-iterator-allowance cursor)))))
 ;; Each force spends a token before invoking its constructor; callback termination
 ;; itself remains subject to the unchanged process guard, not a universal theorem.
-(def (generator-delay (construct : :procedure) depth: (depth 32) current?: (current immutable-current))
+(def (generator-delay (construct : :procedure) depth: (depth 32) current?: (current immutable-current)) => generation
   (unless (and (exact-integer? depth) (>= depth 0)) (error "invalid generator delay depth"))
   (def sources (observer-sources current []))
   (make-generation (lambda (random size)
@@ -371,21 +474,22 @@
     (parameterize ((current-delay-budget (1- fuel))) (selected-sample (with-sources sources (construct)) random size sources))) sources))
 ;; Prune rejected branches, yielding a charged tombstone rather than searching
 ;; descendants invisibly. Predicates never receive already rejected proposals.
-(def (filter-sample tree predicate sources)
+(def (filter-sample tree (predicate :- :procedure) (sources :- :list))
   (def observed (merge-sources sources (proposal-owned-sources tree)))
   (with-sources observed
     (if (rejected? tree) (make-rejected observed)
       (let (accepted? (boolean-result (predicate (sample-value tree)) "filter must return a boolean"))
         (if accepted?
           (make-sample-node (sample-value tree)
-            (lambda () (sample-iterator (lambda (yield)
-              (for-sources (child ((sample-children tree)) observed)
-                (yield (filter-sample child predicate observed)))))) observed)
+            (lambda ()
+              (sources-map-iterator (lambda () ((sample-children tree))) observed
+                (lambda (child) (filter-sample child predicate observed))))
+            observed)
           (make-rejected observed))))))
 ;; Even rejected draws retain their leaves in the accepted root. Their independent
 ;; finite retry quota does not consume or evade the shrink consumer's attempt quota.
 (def (generator-filter generator (predicate : :procedure) attempts: (attempts 100)
-                          current?: (current immutable-current))
+                          current?: (current immutable-current)) => generation
   (unless (and (generator? generator) (exact-integer? attempts) (>= attempts 0)) (error "invalid generator filter budget"))
   (def sources (merge-sources (observer-sources current []) (generation-sources generator)))
   (make-generation (lambda (random size)
@@ -400,17 +504,17 @@
       (if (sample? result) result (search (1- fuel) visited)))) sources))
 ;; Replace only the shrink policy, retaining all drawn branch leaves without
 ;; forcing old/new child factories during preparation or zero-fuel checking.
-(def (generator-with-shrink generator (shrink : :procedure) current?: (current immutable-current))
-  (def sources (merge-sources (observer-sources current []) (generation-sources generator)))
+(def (generator-with-shrink (generator : generation) (shrink : :procedure) current?: (current immutable-current)) => generation
+  (def sources (merge-sources (observer-sources current []) generator.sources))
   (make-generation (lambda (random size)
     (def tree (generate generator random size))
     (generate (make-generator (lambda (_random _size) (sample-value tree)) shrink
       sources: (merge-sources sources (sample-node-sources tree))) random size)) sources))
 ;; Disabling shrinking is the empty policy, using the same source-owned protocol.
-(def (generator-no-shrink generator) (generator-with-shrink generator (lambda (_) [])))
+(def (generator-no-shrink (generator : generation)) => generation (generator-with-shrink generator (lambda (_) [])))
 
 ;; Inclusive finite intervals shrink their offset toward the admitted lower bound.
-(def (generator-integer lower upper)
+(def (generator-integer lower upper) => generation
   (unless (and (exact-integer? lower) (exact-integer? upper) (<= lower upper))
     (error "ordered exact integer bounds required" lower upper))
   (make-generator (lambda (random _) (+ lower (random (1+ (- upper lower)))))
@@ -425,14 +529,14 @@
   (cond ((and lower (> lower 0)) lower) ((and upper (< upper 0)) upper) (else 0)))
 ;; Shrink distance on the same side of the captured anchor. Every proposal stays
 ;; on that closed segment, without filtering, wrapping arithmetic or resampling.
-(def (integer-range-shrinks (anchor :~ exact-integer?) (value :~ exact-integer?))
+(def (integer-range-shrinks (anchor : :integer) (value : :integer))
   (map (if (< value anchor) (lambda (distance) (- anchor distance))
                               (lambda (distance) (+ anchor distance)))
     (integer-shrinks (abs (- value anchor)))))
 ;; Size bounds distance from the anchor, including one-sided/unbounded ranges.
 ;; Each primitive draw therefore spans at most 2*size+1 values, not the entire
 ;; bignum representation. The original with-shrink owner retains tree provenance.
-(def (generator-integer-range lower upper)
+(def (generator-integer-range lower upper) => generation
   (def anchor (integer-range-anchor lower upper))
   (generator-with-shrink
     (generator-sized (lambda (size)
@@ -442,13 +546,13 @@
 ;; Scheme's finite inexact rationals also have an exact numeric value. This
 ;; canonical rank is natural, symmetric in sign, and independent of input spelling.
 ;; It does not measure floating-point representation, rounding error or byte cost.
-(def (rational-weight (value :~ rational?))
+(def (rational-weight (value :~ rational? :- :real))
   (def exact (inexact->exact value))
   (+ (abs (numerator exact)) (denominator exact) -1))
 ;; Shrink canonical numerator and positive denominator independently, normalize
 ;; with standard division, then retain only strict canonical-rank reductions.
 ;; The same value policy serves typed callbacks and the generic lazy tree.
-(def (rational-shrinks (value :~ rational?))
+(def (rational-shrinks (value :~ rational? :- :real))
   (def exact (inexact->exact value))
   (def n (numerator exact)) (def d (denominator exact))
   (def weight (rational-weight exact))
@@ -459,7 +563,7 @@
 ;; Generate exact ratios through the existing product/size algebra. Size bounds
 ;; numerator magnitude and denominator growth; the explicit positive cap remains
 ;; in force under resize. Zero size is exactly zero, and no denominator can be zero.
-(def (generator-rational max-denominator: (limit 128))
+(def (generator-rational max-denominator: (limit 128)) => generation
   (unless (and (exact-integer? limit) (> limit 0)) (error "positive rational denominator limit required"))
   ;; Immutable sign metadata is shared; invocation-owned randomness is not cached.
   (def sign (generator-elements '(-1 1)))
@@ -473,7 +577,7 @@
 ;; A declared finite order supplies simplification ranks. Capture its spine once;
 ;; map retains index preimages, including distinct positions with equal payloads.
 ;; No equality search, random redraw or application-specific value ordering is added.
-(def (generator-elements choices current?: (current immutable-current))
+(def (generator-elements choices current?: (current immutable-current)) => generation
   (unless (and (list? choices) (pair? choices)) (error "nonempty finite choices required"))
   (def domain (list->vector choices))
   (generator-map
@@ -487,7 +591,7 @@
   (when (<= #xd800 code #xdfff) (error "surrogate character refused"))
   (if (> code #xdfff) (- code #x800) code))
 ;; Scalar rank decoding is monotone across the one excluded Unicode interval.
-(def (rank-character rank) (integer->char (if (>= rank #xd800) (+ rank #x800) rank)))
+(def (rank-character (rank :- :fixnum)) (integer->char (if (>= rank #xd800) (+ rank #x800) rank)))
 ;; Value-only Type callbacks and sample trees share the same scalar shrink policy.
 (def (character-shrinks value (lower #\x00))
   (def start (character-rank lower))
@@ -495,10 +599,10 @@
   (unless (>= offset 0) (error "character below shrink interval"))
   (map (lambda (smaller) (rank-character (+ start smaller))) (integer-shrinks offset)))
 ;; Explicit inclusive character intervals skip the surrogate gap as well.
-(def (generator-character lower: (lower #\x00) upper: (upper #\x10ffff))
+(def (generator-character lower: (lower #\x00) upper: (upper #\x10ffff)) => generation
   (generator-map (generator-integer (character-rank lower) (character-rank upper)) rank-character))
 ;; Bytes are exact octets, independent of text encoding and locale.
-(def (generator-byte) (generator-integer 0 255))
+(def (generator-byte) => generation (generator-integer 0 255))
 ;; Aligned blocks halve down to individual positions. No value equality or
 ;; callback participates: equal values at different positions keep distinct origins.
 (def (list-deletion-count size minimum)
@@ -509,19 +613,14 @@
 ;; The private deletion policy traverses an already owned finite spine. Sharing
 ;; this algorithm lets both public policies copy once before any callback runs.
 ;; Retained payloads keep their identities and declared source obligations.
-(def (sequence-deletions owned minimum)
+(def (sequence-deletions (owned :- :list) (minimum :- :integer)) => Iterator
   (def size (length owned))
   (list-deletion-count size minimum)
-  (in-coroutine (lambda (yield)
-    (let sizes ((width (- size minimum)))
-      (unless (zero? width)
-        (for (start (in-range 0 (1+ (- size width)) width))
-          (yield (append (take owned start) (drop owned (+ start width)))))
-        (sizes (quotient width 2)))))))
+  (Iterator (%deletion-iterator owned size (fx- size minimum) 0)))
 ;; Snapshot the caller-owned spine before exposing the lazy iterator. Minimum
 ;; constrains length rather than privileging any particular retained prefix.
-(def (list-deletions values minimum)
-  (using (values :~ proper-list?) (sequence-deletions (list-copy values) minimum)))
+(def (list-deletions items minimum)
+  (using (items : :list) (sequence-deletions (list-copy items) minimum)))
 ;; Capture one explicitly finite parameter neighborhood inside its source action.
 ;; Standard multiple values carry either an owned spine or the original using
 ;; refusal. Defer that refusal until returning observers have kept their priority.
@@ -532,14 +631,14 @@
       (def returned (shrink value))
       (if (list? returned) (values (list-copy returned) #f)
         (values #f (with-catch values (lambda ()
-          (using (returned :~ proper-list?) returned))))))))
+          (using (returned : :list) returned))))))))
     (unless children (raise refused))
     children))
 ;; The whole finite policy owns ONE input spine before any parameter callback.
 ;; Structural and coordinate phases retain their order and shared payloads. Both
 ;; eager lists and lazy model traces use the SAME finite parameter capture.
 (def (data-list-shrinks items (shrink : :procedure) minimum)
-  (using (items :~ proper-list?)
+  (using (items : :list)
     (def owned (list-copy items))
     (def structural (for/collect (candidate (sequence-deletions owned minimum)) candidate))
     (append structural
@@ -561,25 +660,20 @@
     (require-sources! observed)
     (if (not (every sample? trees)) (make-rejected observed)
       (make-sample-node (with-sources observed (pack (map sample-value trees)))
-        (lambda () (sample-iterator (lambda (yield)
-          (require-sources! observed)
-          (for (smaller (list-deletions trees minimum)) (yield (sequence smaller observed)))
-          (let coordinates ((tail trees) (before []))
-            (unless (null? tail)
-              (for-sources (child ((sample-children (car tail))) observed)
-                (yield (sequence (append (reverse before) (cons child (cdr tail))) observed)))
-              (coordinates (cdr tail) (cons (car tail) before))))))) observed)))
+        (lambda ()
+          (Iterator (%sequence-shrink-iterator trees minimum observed sequence 0 #f [] [] #f)))
+        observed)))
   (sequence (list-copy samples) inherited))
 ;; Capture each root as a value without forcing its descendants. Wrapping does
 ;; not split or consume randomness, so the existing sequence draw schedule survives.
-(def (sampled-generator generator)
+(def (sampled-generator (generator :- generation)) => generation
   (make-generation (lambda (random size)
     (let (tree (generate generator random size))
-      (make-sample-node tree (lambda () []) (sample-node-sources tree)))) (generation-sources generator)))
+      (make-sample-node tree (lambda () []) (sample-node-sources tree)))) generator.sources))
 ;; Length is chosen once. Structural shrinking deletes retained trees rather
 ;; than regenerating payloads under a shorter length's dependent seed. Positive
 ;; minimum makes the element a mandatory participant before any length draw.
-(def (generator-list element min-length: (minimum 0) max-length: (maximum 128))
+(def (generator-list element min-length: (minimum 0) max-length: (maximum 128)) => generation
   (unless (and (generator? element) (exact-integer? minimum) (exact-integer? maximum)
                (<= 0 minimum maximum)) (error "invalid sequence generator bounds"))
   (generator-sized (lambda (size)
@@ -593,7 +687,7 @@
 ;; Finite key declarations use Gerbil HashTable equality. Prepare and own them
 ;; before binding value producers or reading application metadata; the returned
 ;; constructor shares this immutable-by-protocol directory across fresh runs.
-(def (prepare-hash-generator keys domain-limit: (limit 256))
+(def (prepare-hash-generator keys domain-limit: (limit 256)) => :procedure
   (unless (and (list? keys) (exact-integer? limit) (>= limit 0)
     (<= (length keys) limit)) (error "invalid finite hash domain"))
   (def domain (list-copy keys))
@@ -621,45 +715,45 @@
   (unless (generator? value-generator) (error "invalid finite hash domain"))
   ((prepare-hash-generator keys domain-limit: limit) value-generator current?: current))
 ;; Standard Scheme carriers are mapped once; shrinking keeps the hidden list tree.
-(def (generator-string (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128))
+(def (generator-string (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128)) => generation
   (generator-map (generator-list character min-length: minimum max-length: maximum) list->string))
 ;; Symbols are interned spellings, including empty and reader-sensitive spellings.
 ;; No gensyms, identifier grammar or module-name interpretation is inferred.
-(def (generator-symbol (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128))
+(def (generator-symbol (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128)) => generation
   (generator-map (generator-string character min-length: minimum max-length: maximum) string->symbol))
 ;; Keywords reuse exactly the same spelling tree as strings and symbols. The
 ;; standard intern operation gives data, not an instruction to parse a call row.
-(def (generator-keyword (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128))
+(def (generator-keyword (character (generator-character)) min-length: (minimum 0) max-length: (maximum 128)) => generation
   (generator-map (generator-string character min-length: minimum max-length: maximum) string->keyword))
 ;; Mutable byte vectors are freshly packed at each mapped node, never encoded as text.
-(def (generator-bytes min-length: (minimum 0) max-length: (maximum 128))
+(def (generator-bytes min-length: (minimum 0) max-length: (maximum 128)) => generation
   (generator-map (generator-list (generator-byte) min-length: minimum max-length: maximum) list->u8vector))
 
 ;; Finite functions store raw argument rows and result tuples, not opaque closures.
-(defstruct function-value (entries current) final: #t)
+(defstruct function-value ((entries :- :list) (current :- :procedure)) final: #t)
 ;; All finite observations share the existing transient/retained source boundary.
 ;; The form adds no stored wrapper or guard chain to the function's table.
 (defrule (with-function value body ...)
   (with-sources (list (function-value-current value)) body ...))
 ;; Domain inspection returns fresh spines only under current call-site and table
 ;; authority; callers still own the declared dependencies of mutable payloads.
-(def (function-domain value)
+(def (function-domain (value : function-value))
   (with-function value
-    (map (lambda (entry) (map identity (car entry))) (function-value-entries value))))
+    (map (lambda (entry) (map identity (car entry))) value.entries)))
 ;; Resolve an already owned finite request under the existing table/caller
 ;; authority. Lookup and result copying have one owner for both public entries.
-(def (function-results value arguments)
+(def (function-results (value :- function-value) (arguments :- :list))
   (with-function value
-    (def entry (assoc arguments (function-value-entries value)))
+    (def entry (assoc arguments value.entries))
     (unless entry (error "arguments outside finite function domain" arguments))
     (map identity (cdr entry))))
 ;; Admit and capture the caller's row before any source callback can retarget
 ;; it. Payloads remain shared; unknown rows retain the ordinary lookup error.
-(def (function-apply value arguments)
-  (using (arguments :~ proper-list?) (function-results value (list-copy arguments))))
+(def (function-apply (value : function-value) arguments)
+  (using (arguments : :list) (function-results value (list-copy arguments))))
 ;; Gerbil owns this fresh rest row, keyword forwarding and multiple-value
 ;; delivery. Reuse lookup directly: no second row copy or validation wrapper.
-(def (function-procedure value)
+(def (function-procedure (value : function-value)) => :procedure
   (lambda arguments (apply values (function-results value arguments))))
 ;; Admit and own each returned tuple before another row producer can execute.
 ;; This snapshots only the protocol spine; payloads and hidden preimage trees
@@ -670,16 +764,18 @@
 ;; Lift the SAME checked result-product tree, retaining its branch observers.
 ;; Only generator-function calls this private path: fixed product width and
 ;; proper owned tuples already follow from generator-sequence and row mapping.
-(def (function-tree tree rows current)
+(def (function-tree tree (rows :- :list) (current :- :procedure))
   (if (rejected? tree) tree
     (let (results (sample-value tree))
       (def guard (sample-current tree))
       (make-sample-node
         (make-function-value (map cons rows results)
           (lambda () (and (live? current) (guard))))
-        (lambda () (sample-iterator (lambda (yield)
-          (for-sources (child ((sample-children tree)) (sample-node-sources tree))
-            (yield (function-tree child rows current))))))
+        (lambda ()
+          (sources-map-iterator
+            (lambda () ((sample-children tree)))
+            (sample-node-sources tree)
+            (lambda (child) (function-tree child rows current))))
         (sample-node-sources tree)))))
 ;; The finite row boundary is shared by generators and portable table restoration.
 (def (function-rows rows limit)
@@ -688,19 +784,19 @@
     (error "invalid finite function domain" rows))
   (map (cut map identity <>) rows))
 ;; Export fresh row/result spines; payload ownership remains the declared source law.
-(def (function-table value)
+(def (function-table (value : function-value))
   (with-function value
     (map (lambda (entry) (cons (map identity (car entry)) (map identity (cdr entry))))
-      (function-value-entries value))))
+      value.entries)))
 ;; A decoder restores finite data directly without drawing or evaluating stored code.
-(def (function-from-table entries domain-limit: (limit 256) current?: (current immutable-current))
+(def (function-from-table entries domain-limit: (limit 256) current?: (current immutable-current)) => function-value
   (unless (and (list? entries) (every pair? entries) (every (lambda (entry) (list? (cdr entry))) entries)
     (procedure? current)) (error "invalid finite function table" entries))
   (def rows (function-rows (map car entries) limit))
   (make-function-value (map cons rows (map (lambda (entry) (map identity (cdr entry))) entries)) current))
 ;; Explicit finite domains avoid universal function inference or a fallback value.
 ;; Generate one tuple per distinct raw row; product shrinking preserves the domain.
-(def (generator-function rows result-generator domain-limit: (limit 256) current?: (current immutable-current))
+(def (generator-function rows result-generator domain-limit: (limit 256) current?: (current immutable-current)) => generation
   (unless (and (generator? result-generator) (procedure? current)) (error "invalid function result generator"))
   (def domain (function-rows rows limit))
   ;; Map once at the row boundary. Retained product siblings need no later

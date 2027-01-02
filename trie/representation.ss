@@ -96,8 +96,8 @@
 ;; to get the actual key of the start of the current trie,
 ;; i.e. prepend those Costep bits as high bits to the bits provided by the subtrie-in-focus as low bits.
 (defstruct $Costep (height key) transparent: #t final: #t) ; height: (Or Height '(-1 #f)) key: Key
-(defstruct $Unstep (left right skip) transparent: #t final: #t) ;; left: (Fun trunk <- Key Height trunk branch) right: (Fun trunk <- Key Height branch trunk) skip: (Fun trunk <- Key Height Height Key trunk) ;; the first argument, key, only contains the high bits and must be shifted by 1+ the second argument Height, to get the full key for the first element of the trie node resulting from unstepping. ;; trunk is conceptually branch plus optional path-dependent information
-(defstruct $Path (costep steps) transparent: #t final: #t) ; costep: Costep steps: (List (Step t))
-(def ($Path-key path)
-  (using (costep ($Path-costep path) :- $Costep)
+(defstruct $Unstep ((left :- :procedure) (right :- :procedure) (skip :- :procedure)) transparent: #t final: #t) ;; left: (Fun trunk <- Key Height trunk branch) right: (Fun trunk <- Key Height branch trunk) skip: (Fun trunk <- Key Height Height Key trunk) ;; the first argument, key, only contains the high bits and must be shifted by 1+ the second argument Height, to get the full key for the first element of the trie node resulting from unstepping. ;; trunk is conceptually branch plus optional path-dependent information
+(defstruct $Path ((costep :- $Costep) (steps :- :list)) transparent: #t final: #t) ; costep: Costep steps: (List (Step t))
+(def ($Path-key (path : $Path))
+  (using (costep path.costep :- $Costep)
     costep.key)) ;; key used in a path

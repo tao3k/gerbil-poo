@@ -1,18 +1,20 @@
 ;;; CyclicAccess's ten equations and lossy cooked view on real POO objects.
-(export config equations cook services start revise attestation start-attested revise-attested rebase-attested invoke-attested
-        attested? attested-memo attested-input attested-enabled attested-closure attestation-failure? attestation-failure-stage attestation-failure-cause)
-(import (only-in ../../type Any Bool Type.) (runtime: :clan/poo/recursive/evaluation)
+(import (only-in :std/values first-value)
+        :std/iter
+        (only-in ../../type Any Bool Type.)
+        (runtime: :clan/poo/recursive/evaluation)
         (prefix-in (only-in ../../recursive/evaluation Generator. bind map-interaction request
                    source-error source-error-message source-error? value value-result) recursive.)
         (runtime: :clan/poo/recursive/cache)
         (prefix-in (only-in ../../recursive/cache diagnostic? empty receipt-result run) cached.)
-        (only-in :std/values first-value)
-        :std/iter
         ../../graph/closure
         ../../object
         (runtime: :clan/poo/graph/cyclic-publication)
         (prefix-in (only-in ../../graph/cyclic-publication invoke prepare publish
                    version-view) cyclic-publication.))
+
+(export config equations cook services start revise attestation start-attested revise-attested rebase-attested invoke-attested
+        attested? attested-memo attested-input attested-enabled attested-closure attestation-failure? attestation-failure-stage attestation-failure-cause)
 ;; Construct immutable trust, training, team and compliance policy.
 (def (config (trusted #t) (trained #t) (team-member #t) (compliant #t))
   (.o (trust trusted) (training trained) (team team-member) (compliance compliant)))

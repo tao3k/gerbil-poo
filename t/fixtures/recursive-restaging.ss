@@ -1,5 +1,4 @@
 ;;; Explicit current-catalog preparation while requests from older rounds wait.
-(export transition-action)
 (import (only-in :std/list/list filter)
         ../../object
         (runtime: :clan/poo/recursive/validation)
@@ -8,6 +7,8 @@
         (runtime: :clan/poo/t/fixtures/recursive-topology)
         (prefix-in (only-in ./recursive-topology peer-recipes primary secondary) service.)
         (prefix-in ./recursive-migration migration.))
+
+(export transition-action)
 
 ;; Adapt the same immutable service recipes to the catalog observed on EACH
 ;; preparation, including reintroduction of a formerly removed provider. The

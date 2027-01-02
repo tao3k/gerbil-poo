@@ -1,7 +1,12 @@
 ;;; Adjacent fresh-process controls, ABBA side order, complete lossless receipts.
+(import :gerbil/runtime/gambit
+        :std/iter
+        (only-in :std/list/list-builder with-list-builder)
+        :clan/poo/object
+        ./closure-benchmark-support
+        (prefix-in ./metadata-paired-cases study.))
+
 (export main read-study check-study report expected-order with-study)
-(import :clan/poo/object :gerbil/runtime/gambit :std/iter (only-in :std/list/list-builder with-list-builder) "closure-benchmark-support.ss"
-        (prefix-in "metadata-paired-cases.ss" study.))
 ;; Parameterize the existing strict native harness with a POO study descriptor.
 ;; Dynamic scope restores the previous study even after exceptions; measurements
 ;; remain in bounded child processes and no source/result admission is bypassed.

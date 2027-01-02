@@ -5,16 +5,17 @@
 
 ;;; POO CLOS classes and direct/effective slot projection.
 
-(import :clan/poo/object
+(import (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
+        (only-in :std/hash/misc hash-ensure-ref)
+        (only-in :std/list/list delete-duplicates/hash find filter filter-map flatten1 map-in-order length=?)
+        :clan/poo/object
         (only-in :clan/poo/mop/prototype element? Type raise-type-error)
         (only-in :clan/poo/type And)
         (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads %record-slot-reads!
                  %slot-read-active?)
-        (only-in :std/hash/misc hash-ref/default hash-remove!)
-        (only-in :std/list/list delete-duplicates/hash)
-        (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
-        (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
-        "types.ss" "objects.ss" "funcs.ss")
+        ./types
+        ./objects
+        ./funcs)
 
 (extern namespace: clan/poo/object %ref-owned-list %publish-slot-edits! %owned-list-slot-spec
         %with-slot-edit-protection object-construction-current? %put-assigned-slot!
@@ -52,22 +53,19 @@
 ;;; The ANSI class-name namespace is process-local and identity keyed.  Lexical
 ;;; `.defclass` bindings remain ordinary POO values, while symbolic class
 ;;; designators resolve through this single registry.
-(def clos-class-registry (make-hash-table-eq))
+(def clos-class-registry (make-hash-table-eq lock: (make-mutex 'clos-class-registry)))
 
-;; : (-> Symbol Boolean (Maybe ClosClass))
 (def (clos-find-class name error?: (error-value #t)
                           environment: (_environment-value #f))
   (unless (symbol? name) (clos-fail 'invalid-class-name class: name))
-  (let (class-value
-        (hash-ref/default clos-class-registry name (lambda () #f)))
-    (when (and (not class-value) error-value)
-      (clos-fail 'class-not-found class: name operation: 'find-class))
-    class-value))
+  (using (name :- :symbol)
+    (let (class-value (hash-get clos-class-registry name))
+      (when (and (not class-value) error-value)
+        (clos-fail 'class-not-found class: name operation: 'find-class))
+      class-value)))
 
 ;;; FIND-CLASS owns the symbol-to-class association independently from the
 ;;; class object's name.  A false new value removes only that association.
-;; : (-> (Maybe ClosClass) Symbol error?: Boolean environment: Any
-;;        (Maybe ClosClass))
 (def (clos-set-find-class! new-class name error?: (_error-value #t)
                                environment: (_environment-value #f))
   (unless (symbol? name) (clos-fail 'invalid-class-name class: name))
@@ -78,31 +76,28 @@
     (hash-remove! clos-class-registry name))
   new-class)
 
-;; : (-> Symbol ClosClass Symbol)
 (def (%clos-set-class-name! new-name class-value)
   (unless (symbol? new-name)
     (clos-fail 'invalid-class-name operation: 'setf-class-name))
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (.put! class-value 'identity new-name)
-  new-name)
+  (using ((new-name :- :symbol) (class-value :- object))
+    (.put! class-value 'identity new-name)
+    new-name))
 
-;; : (-> (U Symbol ClosClass) ClosClass)
 (def (clos-resolve-class value)
   (cond
    ((element? ClosClass value) value)
    ((symbol? value) (clos-find-class value))
    (else (clos-fail 'invalid-class class: value))))
 
-;; : (-> [SchemeValue] [SchemeValue])
-(def (unique/identity values)
+(def (unique/identity (items : :list))
   (delete-duplicates/hash
-   values
+   items
    table: (make-hash-table-eq)
    from-end?: #t))
 
-;; : (-> [SchemeValue] Boolean)
-(def (unique-identities? values)
-  (= (length values) (length (unique/identity values))))
+(def (unique-identities? (items : :list)) => :boolean
+  (fx= (length items) (length (unique/identity items))))
 
 ;; | ClosDirectSlotDefinition = POOObject
 ;; clos-direct-slot-definition
@@ -155,7 +150,6 @@
      slot)
    'invalid-direct-slot-definition)))
 
-;; : (-> [SchemeValue] [Pair])
 (def (require-default-initargs values)
   (unless (clos-default-initargs? values)
     (clos-fail 'invalid-default-initargs))
@@ -165,10 +159,9 @@
 
 ;; Default thunks are opaque values; copy their association cells, never
 ;; their environments and never by evaluating them.
-(def (copy-default-initargs entries)
+(def (copy-default-initargs (entries : :list))
   (map (lambda (entry) (cons (car entry) (cdr entry))) entries))
 
-;; : (-> [ClosDirectSlotDefinition] [ClosDirectSlotDefinition])
 (def (require-direct-slots slots)
   (def visited '())
   (defvalues (_ owner)
@@ -185,13 +178,12 @@
         #t)))
   (values owner (and owner (reverse visited))))
 
-(def (admit-direct-slots class-value generation owned proof-owner validated)
+(def (admit-direct-slots (class-value : object) (generation : :fixnum) owned proof-owner validated)
   (and proof-owner
        (let (slots (%borrow-owned-list owned))
          (and (length=? slots validated) (andmap eq? slots validated)))
        (make-direct-slot-proof class-value generation owned proof-owner)))
 
-;; : (-> [ClosClass] [ClosClass])
 (def (require-direct-superclasses values)
   (unless (and (list? values)
                (andmap (lambda (value) (element? ClosClass value)) values))
@@ -200,20 +192,17 @@
     (clos-fail 'duplicate-direct-superclass))
   values)
 
-;; : (-> ClosClass [POOObject] POOObject)
-(def (instance-prototype-value class-value superclass-prototypes)
+(def (instance-prototype-value (class-value : object) (superclass-prototypes : :list))
   (seal-object! (.o (:: @ superclass-prototypes) %clos-class: class-value)))
 
-;; : (-> ClosClass POOObject)
-(def (class-instance-prototype class-value)
+(def (class-instance-prototype (class-value : object))
   (.ref class-value 'instance-prototype))
 
 ;;; POO is the sole precedence owner. Every class generation owns one
 ;;; instance prototype, and each prototype points back to that exact class
 ;;; metaobject. Projecting prototype C4 preserves identity without a second
 ;;; class graph or linearization algorithm.
-;; : (-> POOObject Symbol [ClosClass])
-(def (compute-class-precedence-list prototype identity-value)
+(def (compute-class-precedence-list (prototype : object) (identity-value : :symbol))
   (with-catch
    (lambda (failure)
      (if (clos-failure? failure)
@@ -230,8 +219,7 @@
 
 ;; Each owner index retains its first direct declaration for a slot name.  The
 ;; outer list stays in runtime C4 order, so option inheritance follows POO.
-;; : (-> [ClosClass] Procedure [Pair])
-(def (class-direct-slot-indexes precedence direct-slots-for)
+(def (class-direct-slot-indexes (precedence : :list) (direct-slots-for : :procedure))
   (map
    (lambda (owner-class)
      (cons owner-class
@@ -240,29 +228,25 @@
             (direct-slots-for owner-class))))
    precedence))
 
-;; : (-> [Pair] Symbol [Pair])
-(def (slot-descriptions owner-indexes slot-name)
+(def (slot-descriptions (owner-indexes : :list) (slot-name : :symbol))
   (filter-map
    (lambda (owner+index)
      (let (direct-slot (hash-get (cdr owner+index) slot-name))
        (and direct-slot (cons (car owner+index) direct-slot))))
    owner-indexes))
 
-;; : (-> [Pair] Symbol (Maybe SchemeValue))
-(def (first-slot-option descriptions option)
+(def (first-slot-option (descriptions : :list) (option : :symbol))
   (let (description
         (find (lambda (entry) (.ref (cdr entry) option)) descriptions))
     (and description (.ref (cdr description) option))))
 
-;; : (-> [Pair] Symbol [SchemeValue])
-(def (merged-slot-list descriptions option)
+(def (merged-slot-list (descriptions : :list) (option : :symbol))
   (unique/identity
    (flatten1
     (map (lambda (entry) (.ref (cdr entry) option))
          descriptions))))
 
-;; : (-> [Pair] Symbol Natural (Maybe Backend) ClosEffectiveSlotDefinition)
-(def (compute-effective-slot owner-indexes slot-name position initarg-backend)
+(def (compute-effective-slot (owner-indexes : :list) (slot-name : :symbol) (position : :fixnum) initarg-backend)
   (let* ((descriptions (slot-descriptions owner-indexes slot-name))
          (most-specific (car descriptions))
          (most-specific-slot (cdr most-specific))
@@ -303,8 +287,7 @@
            initargs-value))
         (cdr entry)))))
 
-;; : (-> [ClosClass] Procedure (Maybe Backend) [ClosEffectiveSlotDefinition])
-(def (compute-effective-slots precedence direct-slots-for initarg-backend)
+(def (compute-effective-slots (precedence : :list) (direct-slots-for : :procedure) initarg-backend)
   (let* ((owner-indexes
           (class-direct-slot-indexes precedence direct-slots-for))
          (slot-names
@@ -322,12 +305,12 @@
            slot))
        slot-names))))
 
-(def (effective-slot-lookup slots)
+(def (effective-slot-lookup (slots : :list)) => :procedure
   (let (index (clos-leftmost-index-by (lambda (slot) (.ref slot 'identity)) slots))
     (lambda (name) (hash-get index name))))
 
 
-(def (class-projection-fields projection direct-proof)
+(def (class-projection-fields (projection : object) direct-proof)
   (def prototype (.ref projection 'prototype))
   (def precedence (%make-owned-list (.ref projection 'precedence)))
   (def precedence-index (.ref projection 'precedence-index))
@@ -342,7 +325,7 @@
               direct-proof))
         (cons 'effective-slot-index (.ref projection 'effective-slot-index))))
 
-(def (initialize-class-projection! class-value direct-proof)
+(def (initialize-class-projection! (class-value : object) direct-proof) => object
   (def projection
     (%clos-project-class-redefinition
      class-value (.ref class-value 'direct-superclasses)
@@ -350,24 +333,17 @@
   (%publish-slot-edits! (list (cons class-value (class-projection-fields projection direct-proof))))
   class-value)
 
-;; : (-> ClosSlotCell)
 (def (make-slot-cell)
   (checked ClosSlotCell
            (.o (:: @ ClosSlotCell.) bound?: #f value: #f)
            'invalid-slot-cell))
 
-;; : (-> ClosClass Symbol ClosSlotCell)
-(def (clos-class-slot-cell class-value slot-name)
-  (let* ((storage (.ref class-value 'class-storage))
-         (existing (hash-ref/default storage slot-name (lambda () #f))))
-    (or existing
-        (let (cell (make-slot-cell))
-          (hash-put! storage slot-name cell)
-          cell))))
+(def (clos-class-slot-cell (class-value : object) (slot-name : :symbol))
+  (hash-ensure-ref (.ref class-value 'class-storage) slot-name make-slot-cell))
 
 ;; Prepare a canonical cell value through the actual Slot and Type protocols.
 ;; Every author callback is followed by the native signed-evidence recheck.
-(def (%clos-validate-slot-value slot value receiver)
+(def (%clos-validate-slot-value (slot : object) value receiver)
   (defvalues (result reads)
     (%call-with-recorded-slot-reads
       (lambda ()
@@ -381,8 +357,7 @@
   (%record-slot-reads! reads)
   result)
 
-;; : (-> ClosClass ClosClass)
-(def (initialize-direct-class-slots! class-value)
+(def (initialize-direct-class-slots! (class-value : object)) => object
   (for-each
    (lambda (slot)
      (when (and (eq? (.ref slot 'allocation) 'class)
@@ -449,22 +424,22 @@
   (let* ((class-storage-value (make-hash-table-eq))
          (candidate
         (.o (:: self ClosClass.)
-            identity: identity-value sexp: identity-value
-            direct-superclasses: (%make-owned-list superclass-values)
-            generation: generation-value
-            slot-missing-handler: slot-missing-handler-value
-            slot-unbound-handler: slot-unbound-handler-value
-            direct-subclasses: (%make-owned-list '())
-            layout-history: (lambda (_) #f)
-            redefinition-update-handler: redefinition-handler-value
-            different-class-update-handler: different-handler-value
-            documentation: #f metaclass: 'standard-class
-            class-storage: class-storage-value
-            instance-prototype: #f
-            class-precedence-list: (%make-owned-list '())
-            class-precedence-index: (lambda (_) #f)
-            effective-slot-definitions: '()
-            effective-slot-index: (lambda (_) #f))))
+            (identity := identity-value) (sexp := identity-value)
+            (direct-superclasses := (%make-owned-list superclass-values))
+            (generation := generation-value)
+            (slot-missing-handler := slot-missing-handler-value)
+            (slot-unbound-handler := slot-unbound-handler-value)
+            (direct-subclasses := (%make-owned-list '()))
+            (layout-history := (lambda (_) #f))
+            (redefinition-update-handler := redefinition-handler-value)
+            (different-class-update-handler := different-handler-value)
+            (documentation := #f) (metaclass := 'standard-class)
+            (class-storage := class-storage-value)
+            (instance-prototype := #f)
+            (class-precedence-list := (%make-owned-list '()))
+            (class-precedence-index := (lambda (_) #f))
+            (effective-slot-definitions := '())
+            (effective-slot-index := (lambda (_) #f)))))
     (def direct-slots (%make-owned-list direct-slot-values))
     (.putslot! candidate 'direct-slots ($constant-slot-spec direct-slots))
     (.putslot! candidate 'default-initargs
@@ -486,9 +461,8 @@
 ;;; Common Lisp 4.3.6.  Historical effective-slot projections remain inert
 ;;; layout evidence for lazy instance migration; they are not class objects and
 ;;; cannot participate in dispatch or inheritance.
-;; : (-> ClosClass [ClosClass] Procedure Procedure POOObject)
 (def (%clos-project-class-redefinition
-      class-value superclasses prototype-for direct-slots-for)
+      (class-value : object) (superclasses : :list) (prototype-for : :procedure) (direct-slots-for : :procedure))
   ;; Project against a fresh POO prototype before touching the live
   ;; class or either parent's dependency edge.
   (let* ((prototype-value
@@ -514,7 +488,7 @@
 (def (%clos-class-redefinition-edits
       class-value superclass-values direct-slot-values default-initarg-values
       slot-missing-handler-value slot-unbound-handler-value
-      redefinition-handler-value different-handler-value projection)
+      redefinition-handler-value different-handler-value (projection : object))
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
   (def parents (require-direct-superclasses superclass-values))
   (defvalues (proof-owner validated) (require-direct-slots direct-slot-values))
@@ -584,27 +558,28 @@
     (hash-put! clos-class-registry identity-value class-value)
     class-value))
 
-;; : (-> ClosClass [ClosEffectiveSlotDefinition])
 (def (clos-class-effective-slots class-value)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (.ref class-value 'effective-slot-definitions))
+  (using (class-value :- object)
+    (.ref class-value 'effective-slot-definitions)))
 
 ;; Match the exact owned slot spine and receiver revision. Capture and
 ;; prechecks must retain the original list read and all later Slot reads.
 (def (%clos-read-slot-publication class-value)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  (if (or (%slot-read-active?)
-          (not (object-slot-assigned? class-value '%effective-slot-initargs)))
-    (values (.ref class-value 'effective-slot-definitions) #f #f)
-    (let* ((revision (object-revision class-value))
-           (publication (.ref class-value '%effective-slot-initargs))
-           (slots (%ref-owned-list class-value 'effective-slot-definitions)))
-      (values slots
-              (and (class-slot-publication? publication)
-                   (eq? (%borrow-owned-list (class-slot-publication-slots publication)) slots)
-                   (= revision (object-revision class-value))
-                   publication)
-              revision))))
+  (using (class-value :- object)
+    (if (or (%slot-read-active?)
+            (not (object-slot-assigned? class-value '%effective-slot-initargs)))
+      (values (.ref class-value 'effective-slot-definitions) #f #f)
+      (let* ((revision (object-revision class-value))
+             (publication (.ref class-value '%effective-slot-initargs))
+             (slots (%ref-owned-list class-value 'effective-slot-definitions)))
+        (values slots
+                (and (class-slot-publication? publication)
+                     (eq? (%borrow-owned-list (class-slot-publication-slots publication)) slots)
+                     (= revision (object-revision class-value))
+                     publication)
+                revision)))))
 
 ;; Only membership comes from the published index. The ordinary Slot path
 ;; still chooses the leftmost argument, including aliases and explicit #f.
@@ -616,18 +591,18 @@
       (for-each
         (lambda (target)
           (cond
-           (many (table-set! many target #t))
+           (many (hash-put! many target #t))
            ((not first) (set! first target))
            ((not (eq? first target))
-            (set! many (make-table test: eq?))
-            (table-set! many first #t)
-            (table-set! many target #t))))
+            (set! many (make-hash-table-eq))
+            (hash-put! many first #t)
+            (hash-put! many target #t))))
         (gc-table-ref buckets key '()))))
   (if many
-    (list-sort (lambda (left right) (< (car left) (car right))) (map car (table->list many)))
+    (list-sort (lambda (left right) (< (car left) (car right))) (hash-keys many))
     first))
 
-(def (%clos-initialize-supplied-slots! class-value supplied apply-slot! scan!)
+(def {K V} (%clos-initialize-supplied-slots! class-value (supplied : (Table K V)) (apply-slot! : :procedure) (scan! : :procedure))
   (let-values (((slots publication revision) (%clos-read-slot-publication class-value)))
     (def buckets (and publication (class-slot-publication-backend publication)))
     (def supplied-backend (and buckets (%gc-table-route-backend supplied)))
@@ -655,15 +630,13 @@
           (scan! slots)))
       (scan! slots))))
 
-;; : (-> ClosClass Symbol (Maybe ClosEffectiveSlotDefinition))
 (def (clos-find-effective-slot class-value slot-name)
   (unless (element? ClosClass class-value) (clos-fail 'invalid-class))
-  ((.ref class-value 'effective-slot-index) slot-name))
+  (using (class-value :- object)
+    ((.ref class-value 'effective-slot-index) slot-name)))
 
-;; : (-> ClosClass ClosClass Boolean)
-(def (clos-class-subclass? class-value superclass-value)
-  (and (element? ClosClass class-value)
-       (element? ClosClass superclass-value)
-       (if ((.ref class-value 'class-precedence-index) superclass-value)
-         #t
-         #f)))
+(def (clos-class-subclass? class-value superclass-value) => :boolean
+  (if (and (element? ClosClass class-value)
+           (element? ClosClass superclass-value)
+           ((.ref class-value 'class-precedence-index) superclass-value))
+    #t #f))

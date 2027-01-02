@@ -1,15 +1,24 @@
+;;; -*- Gerbil -*-
 ;;; Standard build declarations and resolved imports; no requested runtime evaluation.
-(export build-test)
 (import (only-in :gerbil/expander import-module expander-context-id module-context-import
-          module-context? module-import? module-import-source module-export-context
-          import-set? import-set-source)
-        :std/test :std/error :std/iter (only-in :std/text/pregexp pregexp-match) (only-in :std/make make) (only-in :std/misc/process run-process)
+                 module-context? module-import? module-import-source module-export-context
+                 import-set? import-set-source)
+        (only-in :std/encoding/json string->json JSONReadOptions)
+        :std/error
         (only-in :std/io/tempfile call-with-temporary-directory)
+        :std/iter
+        (only-in :std/list/list delete-duplicates/hash take drop)
+        (only-in :std/make make)
         (only-in :std/misc/ports read-all-as-string)
-        (prefix-in (only-in "../build.ss" main) root.)
+        (only-in :std/misc/process run-process)
+        :std/test
+        (only-in :std/text/rx compile-rx rx-search)
         (prefix-in (only-in "../benchmarks/representation-startup/build.ss" main) startup.)
-        (only-in :std/encoding/json string->json JSONReadOptions) (only-in :std/list/list delete-duplicates/hash take drop) (only-in "build.ss" test-build-spec test-build-partitions)
-        (only-in "../support/compile-jobs.ss" call-with-build-jobs))
+        (prefix-in (only-in "../build.ss" main) root.)
+        (only-in "../support/compile-jobs.ss" call-with-build-jobs)
+        (only-in "build.ss" test-build-spec test-build-partitions))
+
+(export build-test)
 
 ;; Preserve the declaration/input projection independently of backend flags;
 ;; a separate assertion checks each root has one tracked compiler policy.
@@ -20,13 +29,36 @@
 ;; Re-enter standard make after the fixture's CLI build. Bound its backend
 ;; children and drain them before restoring the caller's options, on success
 ;; and refusal; the test process retains its existing heap ceiling.
+;; Resolve relative extra-inputs against the fixture directory so native stat
+;; checks (e.g. Gerbil v0.19.1 CAS mtime) inspect the fixture rather than the
+;; test runner's process CWD.
+(def (resolve-fixture-spec spec (directory : :string))
+  (match spec
+    ([kind mod [plist ...] . rest]
+     (if (pgetq extra-inputs: plist #f)
+       (cons* kind mod
+              (let loop ((items plist))
+                (cond
+                 ((null? items) '())
+                 ((eq? (car items) extra-inputs:)
+                  (cons* extra-inputs:
+                         (map (cut path-expand <> directory) (cadr items))
+                         (cddr items)))
+                 (else (cons* (car items) (cadr items) (loop (cddr items))))))
+              rest)
+       spec))
+    (_ spec)))
+
 (def (make-fixture spec directory libdir heap)
   (def options (getenv "GAMBOPT" #f))
   (try
     (setenv "GAMBOPT" (string-append (or options "")
       (if (or (not options) (equal? options "")) "" ",") "max-heap=" heap ",debug=q"))
     (call-with-build-jobs
-      (lambda () (make spec srcdir: directory libdir: libdir)))
+      (lambda ()
+        (parameterize ((current-directory directory))
+          (make (map (cut resolve-fixture-spec <> directory) spec)
+                srcdir: directory libdir: libdir dependency-processes: #t))))
     (finally (setenv "GAMBOPT" options))))
 
 (def build-test
@@ -108,7 +140,7 @@
       (for-each (lambda (entry)
         (when (pair? entry)
           (check (member "-cc-options" entry) => #f)
-          (check (ormap (lambda (v) (and (string? v) (pregexp-match "-O2|SINGLE_HOST_LIMIT" v) #t)) entry) => #f)))
+          (check (ormap (lambda (v) (and (string? v) (rx-search (compile-rx "-O2|SINGLE_HOST_LIMIT") v) #t)) entry) => #f)))
         core)
       (for-each (lambda (directory)
         (check (ormap (cut string-prefix? directory <>) (map spec-module core)) => #f))
@@ -139,8 +171,8 @@
         (check (build-inputs (test-build-spec "recovery")) =>
           '((gxc: "coordinator-interleaving-test" (extra-inputs: ("../build.ss")))))
         (check (length parts) => 4)
-        (check (length all) => 92)
-        (check (length (filter (lambda (spec) (string-suffix? "-test" (cadr spec))) all)) => 86)
+        (check (length all) => 93)
+        (check (length (filter (lambda (spec) (string-suffix? "-test" (cadr spec))) all)) => 87)
         (for (name '("construction/graph-order-repair-test" "feedback/graph-algorithms-test"
                      "objects/class-diagnostics-test" "objects/shape-admission-test"
                      "methods/duim-pane" "methods/duim-pane-test"
@@ -205,23 +237,46 @@
             (write '(export value) port) (newline port)
             (write '(begin-foreign (c-declare "#error expected-backend-refusal")) port) (newline port)
             (write '(def value #f) port) (newline port)))
-        ;; An interrupted Gerbil invocation can leave this compiler-owned
-        ;; marker. The public build must refuse before starting another compiler.
+        ;; An active Gerbil build holds an advisory flock/lockf lock on this
+        ;; compiler-owned marker (and leaves the unheld inode behind on exit).
+        ;; The public build must refuse while held, and proceed once unheld.
         (let* ((static (path-expand "package/lib/static" project))
                (lock (path-expand "clan__poo__testing__broken.o.lock" static))
+               (ready (path-expand "lock.ready" project))
                (status #f))
           (create-directory* static)
           (call-with-output-file lock void)
-          (let (output (run-process
-            ["env" (string-append "GERBIL_PATH=" (path-expand "package" project))
-             "just" "--justfile" task-file "--working-directory" project "build-core"]
-            directory: project stderr-redirection: #t
-            check-status: (lambda (code _settings) (set! status code))))
-            (check (and (exact-integer? status) (not (zero? status))) => #t)
-            (check (and (pregexp-match "BUILD-LOCK" output) #t) => #t)
-            (check (pregexp-match "BUILD-CONCURRENCY" output) => #f)
-            (check (file-exists? lock) => #t))
-          (delete-file lock))
+          (let ((holder
+                  (open-process
+                    [path: "bash"
+                     arguments: ["-c"
+                                 "lock=\"$1\"; ready=\"$2\"; if command -v flock >/dev/null 2>&1; then exec flock \"$lock\" bash -c 'touch \"$1\"; cat >/dev/null' _ \"$ready\"; else exec lockf -k \"$lock\" bash -c 'touch \"$1\"; cat >/dev/null' _ \"$ready\"; fi"
+                                 "_" lock ready]
+                     stdin-redirection: #t stdout-redirection: #f stderr-redirection: #f])))
+            (unwind-protect
+              (begin
+                (let wait ((n 0))
+                  (unless (file-exists? ready)
+                    (when (>= n 200) (error "lock holder did not acquire lock"))
+                    (thread-sleep! 0.02)
+                    (wait (+ n 1))))
+                (let (output (run-process
+                  ["env" (string-append "GERBIL_PATH=" (path-expand "package" project))
+                   "just" "--justfile" task-file "--working-directory" project "build-core"]
+                  directory: project stderr-redirection: #t
+                  check-status: (lambda (code _settings) (set! status code))))
+                  (check (and (exact-integer? status) (not (zero? status))) => #t)
+                  (check (and (rx-search (compile-rx "BUILD-LOCK") output) #t) => #t)
+                  (check (rx-search (compile-rx "BUILD-CONCURRENCY") output) => #f)
+                  (check (file-exists? lock) => #t)))
+              (begin
+                (with-catch void (cut close-output-port holder))
+                (with-catch void (cut process-status holder))
+                (with-catch void (cut close-port holder))
+                (when (file-exists? ready) (delete-file ready)))))
+          ;; Keep the unheld .o.lock inode on disk for the next build check to
+          ;; verify that completed flock/lockf lockfiles do not falsely block.
+          (check (file-exists? lock) => #t))
         (for (_ (in-range 2))
           (def status #f)
           ;; The real public compiler must fail BOTH attempts, never admit
@@ -232,10 +287,10 @@
             directory: project stderr-redirection: #t
             check-status: (lambda (code _settings) (set! status code))))
           (check (and (exact-integer? status) (not (zero? status))) => #t)
-          (check (and (pregexp-match "expected-backend-refusal" output) #t) => #t)
+          (check (and (rx-search (compile-rx "expected-backend-refusal") output) #t) => #t)
           (check (file-exists? (path-expand "package/lib/clan/poo/testing/broken.ssi" project)) => #f)
           (check (file-exists? (path-expand "package/lib/static/clan__poo__testing__broken.scm" project)) => #f)
-          (check (and (pregexp-match "BUILD-CLEANUP root-preparation status=" output) #t) => #t)))))
+          (check (and (rx-search (compile-rx "BUILD-CLEANUP root-preparation status=") output) #t) => #t)))))
     (test-case "shared build cleanup retains values failure identity and single evaluation"
       (check (call-with-values (lambda () (call-with-build-jobs (lambda () (values 1 #f)))) list) => '(1 #f))
       (def calls 0) (def cause (with-catch values (lambda () (error "original build refusal"))))

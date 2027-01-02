@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export set-algebra-test set-observation-test)
 (import
   :std/test
   :std/error
@@ -19,6 +18,8 @@
   (prefix-in :clan/poo/t/fixtures/service-collection service.)
   (prefix-in (only-in :clan/poo/benchmarks/workloads/contract-publication publication-action) publication.)
   (prefix-in :clan/poo/mop/declarative-metadata metadata.))
+
+(export set-algebra-test set-observation-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (set-algebra-test)

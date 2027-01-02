@@ -1,5 +1,6 @@
+(import :std/iter (only-in ./closure-suite read-study) ./closure-cases ./closure-measure)
+
 (export main)
-(import :std/iter (only-in "closure-suite.ss" read-study) "closure-cases.ss" "closure-measure.ss")
 (def (main path)
   (defvalues (header rows) (read-study path))
   (for* ((runtime '(scheme)) (case-index (in-range (length cases))) (scope scopes) (queue queues))

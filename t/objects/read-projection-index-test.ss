@@ -1,10 +1,12 @@
 ;;; Capture-local visitation reuses storage, never an admission verdict.
-(import :std/test :std/iter :clan/poo/object
-        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads
-                 call-with-slot-read-observer slot-read-key)
+(import (prefix-in (only-in :gerbil/runtime/mop slot-set!) runtime.)
+        (only-in :gerbil/runtime/gambit default-random-source)
+        :std/test
+        :std/iter
         (only-in :std/error Error? Error-message)
-        (prefix-in (only-in :gerbil/runtime/mop slot-set!) runtime.)
-        (only-in :gerbil/runtime/gambit default-random-source))
+        :clan/poo/object
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads
+                 call-with-slot-read-observer slot-read-key))
 (export read-visit-workspace-test)
 (extern namespace: #f random-source-state-ref)
 (extern namespace: clan/poo/object call-with-issued-reads %bind-current-slot-reads)

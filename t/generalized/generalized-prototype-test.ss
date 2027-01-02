@@ -1,6 +1,5 @@
 ;;; Related fixture-free suites share one standard runtime section.
 ;;; Gerbil retains export discovery, case order and all fixture boundaries.
-(export binding-benchmark-test factory-benchmark-test focused-benchmark-test generalized-benchmark-test generalized-closure-test generalized-prototype-test)
 (import
   :std/test
   :std/iter
@@ -26,6 +25,8 @@
   (prefix-in (only-in :clan/poo/fun Observation.) fun.)
   (prefix-in :clan/poo/mop/generalized-prototype gp.)
   (prefix-in :clan/poo/benchmarks/workloads/generalized-checkout checkout.))
+
+(export binding-benchmark-test factory-benchmark-test focused-benchmark-test generalized-benchmark-test generalized-closure-test generalized-prototype-test)
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (binding-benchmark-test)

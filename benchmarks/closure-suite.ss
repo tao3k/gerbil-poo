@@ -1,6 +1,7 @@
 ;;; Append one native datum per result; common identities/columns occur once.
+(import :gerbil/runtime/gambit :std/iter ./closure-cases ./closure-benchmark-support)
+
 (export main read-study)
-(import :gerbil/runtime/gambit :std/iter "closure-cases.ss" "closure-benchmark-support.ss")
 (def scheme-sources '("graph/closure.ss" "benchmarks/closure-scale-benchmark.ss" "benchmarks/closure-cases.ss"
                      "benchmarks/closure-measure.ss" "benchmarks/closure-benchmark-support.ss" "benchmarks/closure-suite.ss"))
 (def (main binary timeout output)

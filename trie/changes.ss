@@ -3,7 +3,7 @@
 ;; Emit exactly the generic table order: all old changes, then all new inserts.
 ;; Both input admissions remain owned by .diff. Identity pruning assumes persistent
 ;; nodes, and never stands in for child contract recognition or Function wrapping.
-(def (trie-for-each-change source emit before after)
+(def (trie-for-each-change (source : object) (emit : :procedure) before after)
   ;; One-sided subtrees keep the pair recursor's absolute key prefix.
   (def (only old?)
     ;; Use the Trie recursor's declared prefix API, not a fourth argument to the

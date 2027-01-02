@@ -1,5 +1,4 @@
 ;;; Revision of a cyclic service pair sharing a checked Function provider.
-(export recipes envelope publish-action)
 (import ../../object
         ../../mop
         ../../number
@@ -10,6 +9,8 @@
         (runtime: :clan/poo/fun)
         (prefix-in ../../benchmarks/workloads/contract-publication publication.)
         (prefix-in (only-in :clan/poo/fun Observation.) fun.))
+
+(export recipes envelope publish-action)
 
 ;; Recipes are immutable revision tokens. Shared changes rebuild both readers,
 ;; their SCC and the report; changing one peer retains the shared provider/idle.
