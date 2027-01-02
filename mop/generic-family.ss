@@ -28,7 +28,7 @@
 (def (family-ref (current : family) key) (hash-ref (family-services current) key))
 ;; Test current support without constructing or invoking a generic.
 (def (family-has? (current : family) key) => :boolean
-  (hash-key? (family-services current) key))
+  (if (hash-key? (family-services current) key) #t #f))
 ;; List current service keys; hash iteration order is not a declaration order.
 (def (family-keys (current : family)) (hash-keys (family-services current)))
 ;; Invoke the current checked generic and transport its cache successor.

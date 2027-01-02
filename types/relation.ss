@@ -354,7 +354,7 @@
 ;; Empty collections and optional sentinels are inhabited; unknown predicates
 ;; cannot supply this evidence. The original descriptor and shared quota remain.
 (def (absent-field? field (work : :procedure)) => :boolean
-  (and (not (field-required? field)) (empty-type? (cadr field) work)))
+  (if (and (not (field-required? field)) (empty-type? (cadr field) work)) #t #f))
 
 ;; One observational protocol for Object rows and required/optional Record slots.
 ;; Closed targets require a closed source; extra keys need proved absence. Missing

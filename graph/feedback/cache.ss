@@ -44,7 +44,7 @@
 (def (attach-guard! witness (g :- group)) => :boolean
   (def fragments? (%watch-fragment-sources g.prepared witness))
   (def checks? (%watch-lens-sources g.checks witness))
-  (and fragments? checks?))
+  (if (and fragments? checks?) #t #f))
 (def (%start-feedback-guard candidate (keys :- :list) (position :- :procedure) (width :- :fixnum) (register :- :procedure)) => guard-index
   (def span (max 1 width))
   (def edits (map (lambda (key) (cons (position key) (feedback-cache-ref candidate key))) keys))

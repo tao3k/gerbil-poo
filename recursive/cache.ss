@@ -15,7 +15,7 @@
 ;; Inspect exact completed membership before a run; nested hits do not imply that
 ;; the root itself was reused. No mutable table or injected receipt escapes.
 (def (memo-has? (cache : memo) input) => :boolean
-  (hash-key? (memo-entries cache) input))
+  (if (hash-key? (memo-entries cache) input) #t #f))
 ;; Count actually completed request entries, including completed source errors.
 (def (memo-size (cache : memo)) (hash-length (memo-entries cache)))
 (def missing-entry (gensym 'missing-recursive-entry))

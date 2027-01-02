@@ -33,7 +33,7 @@
   %append-partition-owners %check-partition-retirements capture-partition-rows %partition-admitted-owned)
 (defstruct %stock-builder (value) final: #t)
 (def (%stock-builder-current?) => :boolean
-  (and (%default-builder-current?) (slot-read-observers-compatible? '())))
+  (if (and (%default-builder-current?) (slot-read-observers-compatible? '())) #t #f))
 (def (%fresh-component-builder)
   (def stock? (%stock-builder-current?))
   (def builder (.cc cache.Builder.))
