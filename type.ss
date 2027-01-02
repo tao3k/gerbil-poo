@@ -21,7 +21,7 @@
   ./types/validation
   ./types/variant-validation
   ./types/optional-validation
-  (only-in ./support/base λ invalid ignore-errors hash)
+  (only-in ./support/base λ invalid ignore-errors)
   (only-in ./support/io u8vector<-<-marshal <-u8vector<-unmarshal write-u8vector*
            write-uint-u8vector read-uint-u8vector unmarshal-n-u8)
   (only-in ./support/json json-normalize string<-json json<-string)

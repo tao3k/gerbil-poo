@@ -6,11 +6,14 @@
         :std/iter
         :std/test
         :clan/poo/number
+        :clan/poo/number/polynomial
         :clan/poo/object
         :clan/poo/object/prototype-map
         :clan/poo/object/slot-layout
         :clan/poo/object/state
         (only-in :clan/poo/support/base number-comparer)
+        (only-in :clan/poo/support/io marshal-uint16 unmarshal-uint16)
+        (only-in :clan/poo/support/json string<-json json<-string)
         :clan/poo/support/option
         :clan/poo/support/rationaldict
         :clan/poo/type
@@ -228,4 +231,43 @@
       (def pm-typed (typed-prototype-map-put pm 'b 2))
       (def pm-dyn (prototype-map-put pm 'b 2))
       (check-equal? (prototype-map-list pm-typed) (prototype-map-list pm-dyn))
-      (check-exception (prototype-map-put pm "not-a-symbol" 3) Error?))))
+      (check-exception (prototype-map-put pm "not-a-symbol" 3) Error?))
+
+    (test-case "locked caches, continuation-free type predicates, and uint16/JSON codecs"
+      ;; Locked caches preserve exact descriptor identity across lookups.
+      (check-eq? (UIntN 16) (UIntN 16))
+      (check-eq? (IntN 16) (IntN 16))
+      (check-eq? (BytesN 16) (BytesN 16))
+      ;; Continuation-free Tuple, Or, Union (including #f decoded element), Map, Polynomial.
+      (def T2 (Tuple Integer String))
+      (check (element? T2 #(1 "ok")) => #t)
+      (check (element? T2 #(1 2)) => #f)
+      (check (element? T2 #(1)) => #f)
+      (def O2 (Or Integer String))
+      (check-equal? (.call O2 .discriminant<- 42) 0)
+      (check-equal? (.call O2 .discriminant<- "hi") 1)
+      (check-equal? (.call O2 .discriminant<- #t) #f)
+      (def U2 (Union Bool Integer))
+      (check-equal? (.call U2 .<-json #f) #f)
+      (check-equal? (.call U2 .<-json 7) 7)
+      (check-equal? (.call U2 .json<- #f) #f)
+      (check-exception (.call U2 .<-json "nope") Error?)
+      (def M1 (Map String -> Integer))
+      (check (element? M1 (hash ("a" 1) ("b" 2))) => #t)
+      (check (element? M1 (hash ("a" 1) ("b" "bad"))) => #f)
+      (check-equal? (vector-index-right positive? #(0 3 0 0)) 1)
+      (check-equal? (vector-index-right positive? #(0 0 0)) #f)
+      (check-equal? (.call Polynomial. .normalize #(1 2 0 0)) #(1 2))
+      (check-equal? (.call Polynomial. .normalize #(0 0)) #())
+      ;; Zero-alloc uint16 big-endian codec boundary round-trip.
+      (for (n '(0 1 255 256 4660 65535))
+        (def bytes (call-with-output-u8vector (lambda (p) (check-equal? (marshal-uint16 n p) 2))))
+        (check-equal? (u8vector-length bytes) 2)
+        (check-equal? (call-with-input-u8vector bytes unmarshal-uint16) n))
+      ;; Hoisted JSON options deterministic key sorting + HashTable object decode.
+      (def encoded (string<-json (hash ("z" 1) ("a" 2))))
+      (check-equal? encoded "{\"a\":2,\"z\":1}")
+      (def decoded (json<-string encoded))
+      (check (hash-table? decoded) => #t)
+      (check-equal? (hash-ref decoded "a") 2)
+      (check-equal? (hash-ref decoded "z") 1))))

@@ -157,7 +157,7 @@
 ;; new method reserves the requested capacity without variadic keyword parsing,
 ;; copied old entries, pending pairs or a pruning pass. Module setup is paid once;
 ;; this descriptor holds no published entries, contexts or checking certificates.
-(def empty-eq-storage (HashTable (make-hash-table-eq)))
+(def empty-eq-storage (make-hash-table-eq))
 ;; Use the standard typed interface, including the optional positional capacity.
 ;; Each call returns distinct empty storage; the source is never filled or mutated.
 (def (fresh-eq-storage (capacity : :fixnum))

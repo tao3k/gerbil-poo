@@ -29,7 +29,7 @@
   .<-bytes: (cut validate @ <>)
   .marshal: write-u8vector*
   .unmarshal: (cut unmarshal-n-u8 n <>))
-(def BytesN<-n (make-hash-table))
+(def BytesN<-n (make-hash-table-eqv lock: (make-mutex 'BytesN-cache)))
 (def (BytesN (n : :fixnum) (sexp `(BytesN ,n)))
   (hash-ensure-ref BytesN<-n n (lambda () {(:: @ BytesN.) n sexp})))
 (def Bytes32 (BytesN 32 'Bytes32))

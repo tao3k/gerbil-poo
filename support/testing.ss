@@ -33,7 +33,7 @@
     (unless (equal? actual-value expected-value)
       (error "Comparison failed" 'actual 'expected actual-value expected-value))))
 
-(def (roman-numeral<-digit digit (i : :string := "I") (v : :string := "V") (x : :string := "X"))
+(def (roman-numeral<-digit digit (i : :string := "I") (v : :string := "V") (x : :string := "X")) => :string
   (case digit
     ((0) "") ((1) i) ((2) (string-append i i))
     ((3) (string-append i i i)) ((4) (string-append i v))
@@ -41,7 +41,7 @@
     ((7) (string-append v i i)) ((8) (string-append v i i i))
     ((9) (string-append i x))
     (else (error "incorrect digit" digit))))
-(def (roman-numeral<-integer n)
+(def (roman-numeral<-integer n) => :string
   (check-argument (and (exact-integer? n) (<= 1 n 3999))
                   "integer convertible to roman numeral" n)
   (def units (modulo n 10))

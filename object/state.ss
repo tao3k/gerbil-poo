@@ -43,7 +43,7 @@
 
 (def (depend-on-state! (parent :- object-state) child (child-state :- object-state) (excluded-slot #f))
   (unless parent.dependents
-    (set! parent.dependents (HashTable (make-table test: eq? weak-keys: #t))))
+    (set! parent.dependents (make-hash-table-eq weak-keys: #t)))
   (let* ((index parent.dependents)
          (prior (and excluded-slot (hash-get index child))))
     (hash-put! index child
@@ -60,7 +60,7 @@
   (unless parent.misses
     (set! parent.misses (make-hash-table-eq)))
   (let (bucket (hash-ensure-ref parent.misses slot
-                 (lambda () (HashTable (make-table test: eq? weak-keys: #t)))))
+                 (lambda () (make-hash-table-eq weak-keys: #t))))
     (hash-put! bucket child (cons child-state child-state.revision)))
   (void))
 

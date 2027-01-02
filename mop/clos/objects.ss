@@ -358,8 +358,8 @@
 ;;; Name lookup is a binding projection, not a second generic-function owner.
 ;;; Two runtime identity tables preserve O(1) lookup for both symbols and fresh
 ;;; `(setf name)` designators without an equal?-scanned alist.
-(def clos-generic-function-registry (make-hash-table-eq))
-(def clos-setf-generic-function-registry (make-hash-table-eq))
+(def clos-generic-function-registry (make-hash-table-eq lock: (make-mutex 'clos-generic-function-registry)))
+(def clos-setf-generic-function-registry (make-hash-table-eq lock: (make-mutex 'clos-setf-generic-function-registry)))
 
 (def (generic-function-registry+key name)
   (cond

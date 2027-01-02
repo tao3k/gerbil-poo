@@ -23,7 +23,7 @@
   (only-in :std/list/list-builder with-list-builder)
   (only-in :std/string/symbol symbol<?)
   (only-in :std/values first-value)
-  (only-in ./support/base λ let-id-rule defonce awhen %graph-table-seed)
+  (only-in ./support/base λ let-id-rule defonce %graph-table-seed)
   (only-in ./support/object-syntax
            parse-object-options
            deduplicate-slot-identifiers prepare-shared-slot-specs

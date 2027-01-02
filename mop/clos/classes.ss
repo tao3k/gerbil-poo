@@ -6,9 +6,8 @@
 ;;; POO CLOS classes and direct/effective slot projection.
 
 (import (only-in :gerbil/runtime/table gc-table-ref gc-table-set! gc-table-for-each)
-        (only-in :std/hash/misc hash-ref/else hash-remove!)
-        (only-in :std/list/list delete-duplicates/hash)
-        (only-in :std/list/list find filter filter-map flatten1 map-in-order length=?)
+        (only-in :std/hash/misc hash-ensure-ref)
+        (only-in :std/list/list delete-duplicates/hash find filter filter-map flatten1 map-in-order length=?)
         :clan/poo/object
         (only-in :clan/poo/mop/prototype element? Type raise-type-error)
         (only-in :clan/poo/type And)
@@ -54,14 +53,13 @@
 ;;; The ANSI class-name namespace is process-local and identity keyed.  Lexical
 ;;; `.defclass` bindings remain ordinary POO values, while symbolic class
 ;;; designators resolve through this single registry.
-(def clos-class-registry (make-hash-table-eq))
+(def clos-class-registry (make-hash-table-eq lock: (make-mutex 'clos-class-registry)))
 
 (def (clos-find-class name error?: (error-value #t)
                           environment: (_environment-value #f))
   (unless (symbol? name) (clos-fail 'invalid-class-name class: name))
   (using (name :- :symbol)
-    (let (class-value
-          (hash-ref/else clos-class-registry name (lambda () #f)))
+    (let (class-value (hash-get clos-class-registry name))
       (when (and (not class-value) error-value)
         (clos-fail 'class-not-found class: name operation: 'find-class))
       class-value)))
@@ -341,12 +339,7 @@
            'invalid-slot-cell))
 
 (def (clos-class-slot-cell (class-value : object) (slot-name : :symbol))
-  (let* ((storage (.ref class-value 'class-storage))
-         (existing (hash-ref/else storage slot-name (lambda () #f))))
-    (or existing
-        (let (cell (make-slot-cell))
-          (hash-put! storage slot-name cell)
-          cell))))
+  (hash-ensure-ref (.ref class-value 'class-storage) slot-name make-slot-cell))
 
 ;; Prepare a canonical cell value through the actual Slot and Type protocols.
 ;; Every author callback is followed by the native signed-evidence recheck.
@@ -598,15 +591,15 @@
       (for-each
         (lambda (target)
           (cond
-           (many (table-set! many target #t))
+           (many (hash-put! many target #t))
            ((not first) (set! first target))
            ((not (eq? first target))
-            (set! many (make-table test: eq?))
-            (table-set! many first #t)
-            (table-set! many target #t))))
+            (set! many (make-hash-table-eq))
+            (hash-put! many first #t)
+            (hash-put! many target #t))))
         (gc-table-ref buckets key '()))))
   (if many
-    (list-sort (lambda (left right) (< (car left) (car right))) (map car (table->list many)))
+    (list-sort (lambda (left right) (< (car left) (car right))) (hash-keys many))
     first))
 
 (def {K V} (%clos-initialize-supplied-slots! class-value (supplied : (Table K V)) (apply-slot! : :procedure) (scan! : :procedure))

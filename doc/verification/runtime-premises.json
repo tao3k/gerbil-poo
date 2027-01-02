@@ -205,6 +205,41 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "smp-locked-caches-and-zero-cc-predicates",
+      "domain": "smp-and-codecs",
+      "roots": [
+        "table/order.ss",
+        "table/validation.ss",
+        "graph/feedback/builder.ss",
+        "number/modular.ss",
+        "types/scalar-codecs.ss",
+        "mop/clos/classes.ss",
+        "mop/clos/objects.ss",
+        "support/base.ss",
+        "support/io.ss",
+        "support/json.ss",
+        "number/polynomial.ss",
+        "types/associative.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def %table-comparer-versions (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-comparer-versions)))",
+        "(admitted (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-shape-checker)))",
+        "(def member-builders (make-hash-table-eq weak-keys: #t lock: (make-mutex 'component-member-builders)))",
+        "(def UIntN<-length-in-bits (make-hash-table-eqv lock: (make-mutex 'UIntN-cache)))",
+        "(def BytesN<-n (make-hash-table-eqv lock: (make-mutex 'BytesN-cache)))",
+        "(def clos-class-registry (make-hash-table-eq lock: (make-mutex 'clos-class-registry)))",
+        "(def clos-generic-function-registry (make-hash-table-eq lock: (make-mutex 'clos-generic-function-registry)))",
+        "(delay-atomic body)",
+        "(write-u8 (fxarithmetic-shift-right n 8) port)",
+        "(def %json-write-options (JSONWriteOptions sort-keys: #t))",
+        "(def (vector-index-right (pred : :procedure) (vec : :vector)) => (Maybe :fixnum)",
+        "(not (hash-find (lambda (k v) (not (and (element? Key k) (element? Value v)))) x))"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -227,7 +262,8 @@
             "single-lookup-override-sentinel",
             "packed-rows-direction-fixnum",
             "parametric-template-nominal-preservation",
-            "compile-time-specializer-coverage"
+            "compile-time-specializer-coverage",
+            "smp-locked-caches-and-zero-cc-predicates"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -240,7 +276,8 @@
             "g-single-lookup-override-sentinel",
             "g-packed-rows-direction-fixnum",
             "g-parametric-template-nominal-preservation",
-            "g-compile-time-specializer-coverage"
+            "g-compile-time-specializer-coverage",
+            "g-smp-locked-caches-and-zero-cc-predicates"
           ]
         },
         {
@@ -256,7 +293,8 @@
             "g-single-lookup-override-sentinel",
             "g-packed-rows-direction-fixnum",
             "g-parametric-template-nominal-preservation",
-            "g-compile-time-specializer-coverage"
+            "g-compile-time-specializer-coverage",
+            "g-smp-locked-caches-and-zero-cc-predicates"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

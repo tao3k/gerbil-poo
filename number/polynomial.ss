@@ -1,12 +1,10 @@
 ;;; -*- Gerbil -*-
 ;; Simple polynomials as arrays of terms of a given field
 
-(import :std/debug/DBG
-        :std/error
+(import :std/error
         :std/iter
         :std/number/misc
         :std/values
-        (only-in :std/vector/vector subvector-reverse-for-each/index)
         ../brace
         ../mop/prototype
         ../number
@@ -15,14 +13,12 @@
 
 (export #t)
 
-(defrule (let0 (x init) body ...) (let ((x init)) body ... x))
-
-(def (vector-index-right (pred : :procedure) (vec : :vector))
-  (let/cc return
-    (subvector-reverse-for-each/index
-     (lambda (index value) (when (pred value) (return index)))
-     vec)
-    #f))
+(def (vector-index-right (pred : :procedure) (vec : :vector)) => (Maybe :fixnum)
+  (let loop ((i (fx- (vector-length vec) 1)))
+    (cond
+     ((fx< i 0) #f)
+     ((pred (vector-ref vec i)) i)
+     (else (loop (fx- i 1))))))
 
 ;; (Univariate) Polynomials
 (define-type (Polynomial. @ [expt<-mul.] .expt .mul-expt)

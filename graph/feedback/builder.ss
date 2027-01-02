@@ -1,6 +1,5 @@
 ;;; Lens-based complete component equations, reusable on any comparable carrier.
-(import (only-in :gerbil/runtime/thread with-lock)
-        (only-in :std/list/list delete-duplicates/hash)
+(import (only-in :std/list/list delete-duplicates/hash)
         ../../object
         ../../mop/prototype
         ../../support/option
@@ -17,14 +16,13 @@
 (extern namespace: clan/poo/mop/lens-laws %prepared-vector-lens?)
 ;; Only this constructor issues evidence for the actual returned procedure.
 ;; The weak identity set owns neither builder lifetimes nor computed results.
-(def member-builders (make-table test: eq? weak-keys: #t))
-(def member-builders-lock (make-mutex 'component-member-builders))
+(def member-builders (make-hash-table-eq weak-keys: #t lock: (make-mutex 'component-member-builders)))
 (def fragment-support (make-parameter #f))
 (def (%with-member-fragment-seeds (members :- :list) (providers :- :list) (action :- :procedure))
   (parameterize ((fragment-support (cons members providers)))
     (%with-graph-table-seeds action)))
 (def (%component-member-builder? build) => :boolean
-  (if (with-lock member-builders-lock (lambda () (table-ref member-builders build #f))) #t #f))
+  (if (hash-get member-builders build) #t #f))
 ;; Prepare one stable builder for an explicit key/lens family and raw base/seed.
 ;; self-ref projects cooked self; the default is suitable for identity cooking.
 ;; External reads project actual predecessor raw receipts with the same lenses.
@@ -95,5 +93,5 @@
       (close-feedback-group prepared base seed budget)
       (%with-application-table-seeds
         (lambda () (close-feedback-group prepared base seed budget)))))
-  (with-lock member-builders-lock (lambda () (table-set! member-builders build #t)))
+  (hash-put! member-builders build #t)
   build)

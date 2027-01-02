@@ -47,15 +47,14 @@
 
 ;; Weak seals contain only the constructor revision and numeric dependency stamps.
 ;; They retain no descriptors; copied protocols cannot borrow another seal.
-(def %table-comparer-versions (make-table test: eq? weak-keys: #t))
+(def %table-comparer-versions (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-comparer-versions)))
 
 ;; The capability identity check is valid only for the constructor's unchanged fields.
 (def (table-comparer-current? comparer) => :boolean
-  (using (versions %table-comparer-versions :- :table)
-    (def seal (table-ref versions comparer #f))
-    (if (and seal (= (car seal) (object-revision comparer))
-             (equal? (cdr seal) (map object-revision (.@ comparer .sources))))
-      #t #f)))
+  (def seal (hash-get %table-comparer-versions comparer))
+  (if (and seal (= (car seal) (object-revision comparer))
+           (equal? (cdr seal) (map object-revision (.@ comparer .sources))))
+    #t #f))
 
 ;; Admit known constructor seals before discovery/callbacks, even for empty reads.
 ;; Unsealed custom comparers retain reference sorting under their declared laws;
@@ -64,15 +63,14 @@
   (with-table-sources (cons comparer extra) (lambda ()
     ;; Metadata edits revoke capability evidence, but may leave a deliberately
     ;; reused comparison closure valid. Such protocols use reference fallback.
-    (using (versions %table-comparer-versions :- :table)
-      (def registered (table-ref versions comparer #f))
-      (def seal (and registered (= (car registered) (object-revision comparer)) registered))
-      (def sources (.@ comparer .sources))
-      (using (sources : :list)
-        (with-table-sources sources (lambda ()
-          (when (and seal (not (table-comparer-current? comparer)))
-            (error "stale table comparer"))
-          (action))))))))
+    (def registered (hash-get %table-comparer-versions comparer))
+    (def seal (and registered (= (car registered) (object-revision comparer)) registered))
+    (def sources (.@ comparer .sources))
+    (using (sources : :list)
+      (with-table-sources sources (lambda ()
+        (when (and seal (not (table-comparer-current? comparer)))
+          (error "stale table comparer"))
+        (action)))))))
 
 ;; Bind a three-way comparer to its key Type and current source revisions.
 ;; Totality, transitivity and purity are caller laws; encountered zero/equality
@@ -97,8 +95,7 @@
           (using (same : :boolean)
             (unless (eq? (= sign 0) same)
               (error "invalid table comparison" left right sign)) sign)))))))
-  (using (seal-table %table-comparer-versions :- :table)
-    (table-set! seal-table result (cons (object-revision result) versions)))
+  (hash-put! %table-comparer-versions result (cons (object-revision result) versions))
   result)
 
 ;; Pull order back through an explicit key isomorphism. Negated numeric keys thus

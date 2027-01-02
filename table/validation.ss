@@ -4,15 +4,14 @@
 ;; provenance. Callers guard metadata before either admission or output recording.
 (def (table-shape-checker source) => :procedure
   (if (.has? source Comparer .seek<-)
-    (let ((admitted (make-table test: eq? weak-keys: #t))
+    (let ((admitted (make-hash-table-eq weak-keys: #t lock: (make-mutex 'table-shape-checker)))
           (preserves? (and (.has? source .shape-preserving?) (eq? (.@ source .shape-preserving?) #t))))
-      (using (admitted :- :table)
-        (lambda (root (updated? #f))
-          (cond
-            (updated? (when preserves? (table-set! admitted root #t)))
-            ((not (table-ref admitted root #f))
-              (.call source .validate-shape root)
-              (table-set! admitted root #t))) root)))
+      (lambda (root (updated? #f))
+        (cond
+          (updated? (when preserves? (hash-put! admitted root #t)))
+          ((not (hash-get admitted root))
+            (.call source .validate-shape root)
+            (hash-put! admitted root #t))) root))
     (lambda (root (updated? #f)) (if updated? root (.call source .validate-shape root)))))
 
 ;; Recognize carrier and child membership without constructing normalized wrappers.

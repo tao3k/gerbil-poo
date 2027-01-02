@@ -17,7 +17,7 @@
         ../types/value-diagnostics
         ../types/function-signature
         ../types/class-validation
-        (only-in ../support/base λ nest invalid)
+        (only-in ../support/base λ invalid)
         (only-in ../support/io u8vector<-<-marshal <-u8vector<-unmarshal
            marshal<-u8vector<- unmarshal<-<-u8vector
            marshal-sized16-u8vector unmarshal-sized16-u8vector)

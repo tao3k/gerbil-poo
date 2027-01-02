@@ -128,12 +128,12 @@
 
 ;; Admitted class and method orders have distinct identities.
 (def (clos-position-lookup (values : :list)) => :procedure
-  (def positions (make-table test: eq?))
+  (def positions (make-hash-table-eq))
   (let loop ((remaining values) (position 0))
     (unless (null? remaining)
-      (table-set! positions (car remaining) position)
+      (hash-put! positions (car remaining) position)
       (loop (cdr remaining) (fx+ position 1))))
-  (lambda (value) (table-ref positions value #f)))
+  (lambda (value) (hash-get positions value)))
 
 ;; Both live C4 distances and the published candidate order use this
 ;; lexicographic comparison and retain declaration order on ties.

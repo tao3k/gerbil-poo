@@ -8,9 +8,7 @@
 (defalias λ lambda)
 (defrule (λ-match clauses ...) (match <> clauses ...))
 (defrule (ignore-errors body ...) (with-catch false (lambda () body ...)))
-(defrule (awhen (id test) body ...) (let (id test) (when id body ...)))
 (defrule (until test body ...) (let loop () (unless test body ... (loop))))
-(defrule (hash (key value) ...) (list->hash-table [(cons key value) ...]))
 
 (defsyntax (nest stx)
   (syntax-case stx ()
@@ -71,7 +69,7 @@
    (let-id-rule ((id val)) body ...)))
 
 (defrule (defonce (id) body)
-  (def id (let ((promise (delay body))) (lambda () (force promise)))))
+  (def id (let ((promise (delay-atomic body))) (lambda () (force promise)))))
 
 (def (number-comparer (x : :real) (y : :real)) => :fixnum
   (if (and (fixnum? x) (fixnum? y))

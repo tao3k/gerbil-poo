@@ -24,11 +24,11 @@
   .element?:
     (λ (x)
       (def l (vector-length types))
-      (and (vector? x) (= (vector-length x) l)
-           (let/cc return
-             (for ((i (in-range l)))
-               (unless (element? (vector-ref types i) (vector-ref x i)) (return #f)))
-             #t)))
+      (and (vector? x) (fx= (vector-length x) l)
+           (let loop ((i 0))
+             (or (fx= i l)
+                 (and (element? (vector-ref types i) (vector-ref x i))
+                      (loop (fx+ i 1)))))))
   .sexp<-: (lambda (v) `(vector ,@(vector->list (vector-map2-in-order (lambda (_ t x) (sexp<- t x)) types v))))
   .json<-: (lambda (v) (vector->list (vector-map2-in-order (lambda (_ t x) (json<- t x)) types v)))
   .<-json: (lambda (j) (vector-map2-in-order (lambda (_ t x) (<-json t x)) types (if (list? j) (list->vector j) j)))

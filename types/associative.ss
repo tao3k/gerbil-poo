@@ -4,12 +4,9 @@
   .diagnose: (lambda (value location) (map-shape @ Key Value value location diagnose-value))
   .diagnose-shape: (lambda (value location (check-field diagnose-structure))
                      (map-shape @ Key Value value location check-field))
-  .element?: (lambda (x) (and (hash-table? x)
-                         (let/cc return
-                           (hash-for-each
-                            (lambda (k v) (unless (and (element? Key k) (element? Value v))
-                                       (return #f)))
-                            x) #t)))
+  .element?: (lambda (x)
+               (and (hash-table? x)
+                    (not (hash-find (lambda (k v) (not (and (element? Key k) (element? Value v)))) x))))
   .empty: (make-hash-table)
   .json<-: (lambda (m) (hash-key-value-map (lambda (k v) (cons (string<- Key k) (json<- Value v))) m))
   .<-json: (lambda (j) (hash-key-value-map (lambda (k v) (cons (<-string Key k) (<-json Value v))) j)))

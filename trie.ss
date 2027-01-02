@@ -24,16 +24,6 @@
                        stock-uint-trie-shape? stock-uint-trie-unit-element?
                        %trie-key-iterator %trie-key-iterator::t make-%trie-key-iterator %trie-key-iterator?))
 
-#;(defrule (aver cond msg expr ...)
-  (unless cond
-    (DBG msg expr ...)
-    (with-catch/cont
-     (lambda (_ k)
-       (eprintf "In thread ~a:\n" (thread-name (current-thread)))
-       (display-continuation-backtrace k (current-error-port) #t #t 20 20))
-     (cut error "foo"))
-    (##repl-debug)))
-
 (include "trie/representation.ss")
 
 (include "trie/changes.ss")
