@@ -6,7 +6,7 @@
         (only-in ../mop/prototype Type validate)
         ../object
         (only-in ../support/base require-value)
-        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum.)
+        (only-in ../type List. Tuple. Pair. Union. Or. Maybe. OrFalse. Sum. StructRecord. struct-field-spec-type)
         (only-in ./property/generator with-sources with-generation-check boolean-result))
 
 (export generator-sources
@@ -132,6 +132,8 @@
     ;; selection/normalization still belongs to the original descriptor.
     ((or (memq Union. ancestors) (memq Or. ancestors))
      (carrier 'union (.get descriptor types)))
+    ((memq StructRecord. ancestors)
+     (carrier 'struct-record (map struct-field-spec-type (.get descriptor field-specs))))
     ((memq Maybe. ancestors) (fields 'maybe '(type)))
     ((memq OrFalse. ancestors) (fields 'or-false '(type)))
     (else (as-leaf))))
@@ -171,7 +173,7 @@
             (vector-set! row index
               (case n.kind
                 ((leaf list maybe or-false) 1)
-                ((tuple pair) (and (every identity costs) (min cap (+ 1 (apply + costs)))))
+                ((tuple pair struct-record) (and (every identity costs) (min cap (+ 1 (apply + costs)))))
                 ((union sum) (let (known (filter identity costs)) (and (pair? known) (min cap (+ 1 (apply min known))))))
                 (else #f)))))
         (vector-set! table level row)))

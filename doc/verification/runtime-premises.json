@@ -298,6 +298,36 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "staged-struct-record-and-native-poo-interfaces",
+      "domain": "record-and-interface-alignment",
+      "roots": [
+        "types/associative.ss",
+        "types/gerbil-types.ss",
+        "types/relation.ss",
+        "types/object-contract.ss",
+        "testing/generation-graph.ss",
+        "testing/recursive-generation.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(define-type (Record. @ Class.)",
+        "(define-type (StructRecord. @ ClassType. class-type field-specs constructor sealed)",
+        "(defsyntax (defrecord stx)",
+        "(defsyntax (defrecord-template stx)",
+        "(defsyntax (defrecord-instance stx)",
+        "(interface PooObject",
+        "(interface PooType",
+        "(interface (PooCodec PooType)",
+        "(interface PooLens",
+        "(def (record-subtype? source target (budget 8192)) => :boolean",
+        "(def (record->contract (descriptor : object))",
+        "((memq StructRecord. ancestors)",
+        "((struct-record)"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -323,7 +353,8 @@
             "compile-time-specializer-coverage",
             "smp-locked-caches-and-zero-cc-predicates",
             "continuation-free-table-trie-and-locked-weak-caches",
-            "zero-alloc-hash-iteration-and-continuation-free-certification"
+            "zero-alloc-hash-iteration-and-continuation-free-certification",
+            "staged-struct-record-and-native-poo-interfaces"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -339,7 +370,8 @@
             "g-compile-time-specializer-coverage",
             "g-smp-locked-caches-and-zero-cc-predicates",
             "g-continuation-free-table-trie-and-locked-weak-caches",
-            "g-zero-alloc-hash-iteration-and-continuation-free-certification"
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification",
+            "g-staged-struct-record-and-native-poo-interfaces"
           ]
         },
         {
@@ -358,7 +390,8 @@
             "g-compile-time-specializer-coverage",
             "g-smp-locked-caches-and-zero-cc-predicates",
             "g-continuation-free-table-trie-and-locked-weak-caches",
-            "g-zero-alloc-hash-iteration-and-continuation-free-certification"
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification",
+            "g-staged-struct-record-and-native-poo-interfaces"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

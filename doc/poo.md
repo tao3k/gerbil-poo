@@ -779,3 +779,42 @@ checks.
 
 Omitting the fixed-result live check returned a count for stale support.
 The paired issued-read control refused that result.
+
+## Staged Records, Record Templates, and Native Interfaces
+
+`Record.` extends `Class.` for POO prototype records with per-field pure lenses
+(`.field-lens`), canonical finite row-syntax projection (`.row-syntax` via
+`poo-type->row-syntax`), structural subtyping (`record-subtype?`), and contract
+projection (`record->contract`). `Record` accepts an optional boolean `sealed:`
+policy without colliding with a field declared as `sealed: [Type ...]`.
+
+`StructRecord.` pairs a compiled Gerbil `defstruct` or `defclass` carrier with a
+first-class POO `Type` descriptor (`ClassType.` subtype) carrying precomputed
+slot accessors and mutators, zero-copy validation (`.validate`), structured
+diagnostics (`.diagnose`), JSON/binary/s-expression/tuple codecs, pure
+`struct-copy` field lenses (`.field-lens`), Class-style to Typeclass-style
+object conversion (`.object<-` / `.<-object`), nominal subtyping
+(`nominal-class-subtype?`), finite row subtyping (`record-subtype?`), and native
+property-based test generation (`check-property` / `generator`).
+
+`defrecord` defines the compiled Gerbil carrier (sealed `defstruct` when
+`sealed: #t` with single inheritance, open `defstruct` for single inheritance,
+or `defclass` for multiple inheritance) with conservative static slot type
+annotations alongside the corresponding `<Name>.` `StructRecord.` descriptor
+from a single declaration:
+
+```scheme
+(defrecord Point ((x : UInt) (y : UInt)) sealed: #t)
+(defrecord (Point3D Point) ((z : Integer)) sealed: #t)
+```
+
+`defrecord-template` and `defrecord-instance` build on Gerbil's `deftemplate`
+and `definstance` to specialize parametric staged record families into distinct
+compiled carriers and `StructRecord.` descriptors.
+
+POO objects and type descriptors implement native Gerbil interfaces (`PooObject`,
+`PooType`, `PooCodec`, `PooLens`, exported via `interface-out` from
+`:clan/poo/type`) with extension methods (`valid?`, `gerbil-type`, `json-roundtrip`,
+`update`), allowing typed Gerbil callers to use dotted interface dispatch while
+preserving POO's dynamic prototype semantics and slot-read observation.
+

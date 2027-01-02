@@ -7,9 +7,9 @@
         (prefix-in (only-in ../fun Observation.) fun.)
         (only-in ../object object .o .cc .get .ref .ref/object .slot? .slot?/object .all-slots .all-slots/object .call object::t object?
                  compute-precedence-list!)
-        (only-in ../mop/prototype Type Type. define-type .defgeneric element? validate raise-type-error))
+        (only-in ../mop/prototype Any Type Type. define-type .defgeneric element? validate raise-type-error))
 
-(export ObjectContract. TypeContract. diagnose as-value-contract refine
+(export ObjectContract. TypeContract. diagnose as-value-contract refine record->contract
         checked-issues diagnostic-all diagnostic-then checked-action)
 
 ;; Reject malformed callback results as programming errors, preserving exceptions.
@@ -207,3 +207,23 @@
   (.call fun.Observation. .bind
     (lambda (candidate) (validate descriptor candidate))
     (lambda (checked) (lambda (_candidate) (consume checked)))))
+
+;; Project a Record. or StructRecord. descriptor with required fields into a
+;; first-class ObjectContract. ready for refine, diagnose, and checked-action.
+(def (record->contract (descriptor : object))
+  (validate Type descriptor)
+  (unless (.slot? descriptor 'effective-slots)
+    (error "Record or Class descriptor with effective-slots required" descriptor))
+  (def eff (.get descriptor effective-slots))
+  (def sealed? (and (.slot? descriptor 'sealed) (.get descriptor sealed)))
+  (def fields
+    (foldl (lambda (name acc)
+             (def slot (.ref eff name))
+             (when (and (.slot? slot 'optional) (.get slot optional))
+               (error "ObjectContract requires mandatory fields" name))
+             (.cc acc name (if (.slot? slot 'type) (.get slot type) Any)))
+           (.o) (.all-slots eff)))
+  (.cc ObjectContract.
+       identity: (if (.slot? descriptor 'sexp) (.get descriptor sexp) 'record)
+       responsibilities: fields
+       extra-fields: (if sealed? 'reject 'delegate)))

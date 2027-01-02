@@ -18,12 +18,15 @@
         :clan/poo/support/rationaldict
         :clan/poo/trie
         :clan/poo/type
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads)
         (only-in :clan/poo/mop/methods/combination primary)
         (only-in :clan/poo/graph/scc partition partition-groups)
         (only-in :clan/poo/graph/schedule declaration)
         (only-in :clan/poo/graph/computation need both)
         (only-in :clan/poo/mop/prototype MonomorphicObject)
-        (only-in :clan/poo/types/object-contract ObjectContract. diagnose))
+        (only-in :clan/poo/types/relation record-subtype?)
+        (only-in :clan/poo/testing/type check-property)
+        (only-in :clan/poo/types/object-contract ObjectContract. diagnose refine record->contract))
 
 (export typed-kernel-test)
 
@@ -37,6 +40,69 @@
 ;; Custom nominal template instances verifying v0.19.1 deftemplate/definstance support.
 (definstance PriceDict (RationalDictOf :fixnum))
 (definstance IntOpt (SomeOf :fixnum))
+
+;; Single-source-of-truth staged defrecord definitions (sealed struct, single-inheritance
+;; struct, multi-inheritance class, and parametric defrecord-template/defrecord-instance).
+(defrecord StagedPoint
+  ((x : Integer)
+   (y : Integer)
+   (label : (Nullable String) := #f))
+  sealed: #t)
+
+(defrecord OpenBasePoint
+  ((x : Integer)
+   (y : Integer))
+  sealed: #f)
+
+(defrecord (OpenLabeledPoint OpenBasePoint)
+  ((label : String := "origin"))
+  sealed: #t)
+
+(defrecord LocatedMixin
+  ((host : String))
+  class: #t sealed: #f)
+
+(defrecord NamedMixin
+  ((name : Symbol))
+  class: #t sealed: #f)
+
+(defrecord (ServiceEndpoint LocatedMixin NamedMixin)
+  ((port : UInt := 8080))
+  class: #t sealed: #t)
+
+(defrecord WrappedCallbackRec
+  ((fn : (Function [Integer] [Integer])))
+  sealed: #t)
+
+(defrecord-template {T} BoxedRec
+  ((label : String)
+   (value : T)))
+
+(defrecord-instance IntBoxRec (BoxedRec Integer))
+(defrecord-instance CountBoxRec (BoxedRec Integer))
+(defrecord-instance StrBoxRec (BoxedRec String))
+
+;; Generic compiled helper over the parametric BoxedRec template.
+(def {T} (boxed-rec-value (b : (BoxedRec T))) => T b.value)
+
+;; Typed interface helper exercising compiled vtable dispatch + extension methods.
+(def (interface-roundtrip-codec (codec : PooCodec) val)
+  (list (codec.element? val)
+        (codec.valid? val)
+        (codec.string<- val)
+        (codec.<-string (codec.string<- val))
+        (codec.roundtrip-bytes val)))
+
+(def (interface-object-read (obj : PooObject) (slot : :symbol))
+  (list (obj.slot? slot)
+        (obj.ref slot)
+        (obj.get-or 'absent-slot 99)
+        (obj.all-slots)
+        (obj.revision)
+        (obj.instantiated?)))
+
+(def (interface-lens-bump (lens : PooLens) state)
+  (lens.modify (lambda (n) (+ n 10)) state))
 
 ;; Typed helpers whose compiled call sites select exported v0.19.1 defspecializers.
 (def (typed-object-summary (o : object) (k : :symbol))
@@ -340,4 +406,169 @@
                 (cons 'd (need 'a identity))
                 (cons 'e (need 'd identity)))))
       (def branching-part (partition branching-decl))
-      (check-equal? (partition-groups branching-part) '((a b c) (d) (e))))))
+      (check-equal? (partition-groups branching-part) '((a b c) (d) (e))))
+
+    (test-case "Record., StructRecord., defrecord, inheritance, lenses, and Class/Typeclass round-trip"
+      ;; Enhanced Record. prototype: sealed policy, literal sealed field compatibility, lenses, row syntax.
+      (def OpenRec (Record x: [Integer] y: [Integer]))
+      (def SealedRec (Record x: [UInt] y: [UInt] sealed: #t))
+      (def LiteralSealedFieldRec (Record sealed: [Bool]))
+      (check (record-type? OpenRec) => #t)
+      (check (record-type? SealedRec) => #t)
+      (check (record-type? StagedPoint.) => #t)
+      (check (record-type? String) => #f)
+      (check (element? LiteralSealedFieldRec (.o sealed: #t)) => #t)
+      (check (element? SealedRec (.o x: 1 y: 2 extra: 3)) => #f)
+      (check (element? OpenRec (.o x: 1 y: 2 extra: 3)) => #t)
+      (def rx-lens (.call OpenRec .field-lens 'x))
+      (def ro (.o x: 3 y: 4))
+      (check-equal? (.call rx-lens .get ro) 3)
+      (check-equal? (.call rx-lens .get (.call rx-lens .set 9 ro)) 9)
+      (check-equal? (.@ ro x) 3)
+      (check-exception (.call rx-lens .set "bad" ro) TypeError?)
+      ;; Compiled defrecord: native Gerbil v0.19.1 struct contracts, dotted access, match.
+      (def p (StagedPoint 3 4 #f))
+      (check (StagedPoint? p) => #t)
+      (check-equal? (using (q p : StagedPoint) (list q.x q.y q.label)) '(3 4 #f))
+      (check-equal? (match p ((StagedPoint x y l) (list x y l))) '(3 4 #f))
+      (check-exception (StagedPoint "not-an-int" 4 #f) contract-violation-error?)
+      ;; First-class StructRecord. descriptor: element?, zero-copy validate, diagnostics.
+      (check (element? Type StagedPoint.) => #t)
+      (check-eq? (type-gerbil-descriptor StagedPoint.) StagedPoint::t)
+      (check (element? StagedPoint. p) => #t)
+      (check-eq? (validate StagedPoint. p) p)
+      (check-equal? (diagnose StagedPoint. p '()) '())
+      (check-equal? (length (diagnose StagedPoint. 'not-a-point '(root))) 1)
+      ;; Function-wrapping validate returns a fresh struct-copy without mutating original.
+      (def raw-fn (lambda (n) (+ n 1)))
+      (def cb (WrappedCallbackRec raw-fn))
+      (def cb-checked (validate WrappedCallbackRec. cb))
+      (check (WrappedCallbackRec? cb-checked) => #t)
+      (check (eq? (WrappedCallbackRec-fn cb) raw-fn) => #t)
+      (check-equal? ((WrappedCallbackRec-fn cb-checked) 41) 42)
+      (check-exception ((WrappedCallbackRec-fn cb-checked) "bad") TypeError?)
+      ;; JSON, string, binary marshal/unmarshal, sexp, and tuple round-trips with default omission.
+      (def p-labeled (make-struct-record StagedPoint. x: 10 y: 20 label: "hi"))
+      (def p-default (make-struct-record StagedPoint. x: 10 y: 20))
+      (check-equal? p-default (StagedPoint 10 20 #f))
+      (check-exception (make-struct-record StagedPoint. x: 10) Error?)
+      (check-exception (make-struct-record StagedPoint. x: 10 y: 20 bogus: 1) Error?)
+      (check-equal? (.call StagedPoint. .<-string (.call StagedPoint. .string<- p-labeled)) p-labeled)
+      (check-equal? (.call StagedPoint. .<-string (.call StagedPoint. .string<- p-default)) p-default)
+      (check-equal? (.call StagedPoint. .<-bytes (.call StagedPoint. .bytes<- p-labeled)) p-labeled)
+      (check-equal? (.call StagedPoint. .<-bytes (.call StagedPoint. .bytes<- p-default)) p-default)
+      (check-equal? (.call StagedPoint. .sexp<- p-labeled) '(StagedPoint 10 20 "hi"))
+      (check-equal? (.call StagedPoint. .<-tuple (.call StagedPoint. .tuple<- p-labeled)) p-labeled)
+      ;; Class-style <-> Typeclass-style bidirectional projection (.object<- / .<-object).
+      (def p-obj (.call StagedPoint. .object<- p-labeled))
+      (check (object? p-obj) => #t)
+      (check-equal? (.@ p-obj x) 10)
+      (check-equal? (.@ p-obj label) "hi")
+      (check-equal? (.call StagedPoint. .<-object p-obj) p-labeled)
+      (check-equal? (.call StagedPoint. .<-object (.o x: 5 y: 6)) (StagedPoint 5 6 #f))
+      (check-exception (.call StagedPoint. .<-object (.o x: 5)) TypeError?)
+      ;; Pure functional struct-copy Lens laws (GetPut, PutGet, PutPut).
+      (def sx-lens (.call StagedPoint. .field-lens 'x))
+      (def p-updated (.call sx-lens .set 77 p-labeled))
+      (check-equal? (.call sx-lens .get p-updated) 77)
+      (check-equal? (.call sx-lens .get p-labeled) 10)
+      (check-equal? (.call sx-lens .set (.call sx-lens .get p-labeled) p-labeled) p-labeled)
+      (check-equal? (.call sx-lens .set 99 (.call sx-lens .set 77 p-labeled))
+                    (.call sx-lens .set 99 p-labeled))
+      (check-exception (.call sx-lens .set "bad" p-labeled) TypeError?)
+      ;; Single-inheritance defrecord struct + multi-inheritance defrecord class.
+      (def lp (OpenLabeledPoint 1 2 "north"))
+      (check (OpenBasePoint? lp) => #t)
+      (check (OpenLabeledPoint? lp) => #t)
+      (check (element? OpenLabeledPoint. lp) => #t)
+      (check-equal? (.call OpenLabeledPoint. .<-bytes (.call OpenLabeledPoint. .bytes<- lp)) lp)
+      (check-equal? (.call OpenLabeledPoint. .<-object (.o x: 3 y: 4))
+                    (OpenLabeledPoint 3 4 "origin"))
+      (def ep (make-struct-record ServiceEndpoint. host: "localhost" name: 'api))
+      (check (LocatedMixin? ep) => #t)
+      (check (NamedMixin? ep) => #t)
+      (check (ServiceEndpoint? ep) => #t)
+      (check (element? ServiceEndpoint. ep) => #t)
+      (check-equal? (.call ServiceEndpoint. .<-string (.call ServiceEndpoint. .string<- ep)) ep)
+      (check-equal? (.call ServiceEndpoint. .<-bytes (.call ServiceEndpoint. .bytes<- ep)) ep)
+      ;; Parametric defrecord-template & defrecord-instance nominal isolation + generics.
+      (def ib (IntBoxRec "count" 42))
+      (def cb2 (CountBoxRec "total" 42))
+      (def sb (StrBoxRec "msg" "ok"))
+      (check (IntBoxRec? ib) => #t)
+      (check (CountBoxRec? ib) => #f)
+      (check (BoxedRec::instance? ib) => #t)
+      (check (BoxedRec::instance? sb) => #t)
+      (check-equal? (boxed-rec-value ib) 42)
+      (check-equal? (boxed-rec-value cb2) 42)
+      (check-equal? (boxed-rec-value sb) "ok")
+      (check-exception (IntBoxRec "count" "bad") contract-violation-error?)
+      (check (element? IntBoxRec. ib) => #t)
+      (check (element? CountBoxRec. ib) => #f)
+      (check-equal? (.call IntBoxRec. .<-bytes (.call IntBoxRec. .bytes<- ib)) ib)
+      (check-equal? (.call StrBoxRec. .<-string (.call StrBoxRec. .string<- sb)) sb))
+
+    (test-case "native Gerbil v0.19.1 interfaces, row subtyping, contracts, and StructRecord PBT"
+      ;; Native PooObject interface + extension methods + slot-read observation parity.
+      (def sample-obj (.o a: 10 b: 20))
+      (defvalues (iface-res reads)
+        (%call-with-recorded-slot-reads
+          (lambda () (interface-object-read sample-obj 'a))))
+      (check-equal? iface-res (list #t 10 99 '(a b) 0 #t))
+      (check (pair? reads) => #t)
+      (def obj-view (PooObject sample-obj))
+      (check-equal? (PooObject-alist obj-view) '((a . 10) (b . 20)))
+      ;; Native PooType + PooCodec interfaces + extension methods.
+      (def p (StagedPoint 5 8 "tag"))
+      (def codec-res (interface-roundtrip-codec StagedPoint. p))
+      (check-equal? (list-ref codec-res 0) #t)
+      (check-equal? (list-ref codec-res 1) #t)
+      (check-equal? (list-ref codec-res 3) p)
+      (check-equal? (list-ref codec-res 4) p)
+      (def pt-type (PooType StagedPoint.))
+      (check-eq? (PooType-gerbil-type pt-type) StagedPoint::t)
+      (check ((PooType-predicate pt-type) p) => #t)
+      (check-eq? ((PooType-validator pt-type) p) p)
+      ;; Native PooLens interface + modify + compose-lens.
+      (def x-lens (.call StagedPoint. .field-lens 'x))
+      (check-equal? (StagedPoint-x (interface-lens-bump x-lens p)) 15)
+      (def outer-rec (Record point: [StagedPoint.]))
+      (def composed-lens (PooLens-compose-lens (PooLens (.call outer-rec .field-lens 'point)) (PooLens x-lens)))
+      (def wrapped-obj (.o point: p))
+      (check-equal? (PooLens-get composed-lens wrapped-obj) 5)
+      (check-equal? (StagedPoint-x (.@ (PooLens-set composed-lens 33 wrapped-obj) point)) 33)
+      ;; Row subtyping across Record. and compiled StructRecord. + nominal subclass checks.
+      (def OpenXY (Record x: [Integer] y: [Integer]))
+      (def ClosedXY (Record x: [UInt] y: [UInt] sealed: #t))
+      (def WideXYZ (Record x: [UInt] y: [UInt] z: [String]))
+      (check (record-subtype? ClosedXY OpenXY) => #t)
+      (check (record-subtype? WideXYZ OpenXY) => #t)
+      (check (record-subtype? OpenXY ClosedXY) => #f)
+      (check (record-subtype? OpenLabeledPoint. OpenBasePoint.) => #t)
+      (check (record-subtype? OpenBasePoint. OpenLabeledPoint.) => #f)
+      (check (nominal-class-subtype? OpenLabeledPoint. OpenBasePoint.) => #t)
+      (check (nominal-class-subtype? ServiceEndpoint. LocatedMixin.) => #t)
+      (check (nominal-class-subtype? StagedPoint. OpenBasePoint.) => #f)
+      ;; record->contract projection into ObjectContract. + refine.
+      (def pt-contract
+        (refine (record->contract StagedPoint.)
+                (lambda (candidate location)
+                  (if (>= (.@ candidate x) 0) '()
+                    [(.o kind: 'negative-x path: (append location '(x)))]))))
+      (check-equal? (diagnose pt-contract (.call StagedPoint. .object<- (StagedPoint 3 4 #f)) '()) '())
+      (check-equal? (length (diagnose pt-contract (.call StagedPoint. .object<- (StagedPoint -1 4 #f)) '())) 1)
+      ;; Automatic PBT check-property directly on compiled defrecord (StructRecord.).
+      (def prop-ok
+        (check-property StagedPoint.
+          (lambda (pt)
+            (and (StagedPoint? pt)
+                 (equal? (.call StagedPoint. .<-bytes (.call StagedPoint. .bytes<- pt)) pt)))
+          seed: 17 cases: 12 size: 8))
+      (check-eq? (.@ prop-ok status) 'passed)
+      (def prop-fail
+        (check-property OpenBasePoint.
+          (lambda (pt) (not (> (OpenBasePoint-x pt) 0)))
+          seed: 17 cases: 30 size: 10 shrink-budget: 50))
+      (check-eq? (.@ prop-fail status) 'failed)
+      (check (OpenBasePoint? (.@ prop-fail counterexample)) => #t)
+      (check-equal? (OpenBasePoint-x (.@ prop-fail counterexample)) 1))))

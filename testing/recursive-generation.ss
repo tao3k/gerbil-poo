@@ -1,6 +1,7 @@
 ;;; -*- Gerbil -*-
 ;;; Guarded finite data generation through the existing recursive Interaction.
-(import :std/error
+(import (only-in :gerbil/runtime/mop class-instance?)
+        :std/error
         :std/iter
         (only-in :std/list/list map-in-order)
         (only-in ../mop/prototype Any element?)
@@ -39,6 +40,9 @@
          (.has? value value) (eq? (core.with-sources [] (.get value value)) payload))
          (error "Sum constructor must preserve tag and payload"))
        value))
+    ((struct-record)
+     (core.with-sources []
+       ((.get (node-descriptor node) .<-tuple-list) children)))
     ((maybe) (if (null? children) (void) (car children)))
     ((or-false) (and (pair? children) (car children)))))
 ;; Combine one concrete constructor with already finite child derivations.
@@ -190,6 +194,10 @@
               ((list) (list-carrier value available))
               ((tuple) (and (vector? value) (= (vector-length value) (length ids)) (vector->list value)))
               ((pair) (and (pair? value) (list (car value) (cdr value))))
+              ((struct-record)
+               (let (desc (node-descriptor node))
+                 (and (class-instance? (.get desc class-type) value)
+                      (core.with-sources [] ((.get desc .tuple-list<-) value)))))
               ((maybe) (if (void? value) [] (list value)))
               ((or-false) (if value (list value) []))))
           (if (not values) (recursive.value (make-answer #f available))
