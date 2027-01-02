@@ -1,5 +1,5 @@
 ;;; Generic finite model traces. Domains supply admission and normalization.
-(import :std/error :std/iter (only-in ./generator data-list-shrinks finite-shrink-children with-sources with-generation-check)
+(import :std/error :std/iter :std/interface (only-in ./generator data-list-shrinks finite-shrink-children with-sources with-generation-check)
         (prefix-in (only-in ./generator make-generator make-sample sample-sequence sample-children sample-value) core.))
 
 (export make-model model? make-system system? valid-trace? repair-trace shrink-trace trace-generator draw-trace check-trace
@@ -77,9 +77,35 @@
 ;; The runner alone decides domain admission, strict descent, falsity and budgets.
 (def (shrink-trace (model : reference) commands (shrink : :procedure))
   (map (cut repair-trace model <>) (data-list-shrinks commands shrink 0)))
+;; Sealed lazy iterators for trace shrinking (zero coroutine overhead).
+(defstruct %list-map-iterator ((tail :- :list) (transform :- :procedure)) final: #t)
+(implement Iterator %list-map-iterator
+  (next! (lambda (self)
+    (using (self :- %list-map-iterator)
+      (let ((rest self.tail))
+        (if (null? rest) #!eof
+          (begin
+            (set! self.tail (cdr rest))
+            (self.transform (car rest)))))))))
+(seal-class! %list-map-iterator::t)
+(defstruct %lazy-map-iterator
+  ((open :- :procedure) (transform :- :procedure) (inner :- (Maybe Iterator)))
+  final: #t)
+(implement Iterator %lazy-map-iterator
+  (next! (lambda (self)
+    (using (self :- %lazy-map-iterator)
+      (let ((it (or self.inner
+                    (let ((opened (iter (self.open))))
+                      (set! self.inner opened)
+                      opened))))
+        (using (it :- Iterator)
+          (let ((val (it.next!)))
+            (if (eq? val #!eof) #!eof (self.transform val)))))))))
+(seal-class! %lazy-map-iterator::t)
+
 ;; Exact natural limits exclude the iterator's valid reverse/fractional ranges.
 ;; This predicate is a contract on configuration, not on generated commands.
-(def (trace-limit? value) => :boolean (if (and (exact-integer? value) (>= value 0)) #t #f))
+(def (trace-limit? value) => :boolean (and (exact-integer? value) (>= value 0)))
 ;; Gerbil contracts admit the entire configuration before model initialization.
 ;; Two-value drawing and the existing state fold retain their order and causes;
 ;; zero cap still initializes once but invokes no draw/command callback.
@@ -103,16 +129,16 @@
 (def (trace-command command (shrink :- :procedure))
   (core.make-sample command (lambda ()
     (let (owned (finite-shrink-children shrink command))
-      (in-coroutine (lambda (yield)
-        (for (candidate owned)
-          (yield (core.make-sample candidate (lambda () []))))))))))
+      (Iterator (%list-map-iterator owned
+        (lambda (candidate) (core.make-sample candidate (lambda () [])))))))))
 ;; Share sequence structural/coordinate order, without repairing an unused root
 ;; or constructing every repaired candidate before the first budgeted pull.
 (def (trace-neighborhood (model :- reference) (commands :- :list) (shrink :- :procedure))
   (def root (core.sample-sequence (map (cut trace-command <> shrink) commands)))
-  (in-coroutine (lambda (yield)
-    (for (candidate ((core.sample-children root)))
-      (yield (repair-trace model (core.sample-value candidate)))))))
+  (Iterator (%lazy-map-iterator
+    (lambda () ((core.sample-children root)))
+    (lambda (candidate) (repair-trace model (core.sample-value candidate)))
+    #f)))
 
 ;; The ordinary generator owns lazy iteration, provenance and restart from each
 ;; confirmed repaired value. The runner's existing proposal budget stops demand;

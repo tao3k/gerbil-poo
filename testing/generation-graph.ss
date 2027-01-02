@@ -32,9 +32,9 @@
 ;; All controlled limits carry the original operation/resource tag.
 (def (refuse-generation (kind : :symbol)) (raise (GenerationRefusal "generation limit" irritants: [kind])))
 ;; Graph nodes contain stable integer edges; no recursive value is used as a hash key.
-(defstruct node (descriptor kind children sampler branches) final: #t)
+(defstruct node (descriptor (kind :- :symbol) (children :- :list) sampler (branches :- :list)) final: #t)
 ;; Graph discovery captures every descriptor and explicit sampler dependency.
-(defstruct graph (nodes sources costs stamps) final: #t)
+(defstruct graph ((nodes :- :vector) (sources :- :list) (costs :- :vector) (stamps :- :list)) final: #t)
 
 ;; Discovery and evaluation share the same epoch and opaque-sampler admission.
 ;; Callers prepare the sampler spine once; checking never rebuilds a node list.

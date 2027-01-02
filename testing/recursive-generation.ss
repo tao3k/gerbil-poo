@@ -13,9 +13,12 @@
 (export recursive-generator)
 ;; Immutable finite derivations retain the selected Union branch and normalized
 ;; scalar weight. They are private evidence, not user-injected source receipts.
-(defstruct derivation (node value children weight count sample tag) final: #t)
+(defstruct derivation
+  ((node :- :fixnum) value (children :- :list) (weight :- :integer)
+   (count :- :integer) sample tag)
+  final: #t)
 ;; Remaining visit quota flows through every sibling and failed alternative.
-(defstruct answer (value remaining) final: #t)
+(defstruct answer (value (remaining :- :integer)) final: #t)
 
 ;; A local deterministic source makes each request replayable from its explicit
 ;; seed. Choices/seeds are fully consumed before a continuation is returned.

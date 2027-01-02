@@ -175,7 +175,7 @@
         (loop (cdr children) (cdr vals) (cons (car vals) before))))))
 ;; Identity sharing retains first-observation stamps. Product and Map factories
 ;; use the same standard hash policy; rediscovery never refreshes old authority.
-(def (retain-source-stamps! (ledger :~ hash-table?) (stamps : :list))
+(def (retain-source-stamps! (ledger :- (Table :t :t)) (stamps : :list))
   (delete-duplicates/hash stamps table: ledger key: car from-end?: #t))
 ;; Products share draw/shrink/measure composition for tuples, pairs and call rows.
 (def (product-generator descriptor (children : :list) (unpack : :procedure) (pack : :procedure))
@@ -600,14 +600,14 @@
 
 ;; Pure argument contracts precede all computed report metadata. The same owner
 ;; reaches confirmation, encoding and delivery via the existing codec protocol.
-(def (write-counterexample (report : object) (codec :~ replay.codec?) (port :~ output-port?))
+(def (write-counterexample (report : object) (codec :~ replay.codec?) (port :~ output-port? :- :port))
   (call-with-replay-execution report
     (lambda () (unless (.get report replayable?) (error "property report has no replayable generator")))
     (lambda (execution _sources _sampler current)
       (replay.write-counterexample execution codec port current?: current))))
 ;; Reuse the sampler's bounded domain without drawing or opening a new runner.
 ;; Application codecs reconstruct ordinary validated Record/Function carriers.
-(def (read-counterexample (sampler : object) (codec :~ replay.codec?) (port :~ input-port?)
+(def (read-counterexample (sampler : object) (codec :~ replay.codec?) (port :~ input-port? :- :port)
                           (property : :procedure) policy: (policy :~ testing.policy? := (testing.make-policy)))
   (def sources (snapshot sampler []))
   (replay.read-counterexample codec port (property-specification sampler sources) property policy: policy))
@@ -741,7 +741,7 @@
 ;; Only the bounded command spine is specialized, not the generation framework.
 ;; Pure configuration contracts precede computed model metadata and snapshots.
 (def (trace-generator command-type model
-                      steps: (steps :~ (lambda (n) (and (fixnum? n) (<= 0 n 65536))) := 64)
+                      steps: (steps :~ (in-range-inclusive? 0 65536) :- :fixnum := 64)
                       dependencies: (dependencies : :list := []))
   (def source model)
   ;; Capture owner identities before metadata can mutate the caller's spine;

@@ -51,16 +51,16 @@
   (boolean-result ((trial-policy-precondition policy) value) "precondition must return a boolean"))
 ;; Count one classification at most once per root; diagnostics and checks use
 ;; separate count tables, so an inspection can never satisfy property coverage.
-(def (classify-labels! (classify :- :procedure) value (counts :~ hash-table?))
+(def (classify-labels! (classify :- :procedure) value (counts :- (Table :t :t)))
   (def labels (classify value))
   (unless (and (list? labels) (every symbol? labels)) (error "labels must be a list of symbols"))
   (for (label (delete-duplicates/hash labels))
     (hash-put! counts label (1+ (hash-ref counts label 0)))))
 ;; Shrink candidates never contribute effective-trial coverage.
-(def (classify-trial! (policy :- trial-policy) value (counts :~ hash-table?))
+(def (classify-trial! (policy :- trial-policy) value (counts :- (Table :t :t)))
   (classify-labels! policy.labels value counts))
 ;; Threshold failure is an inconclusive coverage report, never a false property.
-(def (covered? (policy :- trial-policy) (counts :~ hash-table?)) => :boolean
+(def (covered? (policy :- trial-policy) (counts :- (Table :t :t))) => :boolean
   (if (every (lambda (entry) (>= (hash-ref counts (car entry) 0) (cdr entry)))
         policy.required)
     #t #f))
@@ -266,7 +266,7 @@
             (if (generation-exhausted? cause) 'exhausted (classify cause))))))))
 ;; Both execution owners retain the precise visited leaves, including rejected
 ;; proposals. Identity deduplication preserves the existing source-check order.
-(def (observe-sources tree (seen :~ hash-table?) (sources :- :list))
+(def (observe-sources tree (seen :- (Table :t :t)) (sources :- :list))
   (foldl (lambda (source sources)
     (if (hash-key? seen source) sources
       (begin (hash-put! seen source #t) (cons source sources)))) sources (proposal-sources tree)))

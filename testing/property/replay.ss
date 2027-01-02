@@ -81,7 +81,7 @@
 ;; The port boundary is not a transaction: an I/O failure may leave partial bytes.
 ;; Explicit invocation authority joins existing per-stage checks without becoming
 ;; codec identity, serialized data or a persistent owner on another report.
-(def (write-counterexample (report :~ report?) (codec : replay-codec) (port :~ output-port?)
+(def (write-counterexample (report :~ report?) (codec : replay-codec) (port :~ output-port? :- :port)
                           current?: (guard : :procedure := (lambda () #t)))
   (unless (eq? (report-status report) 'failed) (error "failed property report required"))
   (def (current) (and (live? guard) (report-current? report)))
@@ -98,7 +98,7 @@
 ;; Source preflight precedes reading. Identity admission precedes decoding or
 ;; property callbacks; each later stage retains its own currentness boundary.
 ;; Argument contracts reject malformed requests before reading or decoding.
-(def (read-counterexample (codec : replay-codec) (port :~ input-port?)
+(def (read-counterexample (codec : replay-codec) (port :~ input-port? :- :port)
                           (specification :~ specification?) (property : :procedure)
                           policy: (policy :~ policy? := (make-policy)))
   ;; Reject stale preparation before consuming a caller-owned input. A read or
