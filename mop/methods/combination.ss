@@ -23,13 +23,14 @@
 ;; Contribution prototype; registration validates the admitted qualifier set.
 (define-type (Contribution. @ [] qualifier body) .type: Contribution)
 ;; Evidence stores only a revision and symbol, never its weak key or body closure.
-(defstruct contribution-evidence (revision qualifier) final: #t)
+(defstruct contribution-evidence ((revision :- :integer) (qualifier :- :symbol)) final: #t)
 ;; Default constructor/Type revisions identify the known constant-slot protocol.
 (def contribution-constructor-revision (object-revision Contribution.))
 ;; Type protocol edits disable evidence reuse and retain current Type validation.
 (def contribution-type-revision (object-revision Contribution))
 ;; Weak keys let discarded contribution graphs and callback cycles be collected.
-(def contribution-evidence-table (make-hash-table test: eq? weak-keys: #t))
+(def contribution-evidence-table
+  (make-hash-table-eq weak-keys: #t lock: (make-mutex 'contribution-evidence-table)))
 ;; Reuse only constructor evidence with an unchanged Type and receiver revision.
 ;; Grouping and bodies are still evaluated by the ordinary current interpreter.
 (def (registered-contribution value) => (Maybe contribution-evidence)

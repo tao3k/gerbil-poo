@@ -16,7 +16,13 @@
         (only-in :clan/poo/support/json string<-json json<-string)
         :clan/poo/support/option
         :clan/poo/support/rationaldict
+        :clan/poo/trie
         :clan/poo/type
+        (only-in :clan/poo/mop/methods/combination primary)
+        (only-in :clan/poo/graph/scc partition partition-groups)
+        (only-in :clan/poo/graph/schedule declaration)
+        (only-in :clan/poo/graph/computation need both)
+        (only-in :clan/poo/mop/prototype MonomorphicObject)
         (only-in :clan/poo/types/object-contract ObjectContract. diagnose))
 
 (export typed-kernel-test)
@@ -270,4 +276,68 @@
       (def decoded (json<-string encoded))
       (check (hash-table? decoded) => #t)
       (check-equal? (hash-ref decoded "a") 2)
-      (check-equal? (hash-ref decoded "z") 1))))
+      (check-equal? (hash-ref decoded "z") 1))
+
+    (test-case "continuation-free table/trie lookups, structural removal, locked weak caches, and scc backward pass"
+      ;; Sentinel-backed .key? and .ref/opt preserve stored #f and reject absent keys.
+      (def BoolTrie (SimpleTrie UInt Bool))
+      (def t0 (.@ BoolTrie .empty))
+      (check (.call BoolTrie .key? t0 0) => #f)
+      (check (.call BoolTrie .ref/opt t0 0) => #f)
+      (check-equal? (.call BoolTrie .ref t0 99 (lambda () 'missing)) 'missing)
+      (def t1 (.call BoolTrie .acons 5 #f (.call BoolTrie .acons 1 #t t0)))
+      (check (.call BoolTrie .key? t1 5) => #t)
+      (check-equal? (.call BoolTrie .ref/opt t1 5) (some #f))
+      (check (.call BoolTrie .key? t1 1) => #t)
+      (check-equal? (.call BoolTrie .ref/opt t1 1) (some #t))
+      (check (.call BoolTrie .key? t1 7) => #f)
+      (check (.call BoolTrie .ref/opt t1 7) => #f)
+      (check-equal? (.call BoolTrie .ref t1 1024 (lambda () 'missing)) 'missing)
+      ;; Removing an absent key preserves exact structural identity of the trie root.
+      (def t1-same (.call BoolTrie .remove t1 7))
+      (check-eq? t1-same t1)
+      ;; Removing a present key removes only that key.
+      (def t2 (.call BoolTrie .remove t1 5))
+      (check (.call BoolTrie .key? t2 5) => #f)
+      (check-equal? (.call BoolTrie .ref/opt t2 1) (some #t))
+      ;; Locked contribution evidence cache + function issuance cache idempotence.
+      (def c (primary (lambda (_next x) x)))
+      (check-equal? (.@ c qualifier) 'primary)
+      (def FnT (Function [Integer] [Integer]))
+      (def wrapped (validate FnT (lambda (x) (+ x 1))))
+      (check-eq? (validate FnT wrapped) wrapped)
+      (check-equal? (wrapped 41) 42)
+      ;; Continuation-free sparse-ordinal-backward on both sparse and hub-spilled graphs.
+      (def sparse-decl
+        (declaration '(a b c d)
+          (list (cons 'a (need 'b identity))
+                (cons 'b (need 'a identity))
+                (cons 'c (need 'b identity))
+                (cons 'd (need 'c identity)))))
+      (def sparse-part (partition sparse-decl))
+      (check-equal? (partition-groups sparse-part) '((a b) (c) (d))))
+
+    (test-case "zero-alloc hash iteration, continuation-free SCC certification, and MonomorphicObject JSON round-trip"
+      ;; MonomorphicObject .json<- and .<-json avoid intermediate alist/hash->list allocations.
+      (def IntMapObj (MonomorphicObject Integer))
+      (def obj (.o a: 10 b: 20))
+      (def encoded (.call IntMapObj .json<- obj))
+      (check (hash-table? encoded) => #t)
+      (check-equal? (hash-ref encoded 'a) 10)
+      (check-equal? (hash-ref encoded 'b) 20)
+      (def decoded (.call IntMapObj .<-json (hash ("x" 7) ("y" 9))))
+      (check-equal? (.@ decoded x) 7)
+      (check-equal? (.@ decoded y) 9)
+      ;; Sum sexp construction via append-map preserves exact keyword-type order.
+      (def TagSum (Sum ok: Integer err: String))
+      (check-equal? (.@ TagSum sexp) '(Sum ok: Integer err: String))
+      ;; Branching multi-node SCC exercises continuation-free certify-ordinal-return.
+      (def branching-decl
+        (declaration '(a b c d e)
+          (list (cons 'a (both (need 'b identity) (need 'c identity) cons))
+                (cons 'b (both (need 'c identity) (need 'a identity) cons))
+                (cons 'c (both (need 'a identity) (need 'b identity) cons))
+                (cons 'd (need 'a identity))
+                (cons 'e (need 'd identity)))))
+      (def branching-part (partition branching-decl))
+      (check-equal? (partition-groups branching-part) '((a b c) (d) (e))))))

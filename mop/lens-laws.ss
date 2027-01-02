@@ -1,5 +1,7 @@
 ;;; Executable finite-domain get-put, put-get and put-put controls for Gerbil lenses.
-(import :std/iter ../object ./prototype
+(import :std/iter
+        (only-in :std/list/list append-map)
+        ../object ./prototype
         (only-in ../types/class-validation required-slots?))
 
 (export check-lens-laws lens-check lens-check? lens-check-focus run-lens-check with-lens-checks
@@ -66,7 +68,7 @@
     (error "stale or invalid lens checks"))
   (using (checks :- :list)
     (parameterize ((active-object-constructions
-        (append (apply append (map law-check-sources checks)) (active-object-constructions))))
+        (append (append-map law-check-sources checks) (active-object-constructions))))
       (action))))
 (def (%watch-lens-sources (checks : :list) (witness : object)) => :boolean
   (for (check checks)

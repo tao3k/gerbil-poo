@@ -1,7 +1,7 @@
 ;;; Declarative correlated indexes over the existing persistent table protocol.
 
 ;; The first duplicate retains the declaration and both competing primary owners.
-(defstruct table-index-conflict (name key existing incoming) final: #t)
+(defstruct table-index-conflict ((name :- :symbol) key existing incoming) final: #t)
 ;; Prepared immutable recipes retain the declared backend and pure projection.
 (defstruct %table-index
   ((name :- :symbol) table keys (project :- :procedure) (unique? :- :boolean) buckets groups)

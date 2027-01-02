@@ -1,7 +1,7 @@
 ;;; -*- Gerbil -*-
 ;;; Function call generation shares structural selection with runtime wrapping.
 (import :std/struct/lru
-        (only-in :std/list/list map-in-order delete-duplicates/hash)
+        (only-in :std/list/list append-map map-in-order delete-duplicates/hash)
         ../mop/prototype
         ../object
         (only-in ../support/base defonce)
@@ -80,11 +80,11 @@
     (def signatures (inputs function 'signatures))
     ;; Preserve the existing early keyword-mode pass and metadata read order.
     (def keyword-mode (keyword-mode? signatures (lambda (owner _name) (keywords owner))))
-    (def types (delete-duplicates/hash (apply append (map-in-order (lambda (signature)
+    (def types (delete-duplicates/hash (append-map (lambda (signature)
       (let* ((required (inputs signature 'inputs)) (optional (inputs signature 'optional))
              (keys (keywords signature)) (rest (source signature 'rest)))
         (append required optional (map cdr keys)
-          (if rest (list (source signature 'rest)) [])))) signatures))))
+          (if rest (list (source signature 'rest)) [])))) signatures)))
     ;; One retained observer protects every later shape/cache/promise operation.
     ;; It closes over the completed epoch list, never over a mutable registry.
     (def guard (source-guard stamps))

@@ -7,7 +7,7 @@
 
 (import (for-syntax :gerbil/expander
                     ./declaration-ir
-                    (only-in :std/list/list filter-map find iota))
+                    (only-in :std/list/list append-map filter-map find iota))
         :std/stxparam
         (only-in ./generic-syntax .defgeneric .defmethod .generic-object
                  clos-generic-binding-identifier lower-optional-bindings lower-key-bindings)
@@ -144,7 +144,7 @@
            (documentation (or documentation #'#f))
            (metaclass (or metaclass #'(quote standard-class)))
            ((accessor-definition ...)
-            (apply append (map lower-standard-accessor-definitions slots)))
+            (append-map lower-standard-accessor-definitions slots))
            ((accessor-effect ...)
             (map (lambda (slot) (lower-clos-slot-accessors name slot)) slots)))
         (syntax/loc source

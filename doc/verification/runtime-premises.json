@@ -240,6 +240,64 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "continuation-free-table-trie-and-locked-weak-caches",
+      "domain": "smp-and-zero-cc",
+      "roots": [
+        "mop/methods/combination.ss",
+        "types/function-signature.ss",
+        "table/protocol.ss",
+        "trie/protocol.ss",
+        "graph/scc.ss",
+        "mop/clos/objects.ss",
+        "mop/clos/instance-state.ss",
+        "mop/clos/lifecycle.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(make-hash-table-eq weak-keys: #t lock: (make-mutex 'contribution-evidence-table))",
+        "(make-hash-table-eq weak-keys: #t lock: (make-mutex 'function-issuances))",
+        "(def %absent-table-value (gensym 'absent-table-value))",
+        "(def (%return-absent-table-value . _) %absent-table-value)",
+        "(not (eq? (.ref t key %return-absent-table-value) %absent-table-value))",
+        "(if (eq? next right) t (.make-branch h left next))",
+        "(if (eq? next child) t (.make-skip h bits-height bits next))",
+        "(def (sparse-ordinal-backward (keys :- :vector) (offsets :- :u32vector) (targets :- :u32vector))",
+        "(let (generic-source (hash-get registry key))",
+        "(let (cell (hash-get (.ref state 'storage) slot-name))",
+        "(hash-get (.ref state 'storage) (.ref slot 'identity))"
+      ]
+    },
+    {
+      "extends": "scheme-blocking",
+      "name": "zero-alloc-hash-iteration-and-continuation-free-certification",
+      "domain": "zero-alloc-and-zero-cc",
+      "roots": [
+        "graph/scc.ss",
+        "recursive/validation.ss",
+        "mop/prototype.ss",
+        "testing/type.ss",
+        "graph/closure.ss",
+        "table/delta.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def (certify-ordinal-return (index :- compact-graph) choices ranks sizes (marks :- :u8vector) (span-groups #f)) => :boolean",
+        "(hash-for-each (lambda (id _) (u8vector-set! marks id 1)) sparse)",
+        "(for (provider (in-hash-keys buckets))",
+        "(for (consumer (in-hash-keys removed))",
+        "(when (hash-find (lambda (k _) (not (hash-key? sources k))) types)",
+        "(hash-for-each (lambda (_ node) (seal-object! node)) nodes)",
+        "(append-map node-spec-watches specifications)",
+        "(hash-for-each (lambda (s v) (emit (cons (make-symbol s) (<-json type v)))) j)",
+        "(def prep-failure #f)",
+        "(vector-set! counts index (fx+ (vector-ref counts index) amount))",
+        "(append-map table-delta-changes captured)"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -263,7 +321,9 @@
             "packed-rows-direction-fixnum",
             "parametric-template-nominal-preservation",
             "compile-time-specializer-coverage",
-            "smp-locked-caches-and-zero-cc-predicates"
+            "smp-locked-caches-and-zero-cc-predicates",
+            "continuation-free-table-trie-and-locked-weak-caches",
+            "zero-alloc-hash-iteration-and-continuation-free-certification"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -277,7 +337,9 @@
             "g-packed-rows-direction-fixnum",
             "g-parametric-template-nominal-preservation",
             "g-compile-time-specializer-coverage",
-            "g-smp-locked-caches-and-zero-cc-predicates"
+            "g-smp-locked-caches-and-zero-cc-predicates",
+            "g-continuation-free-table-trie-and-locked-weak-caches",
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification"
           ]
         },
         {
@@ -294,7 +356,9 @@
             "g-packed-rows-direction-fixnum",
             "g-parametric-template-nominal-preservation",
             "g-compile-time-specializer-coverage",
-            "g-smp-locked-caches-and-zero-cc-predicates"
+            "g-smp-locked-caches-and-zero-cc-predicates",
+            "g-continuation-free-table-trie-and-locked-weak-caches",
+            "g-zero-alloc-hash-iteration-and-continuation-free-certification"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

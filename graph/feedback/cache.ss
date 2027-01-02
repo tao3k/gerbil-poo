@@ -11,7 +11,7 @@
         %start-feedback-guard %revise-feedback-guard %feedback-guard-current! %admit-guarded-feedback-cache)
 ;; Only successful whole-raw closure plus every component residual creates a group.
 ;; Registered sources and immutable receipt data remain part of the reuse premise.
-(defstruct group (prepared closed checks) final: #t)
+(defstruct group (prepared closed (checks :- :list)) final: #t)
 ;; Recognize a whole feedback group; arbitrary cached values cannot substitute for it.
 (defalias feedback-group? group?)
 ;; Build one atomic feedback group using the existing Reader and explicit seed.

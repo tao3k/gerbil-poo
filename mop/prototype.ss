@@ -252,8 +252,14 @@
   .gerbil-type: object::t
   .element?: (cut monomorphic-object? type <>)
   .sexp<-: (lambda (x) `(.o ,@(append-map (match <> ([s . v] [(make-keyword s) (sexp<- type v)])) (.alist x))))
-  .json<-: (lambda (x) (list->hash-table (map (match <> ([s . v] (cons s (json<- type v)))) (.alist x))))
-  .<-json: (lambda (j) (object<-alist (map (match <> ([s . v] (cons (make-symbol s) (<-json type v)))) (hash->list j)))))
+  .json<-: (lambda (x)
+             (let (h (make-hash-table))
+               (for-each (match <> ([s . v] (hash-put! h s (json<- type v)))) (.alist x))
+               h))
+  .<-json: (lambda (j)
+             (object<-alist
+               (with-list-builder (emit)
+                 (hash-for-each (lambda (s v) (emit (cons (make-symbol s) (<-json type v)))) j)))))
 
 (def (MonomorphicObject (type : object)) {(:: @ MonomorphicObject.) type
                                           sexp: `(MonomorphicObject ,(.@ type sexp))})

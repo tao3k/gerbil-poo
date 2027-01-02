@@ -1,5 +1,5 @@
 ;;; Declaration elaboration for arbitrary raw/cooked carriers using Appendix B lenses.
-(import :std/iter (only-in :std/list/list delete-duplicates/hash)
+(import :std/iter (only-in :std/list/list append-map delete-duplicates/hash)
         (only-in ../support/base %graph-table-seed %with-application-table-seeds)
         ../object ./prototype ../object/declaration (prefix-in ./generalized-prototype gp.))
 
@@ -87,7 +87,7 @@
       (def descriptors (map cdr entries))
       (def sources (delete-duplicates/hash
         (append initial descriptors (map (lambda (part) (.@ part focus)) descriptors)
-          (apply append (map (lambda (part) (.@ part sources)) descriptors))) table: (make-hash-table-eq)))
+          (append-map (lambda (part) (.@ part sources)) descriptors)) table: (make-hash-table-eq)))
       (for-each instantiate-object! sources)
       (parameterize ((active-object-constructions (append sources (active-object-constructions))))
         (def guarded-cook

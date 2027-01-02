@@ -5,8 +5,7 @@
 
 ;;; Checked construction and identity-preserving generic-function evolution.
 
-(import (only-in :std/hash/misc hash-ref/else)
-        (only-in :std/list/list iota map-in-order delete-duplicates/hash)
+(import (only-in :std/list/list iota map-in-order delete-duplicates/hash)
         :clan/poo/object
         (only-in :clan/poo/mop/prototype element? .defgeneric)
         (only-in :clan/poo/object/prototype-map prototype-map-ref)
@@ -379,8 +378,7 @@
 
 (def (clos-find-generic-function name error?: (error-value #t))
   (let-values (((registry key) (generic-function-registry+key name)))
-    (let (generic-source
-          (hash-ref/else registry key (lambda () #f)))
+    (let (generic-source (hash-get registry key))
       (when (and (not generic-source) error-value)
         (clos-fail 'generic-function-not-found generic: name))
       generic-source)))

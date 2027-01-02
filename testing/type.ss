@@ -3,7 +3,7 @@
 (import :std/error
         :std/iter
         (only-in :std/func compose)
-        (only-in :std/list/list map-in-order delete-duplicates/hash length=n?)
+        (only-in :std/list/list append-map map-in-order delete-duplicates/hash length=n?)
         (prefix-in (only-in ../fun Observation.) fun.)
         ../mop/prototype
         (only-in ../number Integer UInt IntegerRange. Z/. IntN. UIntN.)
@@ -233,7 +233,7 @@
         (core.generator-map (core.generator-sequence (map-in-order generator-core children)) pack current?: current)
         (lambda (value) (testing.specification-weight domain (unpack-row value)))
         shrink: (lambda (value) (coordinate-shrinks children (unpack-row value) pack checked))
-        dependencies: (apply append (map generator-sources children))) .current?: current))))
+        dependencies: (append-map generator-sources children)) .current?: current))))
 
 ;; Finite-key Maps reuse their existing validation/wrapping protocol once per
 ;; materialized node. Key validation must preserve the supplied representation;
@@ -501,34 +501,37 @@
       replayable?: (and execution #t) execution: execution
       depth: depth node-budget: nodes descriptor-budget: descriptors search-budget: search
       limits: (and metadata? sampler (.has? sampler limits) (.get sampler limits))))
-  (let/cc refuse
-    ;; Static generic refusal has no run/source authority to classify. Return the
-    ;; same typed preparation error receipt without polling sampler metadata.
-    (def run (with-catch (lambda (cause) (refuse (report 'error #f #f 0 0 #f cause #f #f)))
-      (lambda () (testing.prepare-property-check seed: seed cases: cases size: size
-        size-limit: size-limit shrink-budget: shrink-budget policy: policy name: name
-        classify-error: generation-status))))
-    (with-catch
-      ;; Classification observers may fail too; the shared core preserves the
-      ;; first cause and refuses success without swallowing application consumer IO.
-      (lambda (cause) (report (testing.failure-status cause
-        (lambda () (current? sources sampler)) generation-status)
-        #f #f 0 0 #f cause #f))
-      (lambda ()
-        (when (some? failure) (raise (some-value failure)))
-        (set! sources (append initial
-          (snapshot #f (append (if supplied (list supplied) []) declared) descriptor)))
-        (let-values (((generation specification)
-                      (with-source-stamps sources
-                        (set! sampler (or supplied (generator descriptor depth node-budget: nodes
-                          descriptor-budget: descriptors search-budget: search)))
-                        (set! sources (snapshot sampler declared descriptor))
-                        (prepare-sampler sampler sources))))
-          (let (execution (run generation property specification))
-            (report (testing.report-status execution) (testing.report-original execution)
-              (testing.report-counterexample execution) (testing.report-attempts execution)
-              (testing.report-steps execution) (testing.report-minimal? execution)
-              (testing.report-cause execution) execution)))))))
+  ;; Static generic refusal has no run/source authority to classify. Return the
+  ;; same typed preparation error receipt without polling sampler metadata.
+  (def prep-failure #f)
+  (def run (with-catch (lambda (cause)
+                         (set! prep-failure (report 'error #f #f 0 0 #f cause #f #f))
+                         #f)
+    (lambda () (testing.prepare-property-check seed: seed cases: cases size: size
+      size-limit: size-limit shrink-budget: shrink-budget policy: policy name: name
+      classify-error: generation-status))))
+  (or prep-failure
+      (with-catch
+        ;; Classification observers may fail too; the shared core preserves the
+        ;; first cause and refuses success without swallowing application consumer IO.
+        (lambda (cause) (report (testing.failure-status cause
+          (lambda () (current? sources sampler)) generation-status)
+          #f #f 0 0 #f cause #f))
+        (lambda ()
+          (when (some? failure) (raise (some-value failure)))
+          (set! sources (append initial
+            (snapshot #f (append (if supplied (list supplied) []) declared) descriptor)))
+          (let-values (((generation specification)
+                        (with-source-stamps sources
+                          (set! sampler (or supplied (generator descriptor depth node-budget: nodes
+                            descriptor-budget: descriptors search-budget: search)))
+                          (set! sources (snapshot sampler declared descriptor))
+                          (prepare-sampler sampler sources))))
+            (let (execution (run generation property specification))
+              (report (testing.report-status execution) (testing.report-original execution)
+                (testing.report-counterexample execution) (testing.report-attempts execution)
+                (testing.report-steps execution) (testing.report-minimal? execution)
+                (testing.report-cause execution) execution)))))))
 
 ;; Project generic replay back to the same POO metadata, retaining the exact
 ;; originally captured sources rather than taking a permissive fresh snapshot.

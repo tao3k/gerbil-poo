@@ -1,5 +1,5 @@
 ;;; Generalized prototype hooks advance Appendix B's explicitly deferred future work.
-(import (only-in :std/list/list foldr delete-duplicates/hash) ../object (only-in ./prototype define-type)
+(import (only-in :std/list/list append-map foldr delete-duplicates/hash) ../object (only-in ./prototype define-type)
         (only-in ../support/base %graph-table-seed %with-application-table-seeds))
 
 (export Protocol. Prepared? prepare prepare-inheritance prepared-protocol prepared-fragments
@@ -55,7 +55,7 @@
   (make-prepared protocol fragments (assemble protocol fragments) (.@ protocol cook)))
 ;; Capture Gerbil checked C4/C3 declarations once, retaining its exact order/errors.
 (def (inheritance-fragments (root : object) (declarations : :procedure))
-  (apply append (map declarations (compute-precedence-list! root))))
+  (append-map declarations (compute-precedence-list! root)))
 ;; Reuse checked inheritance for the general per-fragment construction path.
 ;; Mutating graph/declarations/protocol requires fresh immutable source preparation.
 (def (prepare-inheritance (protocol : object) (root : object) (declarations : :procedure)) => prepared

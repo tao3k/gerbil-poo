@@ -42,8 +42,11 @@
   %standard-symbol-table-lookup?)
 (extern namespace: clan/poo/object/prototype-map %stock-struct-construction?)
 (extern namespace: clan/poo/object/slot-observation %make-owned-list %borrow-owned-list)
-(defstruct %schedule (source order reads adjacency ranks reverse supported work positions position-changes
-                     rank-frontier owned roster) final: #t)
+(defstruct %schedule
+  (source order (reads :- :procedure) adjacency (ranks :- index) (reverse :- index)
+   supported work (positions :- :vector) position-changes
+   (rank-frontier :- :fixnum) owned roster)
+  final: #t)
 (defalias schedule? %schedule?)
 (defalias schedule-source %schedule-source)
 (def (schedule-order (scheduled : %schedule))

@@ -38,7 +38,7 @@
 ;; scatter and final lookup passes for a large, normally distributed roster.
 ;; The same bound applies to insertion and lookup. A long cluster declines
 ;; admission so the existing bucketed path can process the original roster.
-(def (ordinal-probe (keys : :vector) slots (mask : :fixnum) (key : :symbol) (insert #f))
+(def (ordinal-probe (keys : :vector) (slots :- :u32vector) (mask : :fixnum) (key : :symbol) (insert #f))
   (let scan ((slot (ordinal-bucket key mask)) (left 256))
     (and (fx> left 0)
          (let (entry (u32vector-ref slots slot))
@@ -194,7 +194,7 @@
   (def ordinal 0)
   (def (next key)
     (when (or (not edited?) (eqv? ordinal (%roster-position r key))) (visit key))
-    (set! ordinal (1+ ordinal)))
+    (set! ordinal (fx+ ordinal 1)))
   (if (vector? initial)
     (let walk ((at 0))
       (unless (fx= at (vector-length initial))

@@ -109,7 +109,7 @@
 
 ;; One private pairing per transport, including only the currently live key owners.
 ;; Replacing the pairing never retains a chain of prior snapshots or global memo.
-(defstruct table-fold-pair (source target owners) final: #t)
+(defstruct table-fold-pair (source target (owners :- :list)) final: #t)
 
 ;; Derive the target contribution by pullback, then reuse the source aggregate.
 ;; The paired-state invariant is target = map(source), with equal fold values.

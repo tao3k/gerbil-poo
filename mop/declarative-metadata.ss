@@ -16,7 +16,7 @@
 ;; Open descriptors and derived methods follow fun.ss and io.ss. Private records
 ;; are reserved for failure payloads; public metadata is extensible POO data.
 ;; Phase/name/cause payload for checked metadata refusal; public callers may inspect it.
-(defstruct failure (phase name cause) final: #t)
+(defstruct failure ((phase :- :symbol) name cause) final: #t)
 ;; Raise typed metadata refusal while preserving the original phase and cause.
 (def (refuse (phase : :symbol) name cause) (raise (make-failure phase name cause)))
 ;; Require Boolean predicate/formula results; truthy arbitrary values cannot approve metadata.
@@ -132,7 +132,9 @@
 ;; Private immutable compiled checks retain their exact metadata sources. A child
 ;; may reuse them only while input/output/rule identities all match current slots.
 ;; They contain no invocation results, executor, meaning or previous snapshot.
-(defstruct contract-checks (input output rule in out decide) final: #t)
+(defstruct contract-checks
+  (input output rule (in :- :procedure) (out :- :procedure) (decide :- :procedure))
+  final: #t)
 ;; Compile the invariant predicate/formula callbacks once for specialization.
 ;; Validation errors propagate at preparation; callback execution keeps its normal
 ;; input/output/logic failure phase in checked-wrapper below.

@@ -309,22 +309,21 @@
   ;; : (Fun Value <- @ Key (Fun Value <-))
   .ref:
   (lambda (trie key (default undefined))
-    (let/cc return
-      (def h (.trie-height trie))
-      (unless h (return (default))) ;; catch the empty case on top
-      (when (< h (1- (integer-length key))) (return (default)))
-      (def unwrap-node .unwrap)
-      (let r ((height h) (trie trie))
-        (match (unwrap-node trie)
-          ((Leaf v) v)
-          ((Branch _ left right)
-           (r (1- height) (if (bit-set? height key) right left)))
-          ((Skip _ bits-height bits child)
-           (let* ((length (1+ bits-height))
-                  (child-height (- height length)))
+    (def h (.trie-height trie))
+    (if (or (not h) (< h (1- (integer-length key))))
+      (default)
+      (let (unwrap-node .unwrap)
+        (let r ((height h) (trie trie))
+          (match (unwrap-node trie)
+            ((Leaf v) v)
+            ((Branch _ left right)
+             (r (1- height) (if (bit-set? height key) right left)))
+            ((Skip _ bits-height bits child)
+             (let* ((length (1+ bits-height))
+                    (child-height (- height length)))
                (if (= bits (extract-bit-field length (1+ child-height) key))
                  (r child-height child)
-                 (default))))))))
+                 (default)))))))))
 
   ;; : (Fun @ <- Value)
   .leaf: (lambda (v) (.wrap (Leaf v)))
@@ -332,21 +331,11 @@
   ;; : (Fun @ <- Height @ @)
   .branch:
   (lambda (height left right)
-    #;(aver (and (element? Height height)
-               (equal? (1- height) (.trie-height left))
-               (equal? (1- height) (.trie-height right)))
-          "bad .branch" height left right)
     (.wrap (Branch height left right)))
 
   ;; : (Fun @ <- Key Height Height @)
   .skip:
   (lambda (height bits-height bits child)
-    #;(aver (and (element? Height height)
-               (element? Height bits-height)
-               (element? Key bits)
-               (<= (integer-length bits) (1+ bits-height))
-               (equal? (- height bits-height 1) (.trie-height child)))
-          "bad .skip" height bits-height bits child)
     (.wrap (Skip height bits-height bits child)))
 
   ;; Higher-level trie constructors, normalizing the skip cases
@@ -418,21 +407,24 @@
   ;; : @ <- @ Key
   .remove-from-subtrie:
   (lambda (trie key)
-    (let/cc return
-      (def h (.trie-height trie))
-      (unless h (return trie)) ;; key is absent from empty trie; return unchanged empty trie
+    (def h (.trie-height trie))
+    (if (not h)
+      trie ;; key is absent from empty trie; return unchanged empty trie
       (let r ((h h) (t trie))
         (match (.unwrap t)
           ((Leaf) .empty) ;; found an entry for the key, substitute the empty trie
           ((Branch _ left right)
            (let (child-height (1- h))
              (if (bit-set? h key)
-               (.make-branch h left (r child-height right))
-               (.make-branch h (r child-height left) right))))
+               (let (next (r child-height right))
+                 (if (eq? next right) t (.make-branch h left next)))
+               (let (next (r child-height left))
+                 (if (eq? next left) t (.make-branch h next right))))))
           ((Skip _ bits-height bits child)
            (if (= bits (extract-bit-field (1+ bits-height) (- h bits-height) key))
-             (.make-skip h bits-height bits (r (- h bits-height 1) child))
-             (return trie))))))) ;; key is in skipped branch, return unchanged trie
+             (let (next (r (- h bits-height 1) child))
+               (if (eq? next child) t (.make-skip h bits-height bits next)))
+             t)))))) ;; key is in skipped branch, return unchanged trie
 
   ;; : @[Val2/Value] <- (Fun Val2 <- Value) @
   .map: (lambda (f trie)

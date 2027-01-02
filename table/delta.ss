@@ -139,14 +139,14 @@
     (unless (table-delta? delta) (error "table delta required"))) captured)
   (def sources (delete-duplicates/hash
     (append (table-sources descriptor)
-            (apply append (map table-delta-sources captured)))
+            (append-map table-delta-sources captured))
     table: (make-hash-table-eq) from-end?: #t))
   (with-table-sources sources
     (lambda ()
       (for-each (cut require-table-delta descriptor <>) captured)
       (make-table-delta (.@ descriptor Key) (.@ descriptor Value)
         sources (map object-revision sources)
-        (apply append (map table-delta-changes captured))))))
+        (append-map table-delta-changes captured)))))
 
 ;; Portable across persistent carriers with identical Key/Value descriptors.
 ;; Refuse stale metadata before lookup; stage all writes privately, so a conflict

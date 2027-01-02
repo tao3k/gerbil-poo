@@ -1,5 +1,5 @@
 ;;; Structural Function admission below the Type bootstrap; validators are injected.
-(import (only-in :std/list/list map-in-order delete-duplicates/hash)
+(import (only-in :std/list/list append-map map-in-order delete-duplicates/hash)
         (only-in :std/list/plist alist->plist)
         (only-in ../support/base require-value)
         (only-in ../object .get replay-slot-reads!)
@@ -70,7 +70,8 @@
 (defstruct function-issuance
   (descriptor (target :- :procedure) (check :- :procedure) (refuse :- :procedure) (policy :- :list) (reads :- :list))
   final: #t)
-(def function-issuances (make-hash-table-eq weak-keys: #t))
+(def function-issuances
+  (make-hash-table-eq weak-keys: #t lock: (make-mutex 'function-issuances)))
 
 ;; A signature may expose mutable Scheme list spines. Snapshot the topology
 ;; independently of the native slot reads, comparing Type leaves by identity.
@@ -158,7 +159,7 @@
            maximum))
          (limits (cons maximum decoded-maximum))
          (keys (delete-duplicates/hash
-           (apply append (map-in-order (lambda (s) (work) (map car (.get s keywords))) target)))))
+           (append-map (lambda (s) (work) (map car (.get s keywords))) target))))
     ;; Stream raw length representatives; clamping the interval retains every
     ;; possible first source clause and each repeated rest Type exactly once.
     (def (raw-covered? expected (arguments : :list) (count : :fixnum) (keys : :list)) => :boolean

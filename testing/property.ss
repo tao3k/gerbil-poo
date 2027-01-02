@@ -15,10 +15,6 @@
         inspection-truncated? inspection-cause inspection-current?)
 ;; Domain admission, measure and revision ownership remain explicit callbacks.
 (defstruct domain (accept measure (current :- :procedure)) final: #t)
-;; Reports retain exact execution configuration and observed source provenance.
-(defstruct report (status generator property specification seed cases size trial-size size-limit size-current shrink-budget
-                   trial original counterexample attempts steps minimal? cause witness sources classify policy accepted discarded labels
-                   checkpoints) final: #t)
 ;; Trial policy is independent of descriptors; coverage uses minimum effective counts.
 (defstruct trial-policy
   (name (precondition :- :procedure) (labels :- :procedure)
@@ -38,6 +34,16 @@
     (set! (trial-policy-required self) (map (lambda (entry) (cons (car entry) (cdr entry))) required))
     (set! (trial-policy-discard-budget self) discard-budget)))
 (seal-class! trial-policy::t)
+;; Reports retain exact execution configuration and observed source provenance.
+(defstruct report
+  ((status :- :symbol) generator (property :- :procedure) (specification :- domain)
+   (seed :- :integer) (cases :- :integer) size (trial-size :- (Maybe :integer))
+   (size-limit :- :integer) (size-current :- :procedure) (shrink-budget :- :integer)
+   (trial :- :integer) original counterexample (attempts :- :integer) (steps :- :integer)
+   (minimal? :- :boolean) cause witness (sources :- :list) (classify :- :procedure)
+   (policy :- trial-policy) (accepted :- :integer) (discarded :- :integer)
+   (labels :- :list) checkpoints)
+  final: #t)
 ;; The public constructor names policy dimensions rather than positional callbacks.
 (def (make-policy name: (name #f) precondition: (precondition (lambda (_) #t))
                   labels: (labels (lambda (_) [])) required: (required []) discard-budget: (budget 0)) => trial-policy
@@ -273,7 +279,12 @@
 
 ;; Inspections are diagnostic data, never property evidence or serialized trees.
 ;; No sample child factory is retained in their public event sequence.
-(defstruct inspection (generator specification seed size count depth budget status draws attempts events counts truncated? cause sources) final: #t)
+(defstruct inspection
+  (generator (specification :- domain) (seed :- :integer) (size :- :integer)
+   (count :- :integer) (depth :- :integer) (budget :- :integer) (status :- :symbol)
+   (draws :- :integer) (attempts :- :integer) (events :- :list) (counts :- :list)
+   (truncated? :- :boolean) cause (sources :- :list))
+  final: #t)
 ;; Delayed consumers can refuse diagnostics whose visited sources have changed.
 (def (inspection-current? (insp : inspection)) => :boolean
   (current? insp.specification insp.generator insp.sources))

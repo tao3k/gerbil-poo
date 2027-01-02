@@ -5,8 +5,7 @@
 
 ;;; POO CLOS instance state and generation migration values.
 
-(import (only-in :std/hash/misc hash-ref/else)
-        (only-in :std/list/list filter find foldl)
+(import (only-in :std/list/list filter find foldl)
         :clan/poo/object
         (only-in :clan/poo/mop/prototype element?)
         ./types
@@ -96,8 +95,7 @@
   (reverse
    (foldl
     (lambda (slot-name result-rev)
-      (let (cell
-            (hash-ref/else (.ref state 'storage) slot-name (lambda () #f)))
+      (let (cell (hash-get (.ref state 'storage) slot-name))
         (if (and cell (.ref cell 'bound?))
           (cons (.ref cell 'value) (cons slot-name result-rev))
           result-rev)))
@@ -109,9 +107,7 @@
      (lambda (slot)
        (when (instance-allocated-slot? slot)
          (let* ((slot-name (effective-slot-identity slot))
-                (old-cell
-                 (hash-ref/else (.ref state 'storage)
-                                   slot-name (lambda () #f))))
+                (old-cell (hash-get (.ref state 'storage) slot-name)))
            (hash-put! new-storage slot-name (or old-cell (make-slot-cell))))))
      (clos-class-effective-slots new-class))
     new-storage))

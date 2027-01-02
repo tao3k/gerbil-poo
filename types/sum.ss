@@ -16,7 +16,7 @@
        (cons tag tag-n))))
   (def tag-marsh-t (UIntN (integer-length (max 0 (1- (vector-length variant-names@))))))
   {(:: @ [Sum.])
-      sexp: ['Sum (apply append (map-in-order (match <> ([k . t] [(make-keyword k) (.@ t sexp)])) a))...]
+      sexp: ['Sum (append-map (match <> ([k . t] [(make-keyword k) (.@ t sexp)])) a)...]
       variants: (object<-alist a)
       variant-names: sum-variant-names
       types: (map cdr a)

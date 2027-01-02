@@ -48,7 +48,7 @@
 
 ;; Approval refusal carries no speculative raw/cooked candidate. Non-Boolean
 ;; results are distinct from an actual Boolean refusal; neither authorizes publication.
-(defstruct feedback-approval-failure (kind) final: #t)
+(defstruct feedback-approval-failure ((kind :- :symbol)) final: #t)
 ;; Reader input is the old receipt (or #f initially). Its immutable raw is only a
 ;; search seed: every revised fixed point/residual and joint approval runs afresh.
 ;; Register approval dependencies in the preparation or supplied lens-check sources.

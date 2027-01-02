@@ -1,5 +1,5 @@
 ;;; Finite recursive object graph closure over the existing Type and Slot protocols.
-(import (only-in :std/list/list delete-duplicates/hash filter)
+(import (only-in :std/list/list append-map delete-duplicates/hash filter)
         (only-in :std/hash/misc hash-ensure-ref)
         (only-in ../graph/schedule affected-owners)
         (only-in ../graph/scc capture-reachability-procedure)
@@ -206,7 +206,7 @@
     (for-each reference names)
     ;; Missing references fail before any validator; unused declared targets are
     ;; still checked, so no bad node can hide behind an unobserved cyclic edge.
-    (unless (andmap (cut hash-key? sources <>) (hash-keys types))
+    (when (hash-find (lambda (k _) (not (hash-key? sources k))) types)
       (raise (make-validation-failure 'missing-reference #f)))
     (set! stamps (map (lambda (source) (cons source (object-revision source)))
                      (append (map cadr declarations) (map caddr declarations) (hash-values types))))
@@ -219,8 +219,7 @@
           (if (hash-key? reused-index name) (hash-ref (%closed-local-stamps previous) name)
             (append (snapshot (list (cadr entry) (caddr entry) (hash-ref types name)))
                     (hash-ref watches name))))) declarations)
-      (set! stamps (append stamps (apply append
-        (map (cut hash-ref local-stamps <>) reused)))))
+      (set! stamps (append stamps (append-map (cut hash-ref local-stamps <>) reused))))
     (when watches (set! stamps (append stamps (apply append (hash-values watches)))))
     (check-stamps stamps)
     (set! phase 'shape)
@@ -251,7 +250,8 @@
     (admit)
     ;; Supported direct writes to canonical nodes refuse. Parent/source revisions
     ;; are checked at graph access/Reference validation, not arbitrary retained calls.
-    (for-each seal-object! (append (hash-values nodes) (hash-values types)))
+    (hash-for-each (lambda (_ node) (seal-object! node)) nodes)
+    (hash-for-each (lambda (_ type) (seal-object! type)) types)
     ;; Joint graph/metadata obligations run before this attempt becomes a closed
     ;; graph or retires its predecessor. Failed-attempt References stay unusable
     ;; through the existing phase guard; clean predecessor References still work.
@@ -417,7 +417,7 @@
                (list? specifications) (andmap node-spec? specifications))
     (raise (make-validation-failure 'protocol #f)))
   ((%closed-fresh previous))
-  (def watched (snapshot (apply append (map node-spec-watches specifications))))
+  (def watched (snapshot (append-map node-spec-watches specifications)))
   (lambda (current)
     (unless (eq? previous current) (raise (make-validation-failure 'stale #f)))
     ((%closed-fresh previous))
