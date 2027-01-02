@@ -6,7 +6,8 @@
         (only-in :std/list/list-builder with-list-builder)
         (only-in ./base %compare-symbol-identity))
 
-(export %index %index-project %index-ref %index-fork %index-write! %index-retire!
+(export index roster
+        %index %index-project %index-ref %index-fork %index-write! %index-retire!
         %index? %index-base %index-changes %index-overridden?
         %roster %roster-width %roster-position %roster-keys %roster-for-each
         %roster-project %roster-append %roster-retire
@@ -15,7 +16,7 @@
 ;; The cold owner retains its admitted table or projection. Forking shares that
 ;; base and path-copies only the sparse tree. This is the original Graph index,
 ;; moved below object preparation; it is not a second index or result cache.
-(defstruct index (base changes) final: #t)
+(defstruct index (base (changes :- (Maybe RBTree))) final: #t)
 (defalias %index? index?)
 (defalias %index-base index-base)
 (defalias %index-changes index-changes)
@@ -138,7 +139,7 @@
         (if (eq? default missing-index-entry) (hash-ref base key)
           (hash-ref base key default))))
     edited))
-(def (%index-project (support :~ hash-table?) (project : :procedure)) => index
+(def {K V} (%index-project (support : (Table K V)) (project : :procedure)) => index
   (%index (lambda (key default)
     (if (hash-key? support key) (project key)
       (if (eq? default missing-index-entry) (hash-ref support key) default)))))
@@ -165,7 +166,7 @@
 ;; The cold order is shared. The suffix index contains only active ordinals.
 ;; Width is the witness address high-water mark, independent of live count.
 (defstruct roster (initial appended (positions :- index) (width :- :fixnum)) final: #t)
-(def (%roster keys (positions :~ hash-table?)) => roster
+(def {K V} (%roster keys (positions : (Table K V))) => roster
   (make-roster keys #f (%index positions) (hash-length positions)))
 (def (%ordinal-roster (keys : :vector) (buckets : ordinal-buckets)) => roster
   (make-roster keys #f

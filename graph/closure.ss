@@ -261,7 +261,7 @@
 (def (construct-closure equations) (solve-closure (compile-closure equations 'cold)))
 
 (def (closure-ref (result : closure-result) (index : :fixnum)) => :boolean
-  (if (= (u8vector-ref result.bits index) 1) #t #f))
+  (fx= (u8vector-ref result.bits index) 1))
 (def (closure->list (result : closure-result))
   (using (bits result.bits :- :u8vector)
     (let ((size (u8vector-length bits)))

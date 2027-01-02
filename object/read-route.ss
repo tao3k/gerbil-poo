@@ -182,9 +182,17 @@
   (if (%gc-table-route-backend table) #t #f))
 
 ;; Expected interface descriptor, wrapper class, offsets and methods for hash-ref.
-(defstruct route (interface wrapper ref backend hash test object-field ref-field object-offset ref-offset) final: #t)
+(defstruct route
+  (interface wrapper (ref :- :procedure) backend hash test
+   (object-field :- :procedure) (ref-field :- :procedure)
+   (object-offset :- :fixnum) (ref-offset :- :fixnum))
+  final: #t)
 ;; A vector store also needs the symbol-to-cell index and the missing sentinel.
-(defstruct value-route (ref backend shape missing cells-field missing-field shape-field indices-field) final: #t)
+(defstruct value-route
+  ((ref :- :procedure) backend shape missing
+   (cells-field :- :procedure) (missing-field :- :procedure)
+   (shape-field :- :procedure) (indices-field :- :procedure))
+  final: #t)
 ;; KEY is the slot name or a structural query such as '(presence port).
 ;; READS maps keys to SlotRead records. INSTANCE holds cached slot values.
 ;; Either table may be #f. A bootstrap read checks its constant directly.

@@ -20,9 +20,12 @@
 ;; This region is a construction/ownership scope, never a result/currentness
 ;; cache. It is released when the call returns. Only the owning constructors enroll
 ;; receivers; ancestry or a user-supplied kind cannot claim ownership.
-(defstruct read-region (bodies owned parents open? private-frame) final: #t)
+(defstruct read-region
+  (bodies (owned :- (Table :t :t)) (parents :- (Table :t :t))
+   (open? :- :boolean) private-frame)
+  final: #t)
 (def current-region (make-parameter #f))
-(defstruct owned-method-check (receiver key method) final: #t)
+(defstruct owned-method-check ((receiver :- object) key method) final: #t)
 (def current-owned-method-checks (make-parameter '()))
 ;; An operation owner may require a fresh boundary BEFORE a known open call.
 ;; No approval is retained; the owner decides the support and sticky fallback.

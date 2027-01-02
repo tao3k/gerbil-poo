@@ -5,9 +5,8 @@
     (make-object slots: (for/collect (([k . v] a)) (cons k ($constant-slot-spec v)))
                  supers: supers defaults: defaults)))
 
-(def (object<-hash h supers: (supers '()) defaults: (defaults '()))
-  (using (h :~ hash-table?)
-    (object<-alist (hash->list/sort h symbol<?) supers: supers defaults: defaults)))
+(def {K V} (object<-hash (h : (Table K V)) supers: (supers '()) defaults: (defaults '()))
+  (object<-alist (hash->list/sort h symbol<?) supers: supers defaults: defaults))
 
 (extern namespace: clan/poo/object/prototype-map %stock-struct-construction? %bulk-generated-prototype-map)
 (def (object<-fun f keys: (keys '()) supers: (supers '()) defaults: (defaults '()))

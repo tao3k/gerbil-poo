@@ -20,20 +20,20 @@
 (def (read-bytes-into (bytes : :u8vector) input
        offset: (offset 0) length: (length (- (u8vector-length bytes) offset))
        need: (need 0))
-  (using ((offset :~ (in-range-inclusive? 0 (u8vector-length bytes)))
-          (length :~ (in-range-inclusive? 0 (- (u8vector-length bytes) offset)))
-          (need :~ (in-range-inclusive? 0 length)))
-    (def end (+ offset length))
+  (using ((offset :~ (in-range-inclusive? 0 (u8vector-length bytes)) :- :fixnum)
+          (length :~ (in-range-inclusive? 0 (fx- (u8vector-length bytes) offset)) :- :fixnum)
+          (need :~ (in-range-inclusive? 0 length) :- :fixnum))
+    (def end (fx+ offset length))
     (if (input-port? input)
-      (if (zero? length) 0
-        (let (read (read-subu8vector bytes offset end input (max 1 need)))
-          (when (< read need) (raise-premature-end-of-input read-bytes-into)) read))
+      (if (fxzero? length) 0
+        (let (read (read-subu8vector bytes offset end input (fxmax 1 need)))
+          (when (fx< read need) (raise-premature-end-of-input read-bytes-into)) read))
       (using (reader input : Reader)
-        (if (zero? length) 0 (reader.read bytes offset end need))))))
+        (if (fxzero? length) 0 (reader.read bytes offset end need))))))
 
 ;; Return exactly count fresh bytes, or propagate premature EOF without exposing
 ;; the private partial buffer. The input's consumed prefix is not rolled back.
-(def (object-read-bytes (count :~ nonnegative-fixnum?) input)
+(def (object-read-bytes (count :~ nonnegative-fixnum? :- :fixnum) input)
   (def bytes (make-u8vector count))
   (read-bytes-into bytes input need: count)
   bytes)
@@ -42,11 +42,11 @@
 ;; Range admission precedes output effects; a successful operation returns Unit.
 (def (object-write-bytes (bytes : :u8vector) output
        offset: (offset 0) length: (length (- (u8vector-length bytes) offset))) => :void
-  (using ((offset :~ (in-range-inclusive? 0 (u8vector-length bytes)))
-          (length :~ (in-range-inclusive? 0 (- (u8vector-length bytes) offset))))
-    (def end (+ offset length))
+  (using ((offset :~ (in-range-inclusive? 0 (u8vector-length bytes)) :- :fixnum)
+          (length :~ (in-range-inclusive? 0 (fx- (u8vector-length bytes) offset)) :- :fixnum))
+    (def end (fx+ offset length))
     (if (output-port? output)
-      (unless (zero? length) (write-subu8vector bytes offset end output))
+      (unless (fxzero? length) (write-subu8vector bytes offset end output))
       (using (writer output : Writer)
-        (unless (zero? length) (writer.write bytes offset end))))
+        (unless (fxzero? length) (writer.write bytes offset end))))
     (void)))

@@ -14,7 +14,8 @@
         (only-in :std/list/list delete-duplicates/hash foldl)
         (only-in :std/list/list-builder with-list-builder)
         (only-in ../support/base %graph-table-seed)
-        (only-in ../support/index %roster %roster-width %roster-position %roster-keys %roster-for-each %roster-project
+        (only-in ../support/index index roster
+                 %roster %roster-width %roster-position %roster-keys %roster-for-each %roster-project
                  %index %index-base %index-ref %index-fork %index-write! %index-retire! %index-overridden?
                  %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster %roster-cold-index)
         (only-in ./schedule %reverse-bucket-remove %reverse-bucket-add %for-each-reverse-bucket)
@@ -34,7 +35,10 @@
 (extern namespace: clan/poo/object %ref-owned-list)
 ;; Public groups/representatives retain source order, independently of DFS order.
 (defstruct %partition (groups owner reads members work owners owned) final: #t)
-(defstruct owned-partition (roster forward backward owner members shape retired? ranks) final: #t)
+(defstruct owned-partition
+  ((roster :- roster) (forward :- index) (backward :- index)
+   (owner :- index) (members :- index) shape (retired? :- :boolean) ranks)
+  final: #t)
 (defstruct quotient-support ((added :- :list) (retired :- :list)) final: #t)
 (defalias partition? %partition?)
 (def (partition-groups (part : %partition))
@@ -127,7 +131,7 @@
 ;; Reuse the existing owner index; lowlinks/active flags are contiguous cells.
 ;; A frame is #(owner discovery-slot remaining-edges). Only its tail changes;
 ;; the SCC stack observes the unchanged owner/slot (DiscoveryFrame law).
-(def (discover-wide (keys :- :list) (reads :~ hash-table?))
+(def (discover-wide (keys :- :list) (reads :- (Table :t :t)))
   (def indices (make-hash-table-eq))
   (def low (make-vector (length keys) 0))
   (def active (make-vector (length keys) #f))
@@ -180,13 +184,15 @@
                   (walk parents)))))))))
   (values owners next component examined finished popped))
 
-(defstruct ordinal-capture (buckets adapter) final: #t)
-(defstruct compact-graph (names positions offsets targets direction) final: #t)
+(defstruct ordinal-capture (buckets (adapter :- (Table :t :t))) final: #t)
+(defstruct compact-graph
+  ((names :- :vector) positions (offsets :- :u32vector) (targets :- :u32vector) (direction :- :fixnum))
+  final: #t)
 
 (def (capture-roster-length keys)
   (if (vector? keys) (vector-length keys) (length keys)))
 
-(def (capture-compact (keys :- :list) (reads :~ hash-table?) edges) => compact-graph
+(def (capture-compact (keys :- :list) (reads :- (Table :t :t)) edges) => compact-graph
   (def count (length keys))
   (unless (and (fixnum? count) (fixnum? (1+ count)) (fixnum? edges) (<= 0 count 4294967295)
                (<= 0 edges 4294967295))
@@ -266,7 +272,7 @@
     (gc-table-set! restored (vector-ref keys i) (row-at i)))
   (&gc-table-gcht-set! backend (&gc-table-gcht restored)))
 
-(def (ordinal-row-reader (keys :- :vector) buckets (table :~ hash-table?) backend rows (decode #f)) => :procedure
+(def (ordinal-row-reader (keys :- :vector) buckets (table :- (Table :t :t)) backend rows (decode #f)) => :procedure
   (def retirement (make-mutex 'captured-rows))
   (def (sparse-row i)
     (gc-table-ref backend (vector-ref keys i) #f))
@@ -654,7 +660,7 @@
               (walk (cdr frames) (car parent) (cdr parent) ids seen entered))))))))
 
 ;; The wide-domain fallback keeps bounded list setup and borrows row tails.
-(def (wide-reachable (reads :~ hash-table?) root)
+(def (wide-reachable (reads :- (Table :t :t)) root)
   (def seen-index #f)
   (let walk ((pending (list (list root))) (seen []) (entered 0))
     (cond ((null? pending) seen)
@@ -674,7 +680,7 @@
 ;; Separate closure environments retire normalized row copies on the packed
 ;; path. Only the selected structural layout enters the POO value's kernel.
 (def (compact-query (index :- compact-graph)) => :procedure (lambda (root) (compact-reachable index root)))
-(def (wide-query (reads :~ hash-table?)) => :procedure (lambda (root) (wide-reachable reads root)))
+(def (wide-query (reads :- (Table :t :t))) => :procedure (lambda (root) (wide-reachable reads root)))
 (def (reachability-value origin owners declared edges (query :- :procedure))
   (.o source: origin owner-count: owners edge-count: edges declared-edges: declared
     .reachable: query))
@@ -896,7 +902,7 @@
 ;; Private layout refinement of the existing discovery operation. No public
 ;; representation or Module identity changes, no shared traversal workspace.
 ;; Word-domain dispatch preserves the original wide representation outside u32.
-(def (discover keys (reads :~ hash-table?) (captured-edges #f) (captured-index #f))
+(def (discover keys (reads :- (Table :t :t)) (captured-edges #f) (captured-index #f))
   (def count (capture-roster-length keys))
   (def (list-keys) (if (vector? keys) (vector->list keys) keys))
   (def edges (or captured-edges
@@ -909,7 +915,7 @@
     (discover-wide (list-keys) reads)))
 
 ;; The component-ID map is transient: normalization returns only final indices.
-(def (normalize keys (owners :~ hash-table?) (owned? #f) (state #f))
+(def (normalize keys (owners :- (Table :t :t)) (owned? #f) (state #f))
   (def representatives (make-hash-table-eq))
   (def members (if owned? (make-hash-table-symbolic seed: (%graph-table-seed)) (make-hash-table-eq))) (def ranks (make-hash-table-eq)) (def order [])
   (defrule (add-owner key id)
@@ -1598,7 +1604,7 @@
   (&raw-table-count-set! backend (&raw-table-count prepared))
   (&raw-table-free-set! backend (&raw-table-free prepared)))
 
-(def (ordinal-owner-reader (keys :- :vector) buckets (table :~ hash-table?) (representative #f) (owner-at #f)) => :procedure
+(def (ordinal-owner-reader (keys :- :vector) buckets (table :- (Table :t :t)) (representative #f) (owner-at #f)) => :procedure
   (def backend (interface-instance-object table))
   (def pending? #t)
   (def retirement (make-mutex 'partition-owners))
@@ -1656,7 +1662,7 @@
         (case certificate ((tour) count) ((forest) (+ edges (1- count))) (else (* 2 edges)))
         edges 0 (if certificate 0 edges) 0 0) find-owner #f)))
 
-(def (ordinal-component-members (keys :- :vector) buckets (table :~ hash-table?) ranks roots sizes)
+(def (ordinal-component-members (keys :- :vector) buckets (table :- (Table :t :t)) ranks roots sizes)
   (def count (vector-length keys))
   (def backend (interface-instance-object table))
   (def retirement (make-mutex 'partition-members))
@@ -1715,7 +1721,7 @@
             (and entry (if size? (car entry) (cdr entry)))))))
   (values member groups))
 
-(def (ordinal-singleton-members (keys :- :vector) buckets (table :~ hash-table?))
+(def (ordinal-singleton-members (keys :- :vector) buckets (table :- (Table :t :t)))
   (def backend (interface-instance-object table))
   (def count (vector-length keys))
   (def cells #f)
@@ -1880,7 +1886,7 @@
     (lambda (key) (list-copy (lookup owned.forward key)))
     member work #f owned))
 
-(def (own-partition (keys :- :list) (reads :~ hash-table?) captured-positions direction (part :- %partition) (inverse #f) (certified-cycle? #f)
+(def (own-partition (keys :- :list) (reads :- (Table :t :t)) captured-positions direction (part :- %partition) (inverse #f) (certified-cycle? #f)
                        (roster #f)) => %partition
   (def positions (or captured-positions (make-hash-table-symbolic seed: (%graph-table-seed))))
   (def backward (or inverse (make-hash-table-symbolic seed: (%graph-table-seed))))
@@ -1906,7 +1912,7 @@
 
 ;; A node is entered once in each union walk. Mark on enqueue so a wide hub
 ;; does not place duplicate pending entries on the traversal stack.
-(def (edit-region-walk (roots :- :list) index (additions :~ hash-table?) (counts :- :vector))
+(def (edit-region-walk (roots :- :list) index (additions :- (Table :t :t)) (counts :- :vector))
   (def reached (make-hash-table-symbolic))
   (def pending [])
   (def (enter key)

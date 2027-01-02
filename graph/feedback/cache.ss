@@ -40,11 +40,11 @@
   (for-each (lambda (key) (with-feedback-group (feedback-cache-ref candidate key) void)) keys))
 
 ;; The graph's witness tree supplies the same source retirement for group guards.
-(defstruct guard-index (width root) final: #t)
+(defstruct guard-index ((width :- :fixnum) root) final: #t)
 (def (attach-guard! witness (g :- group)) => :boolean
   (def fragments? (%watch-fragment-sources g.prepared witness))
   (def checks? (%watch-lens-sources g.checks witness))
-  (if (and fragments? checks?) #t #f))
+  (and fragments? checks?))
 (def (%start-feedback-guard candidate (keys :- :list) (position :- :procedure) (width :- :fixnum) (register :- :procedure)) => guard-index
   (def span (max 1 width))
   (def edits (map (lambda (key) (cons (position key) (feedback-cache-ref candidate key))) keys))

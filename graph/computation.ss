@@ -11,7 +11,7 @@
 (instantiate-object! Computation.)
 (def computation-constructor-revision (object-revision Computation.))
 (def (%computation-constructor-current?) => :boolean
-  (if (= (object-revision Computation.) computation-constructor-revision) #t #f))
+  (= (object-revision Computation.) computation-constructor-revision))
 ;; Materialize immutable computation nodes eagerly so shared graphs/recipes are
 ;; read-only under concurrent SMP evaluation without lazy slot-cache races.
 (def (cook-computation! c)

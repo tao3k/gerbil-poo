@@ -7,7 +7,7 @@
 ;; Only this coordinator may supply deferred guard registration.
 (extern namespace: clan/poo/graph/feedback %feedback-component-revision-action %fresh-component-builder)
 ;; Private coordination records never expose setters or candidate-install APIs.
-(defstruct %approval-domain (lock) final: #t)
+(defstruct %approval-domain ((lock :- :mutex)) final: #t)
 (defstruct %snapshot (graph metadata) final: #t)
 (defstruct %publication ((head :- %snapshot) (domain :- %approval-domain)) final: #t)
 ;; Each independent stage gets its own lineage. Only explicit restage advances

@@ -156,7 +156,10 @@
     ;; (verified by weak projection eviction tests). Synchronized for SMP safety.
     (def owners (make-table test: eq? weak-keys: #t weak-values: #t))
     (def owners-lock (make-mutex 'read-projection-owners))
-    (defstruct projection (owner roots reads receivers positions) final: #t)
+    (defstruct projection
+      (owner (roots :- (Maybe :list)) (reads :- :list)
+       (receivers :- (Table :t :t)) (positions :- (Maybe :vector)))
+      final: #t)
     ;; A cold cache owner must not dispatch an injected CLOS initializer during
     ;; authentication. Changed constructor metadata keeps the original DFS path.
     (def construction-current? object-construction-current?)
@@ -175,7 +178,7 @@
       (unless (symbol? key) (%require-read-key! key))
       key)
     (def (bootstrap-key? key) => :boolean
-      (if (and (pair? key) (eq? (car key) 'bootstrap)) #t #f))
+      (and (pair? key) (eq? (car key) 'bootstrap)))
     (def (require-group-read-live! read key fields offset)
       (def reads (and fields
                       (or (##vector-ref fields offset)
@@ -435,10 +438,12 @@
   (def read
     (or (hash-get table slot)
         ;; Explicit instance writes are values, never inferred computed traces.
-        (and self.%overrides (hash-key? self.%overrides slot)
-             (eq? value (hash-ref self.%overrides slot))
-             (let (read (object-record-read self slot value '()))
-               (hash-put! table slot read) read))))
+        (let* ((overrides self.%overrides)
+               (override (and overrides (hash-ref overrides slot absent-value))))
+          (and (not (eq? override absent-value))
+               (eq? value override)
+               (let (read (object-record-read self slot value '()))
+                 (hash-put! table slot read) read)))))
   (unless read (error "unrecorded cached slot" slot))
   (%deliver-slot-read read value))
 ;; Expose pinned bootstrap values without demanding recursive object construction.

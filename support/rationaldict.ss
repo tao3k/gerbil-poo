@@ -13,7 +13,7 @@
 
 (extern namespace: std/struct/rbtree RBTree-root Tree-left Tree-right Tree-key Tree-value +empty+)
 
-(defstruct rationaldict (tree) transparent: #t final: #t)
+(defstruct rationaldict ((tree :- RBTree)) transparent: #t final: #t)
 (defstruct rationaldict-from-iterator ((stack :- :list) from) final: #t)
 (def (push-rbtree-ge node from (stack :- :list)) => :list
   (let loop ((node node) (stack stack))
@@ -38,7 +38,7 @@
 (def absent (gensym 'absent))
 
 (def (rationaldict-empty? (dict : rationaldict)) => :boolean
-  (if (rbtree-empty? dict.tree) #t #f))
+  (rbtree-empty? dict.tree))
 (def (rationaldict-ref (dict : rationaldict) (key : :real)
                        (default : :procedure := (cut error "rationaldict-ref: missing key" dict key)))
   (def value (rbtree-ref dict.tree key absent))

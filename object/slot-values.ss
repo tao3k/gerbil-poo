@@ -20,7 +20,7 @@
 ;; These existing constructors explicitly ignore the prior effective thunk.
 ;; Never infer this property from a Function body or a successful cached value.
 (def (slot-spec-discards-super? spec) => :boolean
-  (if (or ($constant-slot-spec? spec) ($thunk-slot-spec? spec) ($self-slot-spec? spec)) #t #f))
+  (or ($constant-slot-spec? spec) ($thunk-slot-spec? spec) ($self-slot-spec? spec)))
 ;; Lists are most-specific first. Standard reverse/foldl builds only the suffix
 ;; retained after the last super-independent contribution, without recursive
 ;; construction or a second declaration evaluator. Missing-super stays lazy.

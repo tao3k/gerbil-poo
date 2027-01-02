@@ -213,7 +213,7 @@
 ;; Capture the whole C3 family first, then define each source in its original order.
 ;; Incremental scratch visibility remains local to each catalog; nothing pending
 ;; escapes or survives a failed build. Direct specifications still override declarations.
-(def (assemble-slot-funs! (self : object) (h :~ hash-table?))
+(def {K V} (assemble-slot-funs! (self : object) (h : (Table K V)))
   (def rev-prec (reverse self.%precedence-list))
   (def any-declarations?
     (let loop ((rest rev-prec))

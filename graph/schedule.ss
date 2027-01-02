@@ -10,7 +10,8 @@
                  rbtree-remove rbtree-fold rbtree-foldr rbtree-for-each rbtree-size rbtree->list
                  rbtree-empty?)
         (only-in ../support/base %compare-symbol-identity %graph-table-seed %with-application-table-seeds)
-        (only-in ../support/index %index %index-project %index-ref %index-fork %index-write! %index-retire!
+        (only-in ../support/index index roster
+                 %index %index-project %index-ref %index-fork %index-write! %index-retire!
                  %index? %index-base %index-changes
                  %make-ordinal-buckets %ordinal-bucket-ref %ordinal-roster
                  %roster %roster-cold-index %roster-width %roster-position %roster-keys %roster-append %roster-retire)
@@ -94,7 +95,7 @@
       (let (at (fx- hi 1))
         (decode at (cons (vector-ref names (u32vector-ref targets at)) row))))))
 
-(def (row-declaration names (code :- :procedure) (bases :~ hash-table?) published (load-keys #f))
+(def (row-declaration names (code :- :procedure) (bases :- (Table :t :t)) published (load-keys #f))
   (def owner #f)
   (def generation #f)
   (def (authorize token query)
@@ -289,7 +290,7 @@
              (loop (1+ index) (cdr rest)))
             (else (add (vector-ref positions index)) (loop (1+ index) rest))))))
 (def (indexed-schedule spec (emit :- :procedure) reads (read-row :- :procedure) adjacency
-                       (supported :~ hash-table?) receipt owned sparse-inverse? edgeless? roster hub) => %schedule
+                       (supported :- (Table :t :t)) receipt owned sparse-inverse? edgeless? roster hub) => %schedule
   (def ranks (if owned (make-hash-table-symbolic size: (hash-length supported) seed: (%graph-table-seed))
                        (make-hash-table-eq)))
   (def readers (if (and owned (not sparse-inverse?))
@@ -319,7 +320,7 @@
   (if code (keys! (.@ code reads)) []))
 (def (schedule spec) => %schedule
   (schedule-rows spec (list-copy (.@ spec keys)) (cut source-row spec <>)))
-(def (emit-dependency-order (keys :- :list) (supported :~ hash-table?) (read-row :- :procedure) (add :- :procedure))
+(def (emit-dependency-order (keys :- :list) (supported :- (Table :t :t)) (read-row :- :procedure) (add :- :procedure))
   (def states (make-hash-table-eq))
   (def (visit key)
     (unless (hash-key? supported key) (raise (make-failure 'unsupported key)))
@@ -333,7 +334,7 @@
 
 ;; Borrow a hash table from symbols to ordered dependency lists. Supply a row
 ;; for each roster key and keep the table and lists stable during the call.
-(def (schedule-order/rows keys (rows :~ hash-table?))
+(def {K V} (schedule-order/rows keys (rows : (Table K V)))
   (def supported (make-hash-table-symbolic seed: (%graph-table-seed)))
   (def names (keys! keys supported))
   (with-list-builder (add)
@@ -391,8 +392,11 @@
 ;; those lists to order keys; value construction calls the evaluator later.
 (extern namespace: clan/poo/object %bind-current-slot-reads %register-slot-dependencies!)
 (defstruct %program (value (row :- :list) (with-current :- :procedure)) final: #t)
-(defstruct %owned-source (keys programs bases) final: #t)
-(defstruct %revision (parent source changes roots checked footprints added retired retirement-readers) final: #t)
+(defstruct %owned-source (keys (programs :- index) (bases :- index)) final: #t)
+(defstruct %revision
+  ((parent :- %schedule) (source :- %owned-source) changes (roots :- :list)
+   checked footprints (added :- :list) (retired :- :list) retirement-readers)
+  final: #t)
 (def (%schedule-revision-retirements (ticket : %revision))
   (list-copy ticket.retired))
 (def (schedule-owned? value) => :boolean
@@ -446,7 +450,7 @@
 ;; Unchanged children stay shared. Weak reverse links release retired parents.
 (defstruct %witness-tree ((stamp :- object) left right evidence) final: #t)
 (def (%witness-tree-current? tree) => :boolean
-  (if (or (not tree) (zero? (object-revision (%witness-tree-stamp tree)))) #t #f))
+  (or (not tree) (zero? (object-revision (%witness-tree-stamp tree)))))
 (def (%witness-span (width :- :fixnum) (minimum :- :fixnum))
   (if (>= width minimum) width (%witness-span (* 2 width) minimum)))
 (def (%splice-witness-tree old (width :- :fixnum) (edits :- :list) (attach-leaf! :- :procedure) (register :- :procedure) minimum-width: (minimum width))
@@ -496,7 +500,10 @@
       (register (lambda () (for-each attach! nodes)))))
   root)
 
-(defstruct %component-source (storage roster authority code-witnesses base-witnesses span) final: #t)
+(defstruct %component-source
+  ((storage :- %owned-source) (roster :- roster) (authority :- object)
+   code-witnesses base-witnesses (span :- :fixnum))
+  final: #t)
 (def (component-row! reads)
   (unless (and (list? reads) (andmap symbol? reads)) (error "component reads must be symbols"))
   (if (and (pair? reads) (pair? (cdr reads)))
@@ -752,7 +759,7 @@
              (%index-ref (%owned-source-programs current) key #f))
         (eq? (.call (schedule-source old) .code key) (.call (schedule-source next) .code key)))
     #t #f))
-(def (merge-support-roster (old :- :list) (added :- :list) (retired :~ hash-table?) (before? :- :procedure))
+(def (merge-support-roster (old :- :list) (added :- :list) (retired :- (Table :t :t)) (before? :- :procedure))
   (with-list-builder (add)
     (let merge ((retained old) (fresh added))
       (cond ((null? retained) (for-each add fresh))
@@ -1244,7 +1251,7 @@
     (if (fx> width 0) (push-rbtree-left (RBTree-root added) '()) '())
     width row.base masked?))
 (def (reverse-cursor-empty? (cursor :- reverse-cursor)) => :boolean
-  (if (and (fx= cursor.remaining 0) (null? cursor.base)) #t #f))
+  (and (fx= cursor.remaining 0) (null? cursor.base)))
 (def (reverse-cursor-pop! (cursor :- reverse-cursor))
   (if (fx> cursor.remaining 0)
     (let* ((stack cursor.stack)

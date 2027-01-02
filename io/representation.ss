@@ -24,14 +24,16 @@
         (for-each (lambda (k)
                     (if first? (set! first? #f) (d " "))
                     (d (symbol->string k) ": ")
-                    (if (and h (hash-key? h k))
-                      (pr (hash-get h k) port options)
-                      (d "…")))
+                    (let ((v (and h (hash-ref h k absent-value))))
+                      (if (and h (not (eq? v absent-value)))
+                        (pr v port options)
+                        (d "…"))))
                   slots))
       (d "}")))))
 
-(def (print-class-object
-      (x : object) (port : :port := (current-output-port)) (options :~ hash-table? := (current-representation-options)))
+(def {K V} (print-class-object
+            (x : object) (port : :port := (current-output-port))
+            (options : (Table K V) := (current-representation-options)))
   (def (d x) (display x port))
   (def (w x) (write x port))
   (d "#") (d (object->serial-number x)) (d "#;{")

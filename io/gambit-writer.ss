@@ -32,9 +32,10 @@
                       (s " "))
                     (w (string->keyword (symbol->string k)))
                     (s " "))
-                  (if (and h (hash-key? h k))
-                    (w (hash-get h k))
-                    (s "…")))
+                  (let ((v (and h (hash-ref h k absent-value))))
+                    (if (and h (not (eq? v absent-value)))
+                      (w v)
+                      (s "…"))))
                 slots)
       (s "}"))
     (cond

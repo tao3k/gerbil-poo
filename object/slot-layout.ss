@@ -242,7 +242,7 @@
 ;; Admit every key before symbolic hashing. The private deduplication table
 ;; already owns exactly the new identities and can be filled with offsets.
 (def (scalar-shape-request? names) => :boolean
-  (if (or (null? names) (and (pair? names) (null? (cdr names)))) #t #f))
+  (or (null? names) (and (pair? names) (null? (cdr names)))))
 (def (admit-shape-name (name : :symbol)) => :symbol name)
 ;; Bound quadratic membership and foldr depth; larger requests keep the hash path.
 (def small-shape-name-limit 16)
@@ -325,7 +325,7 @@
 ;; without allocating receiver storage. Each preparation calls this at its
 ;; own boundary, under the current application/graph seed parameter.
 (def (%fresh-vector-seeds-available?) => :boolean
-  (if (and (eq? (slot-value-storage) 'vector) (scalar-shape-routes-current?)) #t #f))
+  (and (eq? (slot-value-storage) 'vector) (scalar-shape-routes-current?)))
 
 (def (%advance-fresh-vector-seeds!) => :void
   (unless (%graph-table-seed)
@@ -536,9 +536,9 @@
 ;; Sites retain only access guards and one or two descriptor offsets. Successful
 ;; values always belong to the receiver, so sites have no value-seeding policy.
 (def (make-slot-cache name shapes: (count 1)) => access-cache
-  (using (count :~ (cut memv <> '(1 2)))
+  (using (count :~ (one-of 1 2) :- :fixnum)
     (unless (symbol? name) (error "symbolic cache slot required"))
-    (if (= count 1) (make-access-cache name #f #f #f #f #f)
+    (if (fx= count 1) (make-access-cache name #f #f #f #f #f)
       (make-two-shape-cache name #f #f #f #f #f #f #f))))
 ;; Admit the generation of receiver-owned cells through the existing state.
 ;; An independent layout has no receiver authority to check.

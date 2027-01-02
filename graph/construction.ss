@@ -40,7 +40,7 @@
 (def missing-value (gensym 'missing-component-value))
 (def pending-value (gensym 'pending-component-value))
 (extern (schedule-program-action clan/poo/graph/schedule#%schedule-program-action))
-(def (make-materialized scheduled (state :~ hash-table?) patch (evaluated :- :list) retained guards owned-run work) => cache
+(def (make-materialized scheduled (state :- (Table :t :t)) patch (evaluated :- :list) retained guards owned-run work) => cache
   (def spec (graph.schedule-source scheduled))
   (def (lookup-base key)
     (if (and guards (not (symbol? key))) (.call spec .base key)

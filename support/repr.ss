@@ -23,8 +23,8 @@
        (display-element tail port))))
   (display suffix port))
 
-(def (print-representation value (port : :port := (current-output-port))
-                           (options :~ hash-table? := (current-representation-options)))
+(def {K V} (print-representation value (port : :port := (current-output-port))
+                                 (options : (Table K V) := (current-representation-options)))
   (def (recur value port) (print-representation value port options))
   (cond
    ((or (number? value) (boolean? value) (string? value) (char? value)
@@ -57,7 +57,8 @@
    (else (write value port))))
 
 (defalias pr print-representation)
-(def (prn value (port : :port := (current-output-port)) (options :~ hash-table? := (current-representation-options)))
+(def {K V} (prn value (port : :port := (current-output-port))
+                (options : (Table K V) := (current-representation-options)))
   (pr value port options) (newline port))
-(def (repr value (options :~ hash-table? := (current-representation-options)))
+(def {K V} (repr value (options : (Table K V) := (current-representation-options)))
   (call-with-output-string [] (lambda (port) (pr value port options))))

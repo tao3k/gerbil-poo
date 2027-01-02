@@ -7,7 +7,7 @@
         version-contract-family version-contract version-contract-invoker version-family version-admission-source same-service? version-view version-facts version-cache version-source version-service invoke probe
         failure? failure-stage failure-cause)
 (defstruct version (plan result view services invokers contracts contract-builder readmit admission-source) final: #t)
-(defstruct failure (stage cause) final: #t)
+(defstruct failure ((stage :- :symbol) cause) final: #t)
 
 (def (version-facts (current : version))
   (closure->list current.result))
