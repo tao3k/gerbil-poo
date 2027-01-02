@@ -6,12 +6,14 @@
         (only-in ../prototype Type Any validate define-type raise-type-error)
         (prefix-in ../../types/function-signature signature.)
         ../../object
-        (only-in ../../object compute-precedence-list!)
+        (only-in ../../object/slot-observation %slot-read-active?)
         (only-in ../../type Unit)
         (prefix-in ./combination combination.)
         (prefix-in ./protocol protocol.))
 
-(export make make-function function-signature standard simple forwarding-standard inner simula with-combination multimethod? prototype any register contribute register-when erase
+(extern namespace: clan/poo/object compute-object-precedence!)
+
+(export make make-function function-signature standard simple forwarding-standard inner simula with-combination multimethod multimethod? prototype any register contribute register-when erase
         prepared prepared-standard prepared-simple prepared-forwarding-standard prepared-inner prepared-simula prepared-with-combination nested nested-state
         prepared-context bind-context prepare-shape call reference-call cache-size effective-cache-size cache-capacity index-shared? prototype-precedence
         dispatch-error? dispatch-error-kind dispatch-error-expected dispatch-error-actual
@@ -35,9 +37,33 @@
 (def cache-capacity 8)
 ;; Shared empty persistent method tree for fresh generics.
 (def empty-index (make-method-index [] []))
+;; Revision-checked cached validator for one fixed Type descriptor.
+;; Bypasses .call slot lookup when unobserved and the Type's revision is unchanged.
+(defstruct cached-validator
+  ((type :- object)
+   (revision :- :fixnum)
+   (any? :- :boolean)
+   (fn :- :procedure))
+  final: #t)
+
+(def (make-type-validator (type : object)) => cached-validator
+  (def rev (object-revision type))
+  (def any? (eq? type Any))
+  (def fn (let (v (.ref type '.validate))
+            (unless (procedure? v) (error "Type .validate must be a procedure" type))
+            (using (v :- :procedure) v)))
+  (make-cached-validator type rev any? fn))
+
+(def (apply-cached-validator (cv :- cached-validator) value)
+  (if (and (not (%slot-read-active?))
+           (fx= (object-revision cv.type) cv.revision))
+    (if cv.any? value (cv.fn value))
+    (validate cv.type value)))
+
 ;; Private generic signature, carrier validator, persistent index and bounded candidate cache.
 (defstruct multimethod
   ((arity :- :fixnum) (input-count :- :fixnum) (inputs :- :list) output
+   (input-validators :- :vector) (output-validator :- cached-validator)
    (precedence :- :procedure) (combine :- :procedure) (method-type :- :procedure)
    (index :- method-index) (cache :- :list) invocation signature)
   final: #t)
@@ -56,7 +82,10 @@
   (using ((inputs :- :list) (arity :- :integer) (precedence :- :procedure) (combine :- :procedure) (method-type :- :procedure))
     (for-each (cut validate Type <>) (cons output inputs))
     (def copied (map identity inputs))
-    (make-multimethod arity (length copied) copied output precedence combine method-type empty-index [] #f #f)))
+    (def input-vals (list->vector (map make-type-validator copied)))
+    (def output-val (make-type-validator output))
+    (make-multimethod arity (length copied) copied output input-vals output-val
+      precedence combine method-type empty-index [] #f #f)))
 ;; Construct rich typed dispatch over the SAME sparse index and negative watches.
 ;; Calls return a checked result list plus owner; invoke-declared exposes the user
 ;; values followed by that owner, including zero or one user outputs.
@@ -65,7 +94,8 @@
   (unless (and (.has? descriptor signatures) (pair? (.get descriptor signatures)))
     (error "expected Function signature"))
   (make [] Any precedence combine arity method-type)
-  (make-multimethod arity 0 [] Any precedence combine method-type empty-index [] #f descriptor))
+  (make-multimethod arity 0 [] Any '#() (make-type-validator Any)
+    precedence combine method-type empty-index [] #f descriptor))
 ;; Read the immutable call signature; false denotes the fixed one-result carrier.
 (def (function-signature (generic : multimethod)) (multimethod-signature generic))
 ;; Construct Appendix B standard qualified dispatch over the EXISTING sparse
@@ -113,7 +143,8 @@
 ;; Compute existing object C4 order and map identities to stable symbolic dispatch names.
 (def (prototype-precedence (obj : object) (name : :procedure))
   ;; name must be a stable, injective map from this C4 graph to symbols.
-  (map name (compute-precedence-list! obj)))
+  ;; Read cached precedence list directly; map returns a fresh symbol list.
+  (map name (or (object-%precedence-list obj) (compute-object-precedence! obj))))
 ;; Validate dispatch axis count and symbol-only precedence rows in one tight loop.
 (def (symbol-list-valid? xs) => :boolean
   (let loop ((rest xs))
@@ -151,12 +182,15 @@
       ((and (pair? xs) (pair? ys))
        (and (symbol-list=? (car xs) (car ys)) (loop (cdr xs) (cdr ys))))
       (else #f))))
-;; Single-pass fixed-arity argument validation avoiding double length scans.
-(def (validate-fixed-args (types : :list) (args : :list)) => :list
-  (let loop ((ts types) (as args) (acc []))
-    (if (null? ts)
+;; Single-pass fixed-arity argument validation using revision-checked validators.
+(def (validate-fixed-args (validators :- :vector) (args : :list)) => :list
+  (def len (vector-length validators))
+  (let loop ((i 0) (as args) (acc []))
+    (if (fx= i len)
       (reverse! acc)
-      (loop (cdr ts) (cdr as) (cons (validate (car ts) (car as)) acc)))))
+      (let (cv (vector-ref validators i))
+        (using (cv :- cached-validator)
+          (loop (fx+ i 1) (cdr as) (cons (apply-cached-validator cv (car as)) acc)))))))
 ;; Validate fixed input row length and each Gerbil Type before any candidate/body runs.
 (def (arguments! (generic : multimethod) (args : :list))
   (def descriptor (multimethod-signature generic))
@@ -171,7 +205,7 @@
                 (if (null? rest) (fx= rem 0)
                   (and (fx> rem 0) (check (cdr rest) (fx- rem 1)))))
         (fail 'arity expected (length args)))
-      (validate-fixed-args (multimethod-inputs generic) args))))
+      (validate-fixed-args (multimethod-input-validators generic) args))))
 ;; A rich result carrier is explicit and separate from the immutable cache owner.
 ;; The selected clause is determined by shape only, never by returned value Types.
 (def (checked-result (generic : multimethod) (checked : :list) result)
@@ -180,7 +214,7 @@
     (signature.check-results descriptor
       (signature.select-signature (.get descriptor signatures) checked)
       result validate (lambda (type value) (raise-type-error type value)))
-    (validate (multimethod-output generic) result)))
+    (apply-cached-validator (multimethod-output-validator generic) result)))
 ;; Path-copy sparse index branches, sharing unaffected subtrees; apply change at exact path.
 (def (alter (index : method-index) (path : :list) (change : :procedure)) => method-index
   (if (null? path)
@@ -200,6 +234,7 @@
     (def candidate (and method (make-method-candidate predicate method)))
     (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
       (multimethod-inputs generic) (multimethod-output generic)
+      (multimethod-input-validators generic) (multimethod-output-validator generic)
       (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic)
       (alter (multimethod-index generic) (map specializer-name path)
         (lambda (old) (if candidate (cons candidate (if replace? [] old)) []))) [] (multimethod-invocation generic) (multimethod-signature generic))))
@@ -246,6 +281,7 @@
 (def (with-cache (generic : multimethod) (cache : :list)) => multimethod
   (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
     (multimethod-inputs generic) (multimethod-output generic)
+    (multimethod-input-validators generic) (multimethod-output-validator generic)
     (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic) (multimethod-index generic) cache (multimethod-invocation generic) (multimethod-signature generic)))
 ;; A cached resolution retains candidate data and, only for unconditional
 ;; shapes, a compiled effective method. Both share one bounded LRU entry/key.
@@ -292,6 +328,7 @@
 (def (with-invocation (generic : multimethod) (inv : invocation)) => multimethod
   (make-multimethod (multimethod-arity generic) (multimethod-input-count generic)
     (multimethod-inputs generic) (multimethod-output generic)
+    (multimethod-input-validators generic) (multimethod-output-validator generic)
     (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic)
     (multimethod-index generic) (multimethod-cache generic) inv (multimethod-signature generic)))
 ;; Opt into precompiled effective methods over the existing typed sparse generic.

@@ -424,22 +424,22 @@
   (let* ((class-storage-value (make-hash-table-eq))
          (candidate
         (.o (:: self ClosClass.)
-            identity: identity-value sexp: identity-value
-            direct-superclasses: (%make-owned-list superclass-values)
-            generation: generation-value
-            slot-missing-handler: slot-missing-handler-value
-            slot-unbound-handler: slot-unbound-handler-value
-            direct-subclasses: (%make-owned-list '())
-            layout-history: (lambda (_) #f)
-            redefinition-update-handler: redefinition-handler-value
-            different-class-update-handler: different-handler-value
-            documentation: #f metaclass: 'standard-class
-            class-storage: class-storage-value
-            instance-prototype: #f
-            class-precedence-list: (%make-owned-list '())
-            class-precedence-index: (lambda (_) #f)
-            effective-slot-definitions: '()
-            effective-slot-index: (lambda (_) #f))))
+            (identity := identity-value) (sexp := identity-value)
+            (direct-superclasses := (%make-owned-list superclass-values))
+            (generation := generation-value)
+            (slot-missing-handler := slot-missing-handler-value)
+            (slot-unbound-handler := slot-unbound-handler-value)
+            (direct-subclasses := (%make-owned-list '()))
+            (layout-history := (lambda (_) #f))
+            (redefinition-update-handler := redefinition-handler-value)
+            (different-class-update-handler := different-handler-value)
+            (documentation := #f) (metaclass := 'standard-class)
+            (class-storage := class-storage-value)
+            (instance-prototype := #f)
+            (class-precedence-list := (%make-owned-list '()))
+            (class-precedence-index := (lambda (_) #f))
+            (effective-slot-definitions := '())
+            (effective-slot-index := (lambda (_) #f)))))
     (def direct-slots (%make-owned-list direct-slot-values))
     (.putslot! candidate 'direct-slots ($constant-slot-spec direct-slots))
     (.putslot! candidate 'default-initargs

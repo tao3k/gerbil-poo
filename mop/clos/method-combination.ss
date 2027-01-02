@@ -16,6 +16,7 @@
 
 (export clos-methods-with-qualifier
         clos-partition-standard-methods
+        clos-partition-short-methods
         clos-partition-long-methods
         clos-execute-short-operator)
 
@@ -43,6 +44,20 @@
           ((primary) (loop (cdr rest) around before (cons method primary) after))
           ((after)   (loop (cdr rest) around before primary (cons method after)))
           (else      (loop (cdr rest) around before primary after)))))))
+
+;;; Single-pass short-combination qualifier partitioning for quiet dispatch.
+;;; Separates 'around and the normalized short qualifier in one traversal.
+(def (clos-partition-short-methods (ranked : :list) short-qualifier)
+  (def expected (clos-normalize-qualifier short-qualifier))
+  (let loop ((rest ranked) (around '()) (primary '()))
+    (if (null? rest)
+      (values (reverse! around) (reverse! primary))
+      (let* ((method (caar rest))
+             (q (clos-normalize-qualifier (.ref method 'qualifier))))
+        (cond
+          ((eq? q 'around) (loop (cdr rest) (cons method around) primary))
+          ((equal? q expected) (loop (cdr rest) around (cons method primary)))
+          (else (loop (cdr rest) around primary)))))))
 
 ;;; A proper pattern matches length exactly.  A dotted tail =*= accepts any
 ;;; number of remaining qualifiers, while an element =*= matches one position.

@@ -451,14 +451,14 @@
 ;;; The universal specializer has no target and ranks after applicable classes.
 (def (clos-any-specializer)
   (checked ClosSpecializer
-           (.o (:: @ ClosSpecializer.) kind: 'any target: #f)
+           (.o (:: @ ClosSpecializer.) (kind := 'any) (target := #f))
            'invalid-specializer))
 
 ;;; A CLOS class target remains the identity-preserved class metaobject across
 ;;; generations. Runtime prototypes use clos-prototype-specializer.
 (def (clos-class-specializer target-value)
   (checked ClosSpecializer
-           (.o (:: @ ClosSpecializer.) kind: 'class target: target-value)
+           (.o (:: @ ClosSpecializer.) (kind := 'class) (target := target-value))
            'invalid-specializer))
 
 ;;; POO prototype dispatch is explicit instead of overloading class
@@ -467,14 +467,14 @@
 (def (clos-prototype-specializer prototype-value)
   (checked ClosSpecializer
            (.o (:: @ ClosSpecializer.)
-               kind: 'prototype target: prototype-value)
+               (kind := 'prototype) (target := prototype-value))
            'invalid-specializer))
 
 ;;; Eql retains the Scheme value itself; dispatch applies the documented
 ;;; =eqv?= adaptation without serializing or canonicalizing that value.
 (def (clos-eql-specializer value)
   (checked ClosSpecializer
-           (.o (:: @ ClosSpecializer.) kind: 'eql target: value)
+           (.o (:: @ ClosSpecializer.) (kind := 'eql) (target := value))
            'invalid-specializer))
 
 ;;; Method construction is declarative; arity agreement is checked only when a
@@ -493,10 +493,10 @@
     (if (list? qualifier-value) (%make-owned-list qualifier-value) qualifier-value))
   (checked ClosMethod
            (let (method (.o (:: @ ClosMethod.)
-                          identity: identity-value specializers: specializer-values
-                          qualifier body: body-value
-                          lambda-list: lambda-list-value generic-function: #f
-                          synthetic-effective-method?: #f))
+                          (identity := identity-value) (specializers := specializer-values)
+                          qualifier (body := body-value)
+                          (lambda-list := lambda-list-value) (generic-function := #f)
+                          (synthetic-effective-method? := #f)))
              (.putslot! method 'identity
                (%owned-list-slot-spec identity-value clos-copy-function-name))
              (when (list? specializer-values)
@@ -524,11 +524,11 @@
   (unless (procedure? thunk) (clos-fail 'invalid-make-method))
   (checked ClosMethod
            (.o (:: @ ClosMethod.)
-               identity: 'make-method specializers: '()
-               qualifier: 'primary
-               body: (lambda (_frame . _arguments) (thunk))
-               lambda-list: #f generic-function: #f
-               synthetic-effective-method?: #t)
+               (identity := 'make-method) (specializers := '())
+               (qualifier := 'primary)
+               (body := (lambda (_frame . _arguments) (thunk)))
+               (lambda-list := #f) (generic-function := #f)
+               (synthetic-effective-method? := #t))
            'invalid-make-method))
 
 (def (clos-lambda-list required-value optional-value rest-value key-value
@@ -544,9 +544,9 @@
   (def keys (%make-owned-list key-values))
   (checked ClosLambdaList
            (.o (:: @ ClosLambdaList.)
-               required: required-value optional: optional-value
-               rest?: rest-value key?: key-value keys
-               allow-other-keys?: allow-other-keys-value)
+               (required := required-value) (optional := optional-value)
+               (rest? := rest-value) (key? := key-value) keys
+               (allow-other-keys? := allow-other-keys-value))
            'invalid-lambda-list))
 
 (def (clos-lambda-lists-congruent? (generic-list : object) (method-list : object)) => :boolean
@@ -812,14 +812,14 @@
                                  allow-other-keys-value))
           (candidate
           (.o (:: @ ClosGenericFunction.)
-              identity: identity-value required: required-value rest?: rest-value
+              (identity := identity-value) (required := required-value) (rest? := rest-value)
               argument-precedence-order
-              method-combination: combination-object
-              methods: '() generation: 0
-              lambda-list: lambda-list-value protocol: protocol-object
-              documentation: documentation-value
-              generic-function-class: generic-class-value
-              method-class: method-class-value
+              (method-combination := combination-object)
+              (methods := '()) (generation := 0)
+              (lambda-list := lambda-list-value) (protocol := protocol-object)
+              (documentation := documentation-value)
+              (generic-function-class := generic-class-value)
+              (method-class := method-class-value)
               declarations)))
       (.putslot! candidate 'identity
         (%owned-list-slot-spec identity-value clos-copy-function-name))

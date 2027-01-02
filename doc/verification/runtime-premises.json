@@ -397,6 +397,50 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "ltuo-subjective-effects-orthogonal-and-epoch-cache",
+      "domain": "subjective-effects-orthogonal-and-epoch-cache",
+      "roots": [
+        "object/state.ss",
+        "object/construction.ss",
+        "mop/clos/types.ss",
+        "mop/clos/method-combination.ss",
+        "mop/clos/invocation.ss",
+        "mop/methods/dispatch.ss",
+        "mop/methods/effects.ss",
+        "mop/methods/subjective.ss",
+        "mop/methods/orthogonal.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(def (%object-mutation-epoch) => :fixnum",
+        "(set! %global-object-mutation-epoch (fx+ 1 %global-object-mutation-epoch))",
+        "(def (%object-all-constant-slots? (self : object)) => :boolean",
+        "(def (%object-direct-constant-slots? (self : object) (names : :list)) => :boolean",
+        "(def (%enter-clos-body!) => :void",
+        "(def (pure-cache-usable? (cache :- pure-dispatch-cache) (allow-post-body? :- :boolean)) => :boolean",
+        "(def (clos-partition-short-methods (ranked : :list) short-qualifier)",
+        "(def (invoke-standard-effective-method (effective-method : object) (owner : object))",
+        "(defstruct cached-validator",
+        "(def (apply-cached-validator (cv :- cached-validator) value)",
+        "(define-effect YieldResult)",
+        "(define-effect AbortCombination)",
+        "(define-effect ChooseBranch)",
+        "(define-effect AskSubject)",
+        "(define-type (FirstYieldCombination. @ proto.MethodCombination.)",
+        "(define-type (AllYieldCombination. @ proto.MethodCombination.)",
+        "(define-type (NondetCombination. @ proto.MethodCombination.)",
+        "(def (poo-monad<-std std-m)",
+        "(interface PooSubjective",
+        "(def (subjective-run (thunk : :procedure) initial-subject (generic : object))",
+        "(interface PooOrthogonalProtocol",
+        "(interface PooCallingConvention",
+        "(def (curried-accepter (arity : :fixnum)) => :procedure",
+        "(def (clos-method-combination<-protocol (combination : object)"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -425,7 +469,8 @@
             "zero-alloc-hash-iteration-and-continuation-free-certification",
             "staged-struct-record-and-native-poo-interfaces",
             "staged-struct-sum-optics-and-exhaustive-match",
-            "ltuo-method-combination-protocol-and-optimizations"
+            "ltuo-method-combination-protocol-and-optimizations",
+            "ltuo-subjective-effects-orthogonal-and-epoch-cache"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -444,7 +489,8 @@
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
             "g-staged-struct-record-and-native-poo-interfaces",
             "g-staged-struct-sum-optics-and-exhaustive-match",
-            "g-ltuo-method-combination-protocol-and-optimizations"
+            "g-ltuo-method-combination-protocol-and-optimizations",
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache"
           ]
         },
         {
@@ -466,7 +512,8 @@
             "g-zero-alloc-hash-iteration-and-continuation-free-certification",
             "g-staged-struct-record-and-native-poo-interfaces",
             "g-staged-struct-sum-optics-and-exhaustive-match",
-            "g-ltuo-method-combination-protocol-and-optimizations"
+            "g-ltuo-method-combination-protocol-and-optimizations",
+            "g-ltuo-subjective-effects-orthogonal-and-epoch-cache"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

@@ -16,7 +16,14 @@
         depend-on-slot-miss!
         invalidate-state!
         prepare-invalidation
-        prepare-slot-population)
+        prepare-slot-population
+        %object-mutation-epoch)
+
+;; Monotonic fixnum incremented whenever any POO object revision advances.
+(def %global-object-mutation-epoch 0)
+
+(def (%object-mutation-epoch) => :fixnum
+  %global-object-mutation-epoch)
 
 ;; Weak child keys prevent a retained prototype from keeping abandoned instances alive.
 (defstruct object-state
@@ -87,6 +94,7 @@
 ;; Clear failures keep their original effects; this is not effect rollback.
 (def (clear-state! owner (state :- object-state) (clear : :procedure)) => :void
   (set! state.revision (fx+ 1 state.revision))
+  (set! %global-object-mutation-epoch (fx+ 1 %global-object-mutation-epoch))
   (set! state.misses #f)
   (clear owner)
   (void))

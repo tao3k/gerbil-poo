@@ -157,58 +157,146 @@
 (extern namespace: clan/poo/object/read-route %fixed-symbol-table-order?
         %standard-symbol-table-for-each? %standard-symbol-table-lookup?)
 
+(def (entries-all-constant? (slots : :t)) => :boolean
+  (let (entries (specifications-entries slots))
+    (if (vector? entries)
+      (let (len (vector-length entries))
+        (let loop ((i 0))
+          (or (fx= i len)
+              (and ($constant-slot-spec? (cdr (vector-ref entries i)))
+                   (loop (fx+ i 1))))))
+      (let ((ok? #t))
+        (prototype-map-for-each slots
+          (lambda (_ spec)
+            (unless ($constant-slot-spec? spec) (set! ok? #f))))
+        ok?))))
+
+;; Pure-constant carrier check: true iff every prototype in the admitted C4
+;; chain has no protocol, no defaults, no declarations, and only constant specs.
+(def (%object-all-constant-slots? (self : object)) => :boolean
+  (if (and (object-precedence-ready? self)
+           (not self.%protocol)
+           (let loop ((rest self.%precedence-list))
+             (or (null? rest)
+                 (let (p (car rest))
+                   (using (p :- object)
+                     (and (not p.%protocol)
+                          (fx= (prototype-map-length p.%defaults) 0)
+                          (fx= (prototype-map-length p.%declarations) 0)
+                          (entries-all-constant? p.%slots)
+                          (loop (cdr rest))))))))
+    #t #f))
+
+;; Field-scoped constant check: true iff the receiver has no protocol anywhere
+;; in its precedence chain and every named slot is backed by an explicit
+;; override or a direct constant slot specification (discarding any super).
+(def (%object-direct-constant-slots? (self : object) (names : :list)) => :boolean
+  (if (and (object-precedence-ready? self)
+           (not (object-protocol self))
+           (let ((overrides self.%overrides)
+                 (slots self.%slots))
+             (let ((ov-ok? (and overrides (%standard-symbol-table-lookup? overrides))))
+               (let loop ((rest names))
+                 (or (null? rest)
+                     (let (name (car rest))
+                       (and (or (and ov-ok? (hash-key? overrides name))
+                                ($constant-slot-spec? (prototype-map-ref slots name)))
+                            (loop (cdr rest)))))))))
+    #t #f))
+
+(def (simple-slot-entries? (entries :- :vector)) => :boolean
+  (let (len (vector-length entries))
+    (let loop ((index 0))
+      (if (fx= index len) #t
+        (let (spec (cdr (vector-ref entries index)))
+          (and (or ($constant-slot-spec? spec) ($self-slot-spec? spec))
+               (loop (fx+ index 1))))))))
+
 (def (plain-root-slot-entries (self : object))
   (def precedence self.%precedence-list)
   (and (not self.%protocol)
-       (pair? precedence) (eq? (car precedence) self) (null? (cdr precedence))
+       (pair? precedence) (eq? (car precedence) self)
        (fx= (prototype-map-length self.%defaults) 0)
        (fx= (prototype-map-length self.%declarations) 0)
-       (let (entries (specifications-entries self.%slots))
-         (and (vector? entries)
-              (let (len (vector-length entries))
-                (and (fx<= len 4)
-                     (let loop ((index 0))
-                       (if (fx= index len) entries
-                         (let (spec (cdr (vector-ref entries index)))
-                           (and (or ($constant-slot-spec? spec) ($self-slot-spec? spec))
-                                (loop (fx+ index 1))))))))))))
+       (cond
+         ((null? (cdr precedence))
+          (let (entries (specifications-entries self.%slots))
+            (and (vector? entries)
+                 (fx<= (vector-length entries) 4)
+                 (simple-slot-entries? entries)
+                 entries)))
+         ((and (pair? (cdr precedence)) (null? (cddr precedence)))
+          (let (super (cadr precedence))
+            (using (super :- object)
+              (and (not super.%protocol)
+                   (fx= (prototype-map-length super.%defaults) 0)
+                   (fx= (prototype-map-length super.%declarations) 0)
+                   (let ((s-entries (specifications-entries super.%slots))
+                         (c-entries (specifications-entries self.%slots)))
+                     (and (vector? s-entries) (vector? c-entries)
+                          (fx<= (fx+ (vector-length s-entries) (vector-length c-entries)) 4)
+                          (simple-slot-entries? s-entries)
+                          (simple-slot-entries? c-entries)
+                          (cons s-entries c-entries)))))))
+         (else #f))))
+
+(def (plain-entries-count entries) => :fixnum
+  (if (pair? entries)
+    (fx+ (vector-length (car entries)) (vector-length (cdr entries)))
+    (vector-length entries)))
 
 (defrule (compile-slot-funs-with! self (table entries) compile-direct)
   ;; support/base.ss binds the private graph seed. Ordinary preparation uses
   ;; Gerbil's default random seed and retains the same symbolic table order.
   (let* ((table (make-hash-table-symbolic seed: (%graph-table-seed)))
          (entries (plain-root-slot-entries self))
-         (result (if (and entries (%fixed-symbol-table-order? table (vector-length entries)))
+         (result (if (and entries (%fixed-symbol-table-order? table (plain-entries-count entries)))
                    compile-direct
                    (begin (assemble-slot-funs! self table) #f))))
     (set! (object-%slot-funs self) table)
     result))
 
+(def (fill-plain-slot-funs! (self : object) raw (entries :- :vector)) => :void
+  (let (len (vector-length entries))
+    (let loop ((i 0))
+      (when (fx< i len)
+        (let (entry (vector-ref entries i))
+          (symbolic-table-set! raw (car entry) (apply-slot-spec self (cdr entry) #f)))
+        (loop (fx+ i 1)))))
+  (void))
+
+(def (fill-plain-slot-funs-for-demand! (self : object) raw (entries :- :vector)
+                                       (requested : :symbol) constant)
+  (let (len (vector-length entries))
+    (let loop ((i 0) (constant constant))
+      (if (fx= i len) constant
+        (let* ((entry (vector-ref entries i))
+               (name (car entry))
+               (spec (cdr entry))
+               (thunk (apply-slot-spec self spec #f)))
+          (symbolic-table-set! raw name thunk)
+          (loop (fx+ i 1)
+                (if (eq? name requested)
+                  (and ($constant-slot-spec? spec) thunk)
+                  constant)))))))
+
 (def (compute-slot-funs! (self : object)) => :void
   (compile-slot-funs-with! self (table entries)
-    (let ((raw (interface-instance-object table))
-          (len (vector-length entries)))
-      (let loop ((i 0))
-        (when (fx< i len)
-          (let (entry (vector-ref entries i))
-            (symbolic-table-set! raw (car entry) (apply-slot-spec self (cdr entry) #f)))
-          (loop (fx+ i 1))))))
+    (let (raw (interface-instance-object table))
+      (if (pair? entries)
+        (begin
+          (fill-plain-slot-funs! self raw (car entries))
+          (fill-plain-slot-funs! self raw (cdr entries)))
+        (fill-plain-slot-funs! self raw entries))))
   (void))
 
 (def (compile-slot-funs-for-demand! (self : object) (requested : :symbol))
   (compile-slot-funs-with! self (table entries)
-    (let ((raw (interface-instance-object table))
-          (len (vector-length entries)))
-      (let loop ((i 0) (constant #f))
-        (if (fx= i len) constant
-          (let* ((entry (vector-ref entries i))
-                 (name (car entry))
-                 (spec (cdr entry))
-                 (thunk (apply-slot-spec self spec #f)))
-            (symbolic-table-set! raw name thunk)
-            (loop (fx+ i 1)
-                  (if (and (eq? name requested) ($constant-slot-spec? spec))
-                    thunk constant))))))))
+    (let (raw (interface-instance-object table))
+      (if (pair? entries)
+        (let (c1 (fill-plain-slot-funs-for-demand! self raw (car entries) requested #f))
+          (fill-plain-slot-funs-for-demand! self raw (cdr entries) requested c1))
+        (fill-plain-slot-funs-for-demand! self raw entries requested #f)))))
 
 ;; Capture the whole C3 family first, then define each source in its original order.
 ;; Incremental scratch visibility remains local to each catalog; nothing pending

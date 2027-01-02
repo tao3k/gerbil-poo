@@ -27,8 +27,8 @@
 (def {K V} (instance-state-value (class-value : object) (generation-value : :fixnum) (storage-value : (Table K V)))
   (checked ClosInstanceState
            (.o (:: @ ClosInstanceState.)
-               class: class-value generation: generation-value
-               storage: storage-value)
+               (class := class-value) (generation := generation-value)
+               (storage := storage-value))
            'invalid-instance-state))
 
 (def (class-generation (class-value : object))

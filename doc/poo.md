@@ -897,4 +897,36 @@ prototype `.defgeneric ... combination:`, `MethodDeclaration.` fragments
   on `before` or `primary` failures and threading pure state in chronological
   order.
 
+## Subjective Dispatch, Algebraic Effects, and Orthogonal Protocols
+
+Building on `MethodCombination.` and Gerbil v0.19.1 native `:std/control`,
+`:std/monad`, `:std/interface`, and `:std/instance`:
+
+- **Direct-Style Algebraic Effect & Delimited-Control Combinations**
+  (`:clan/poo/mop/methods/effects`): `YieldResult`, `AbortCombination`,
+  `ChooseBranch`, and zero-capture `tail:` `AskSubject` realize LTUO Ch. 9's
+  delimited-control method-combination duality (`FirstYieldCombination.`
+  short-circuiting on first yield vs `AllYieldCombination.` collecting every
+  yield from the same direct-style methods), `AbortableStandardCombination.`,
+  multishot `NondetCombination.`, general `EffectCombination.`, and
+  `poo-monad<-std` / `std-monadic-combination` for native `:std/monad` instances
+  with `du` do-notation.
+- **Subjective Dispatch** (`:clan/poo/mop/methods/subjective`):
+  `SubjectiveGeneric.` and `PooSubjective` add an implicit context dispatch axis
+  in `'first` (highest override priority) or `'last` (tie-breaker) position over
+  any `MethodCombination.` with pure `ReaderT`/`StateT` cache threading
+  (`subjective-run`, `with-subject`, Racket-style `with-subject*`, `scope-call`,
+  and zero-capture `AskSubject`).
+- **Orthogonal Protocols & Calling Conventions**
+  (`:clan/poo/mop/methods/orthogonal`): `OrthogonalProtocol.` /
+  `PooOrthogonalProtocol`, Racket-style `defprotocol`, `extend-protocol`,
+  standalone retroactive "orphan" bundles (`defprotocol-extension`,
+  `apply-protocol-extension`), `compose-protocols`, non-invoking conformance
+  checks (`protocol-satisfied?`, `protocol-missing-operations`), declarative
+  `defcombination`, abstract `CallingConvention.` / `PooCallingConvention`
+  (`UncurriedConvention.`, `CurriedConvention.`, `RestConvention.`,
+  `adapt-dispatcher`), and `clos-method-combination<-protocol` lifting any POO
+  `MethodCombination.` directly into CLOS `clos-generic-function`.
+
+
 
