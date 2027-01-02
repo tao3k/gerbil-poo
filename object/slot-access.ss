@@ -299,7 +299,8 @@
   (let (instance self.%instance)
     (if (and instance self.%precedence-list
              (not (object-protocol self)) (not self.%bootstrap))
-      (%prepared-vector-values instance first second third)
+      (let-values (((a b c) (%prepared-vector-values instance first second third)))
+        (values a b c))
       (values absent-value absent-value absent-value))))
 
 (extern namespace: clan/poo/object/slot-observation %first-registered-read?)
