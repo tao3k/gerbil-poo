@@ -45,7 +45,7 @@
     #t #f))
 
 (def (clos-function-name? name) => :boolean
-  (if (or (symbol? name) (clos-setf-name? name)) #t #f))
+  (or (symbol? name) (clos-setf-name? name)))
 
 ;; Names contain only symbols and, for setf, one finite two-cell list.
 (def (clos-copy-function-name name)
@@ -58,7 +58,7 @@
   (if (and (list? names) (andmap clos-function-name? names)) #t #f))
 
 (def (clos-initarg-name? name) => :boolean
-  (if (or (symbol? name) (keyword? name)) #t #f))
+  (or (symbol? name) (keyword? name)))
 
 (def (clos-initarg-name-list? names) => :boolean
   (if (and (list? names) (andmap clos-initarg-name? names)) #t #f))
@@ -103,7 +103,7 @@
             (cons (cons (car rest) (cons position (cadr rest))) entries)))))
 
 ;; A slot can name several initargs; call order decides which value wins.
-(def (clos-initarg-index-first-of (index :~ hash-table?) (names : :list))
+(def {K V} (clos-initarg-index-first-of (index : (Table K V)) (names : :list))
   (let (selected #f)
     (for-each
      (lambda (name)
@@ -168,7 +168,7 @@
     #t #f))
 
 ;; Preserve the first invalid supplied key for stable diagnostics.
-(def (clos-first-invalid-initarg (arguments : :list) (valid-index :~ hash-table?) (exempt? : :procedure))
+(def {K V} (clos-first-invalid-initarg (arguments : :list) (valid-index : (Table K V)) (exempt? : :procedure))
   (let loop ((rest arguments))
     (cond ((null? rest) #f)
           ((or (exempt? (car rest)) (hash-key? valid-index (car rest)))

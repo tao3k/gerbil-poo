@@ -35,7 +35,7 @@
   contributions)
 ;; A compiled group retains the exact certified seed, its declaration source and
 ;; immutable cache owner. It is private transport, not another declaration AST.
-(defstruct declared-methods (signature declarations certificate source) final: #t)
+(defstruct declared-methods (signature (declarations :- :list) certificate source) final: #t)
 ;; Return only the existing dispatch certificate for explicit revision/publication.
 (def (declared-snapshot (group : declared-methods))
   (def source (declared-methods-source group))
@@ -188,7 +188,7 @@
 ;; Private source stamp binds the checked field expression/path to its exact
 ;; compiled Function descriptor and direct revision. This is factory provenance,
 ;; not a proof of arbitrary Type callbacks or transitive global metadata stability.
-(defstruct signature-origin (expression path descriptor revision) final: #t)
+(defstruct signature-origin (expression (path :- :list) (descriptor :- object) (revision :- :fixnum)) final: #t)
 ;; Read a factory stamp once while assembling a group. Runtime owners retain
 ;; that exact private record, so public metadata replacement cannot forge it.
 (def (declared-source (signature :~ extension.certificate?))

@@ -16,22 +16,22 @@
 ;; Introduce a pure completed local computation; the generator checks final output.
 (def (value result) => returned (make-returned result))
 ;; Recognize a returned computation/observation without forcing any recursive call.
-(def value? returned?)
+(defalias value? returned?)
 ;; Read the actual source result; callers must first establish value?.
-(def value-result returned-result)
+(defalias value-result returned-result)
 ;; Introduce an explicit source failure; memo may retain it once evaluation completes.
 (def (source-error message) => failed
   (unless (string? message) (error "source error requires a string"))
   (make-failed message))
 ;; Recognize only explicit source failures, excluding cycle and budget diagnostics.
-(def source-error? failed?)
+(defalias source-error? failed?)
 ;; Read an explicit failure's unchanged source message.
-(def source-error-message failed-message)
+(defalias source-error-message failed-message)
 ;; Recognize an unresolved finite source observation, not a source failure.
-(def pending? unresolved?)
+(defalias pending? unresolved?)
 ;; Test the closed interaction constructors; no callback executes here.
 (def (interaction? tree) => :boolean
-  (if (or (returned? tree) (failed? tree) (called? tree)) #t #f))
+  (or (returned? tree) (failed? tree) (called? tree)))
 ;; Request the final self at input; binding supplies the rest of the local computation.
 (def (request input) => called (make-called input value))
 ;; Structural monadic composition keeps failure order and delays recursive callbacks.
@@ -54,23 +54,23 @@
   .ap: value .bind: bind .map: map-interaction)
 ;; Invoke one immutable typed generator. Membership checks preserve values rather
 ;; than coercing cache keys; callbacks and request/result values must be immutable.
-(def (generate (program :~ object?) input)
+(def (generate (program : object) input)
   (unless (element? (.@ program input) input) (error "recursive input type refused" input))
   (def tree ((.@ program generate) input))
   (unless (interaction? tree) (error "generator returned no interaction"))
   tree)
 ;; Interpret a finite local tree against one shallower source oracle. Local callbacks
 ;; are trusted pure/terminating; depth bounds final-self requests, not host execution.
-(def (interpret (program :~ object?) tree (oracle : :procedure))
+(def (interpret (program : object) tree (oracle : :procedure))
   (cond ((returned? tree) tree) ((failed? tree) tree)
         ((called? tree)
          (let (head (oracle (called-input tree)))
            (if (returned? head) (interpret program ((called-next tree) (returned-result head)) oracle) head)))
         (else (error "continuation returned no interaction"))))
 ;; Observe at finite source self-depth, independently of the memo machine budget.
-(def (solve (program :~ object?) depth input)
+(def (solve (program : object) depth input)
   (unless (and (exact-integer? depth) (>= depth 0)) (error "invalid source depth"))
-  (if (= depth 0) pending
+  (if (zero? depth) pending
     (let (observed (interpret program (generate program input) (cut solve program (- depth 1) <>)))
       (when (and (returned? observed) (not (element? (.@ program output) (returned-result observed))))
         (error "recursive output type refused"))

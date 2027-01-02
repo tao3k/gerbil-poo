@@ -29,7 +29,7 @@
     (string-copy name)))
 ;; Recognize Gerbil open metadata objects by their explicit type descriptor identity.
 (def (metadata? (descriptor : object) value) => :boolean
-  (if (and (object? value) (.has? value .type) (eq? (.@ value .type) descriptor)) #t #f))
+  (and (object? value) (.has? value .type) (eq? (.@ value .type) descriptor)))
 
 ;; Gerbil Type descriptor for extensible method-edit declarations.
 (define-type (Declaration @ Type.) .element?: (cut metadata? @ <>))

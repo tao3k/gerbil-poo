@@ -19,7 +19,7 @@
         clos-combination-key-argument)
 
 (def (clos-positional-supplied? (arguments : :list) (index : :fixnum)) => :boolean
-  (if (< index (length arguments)) #t #f))
+  (< index (length arguments)))
 
 (def (clos-positional-argument (arguments : :list) (index : :fixnum) (default-value : :procedure))
   (if (clos-positional-supplied? arguments index)
@@ -66,7 +66,7 @@
          (required (.ref lambda-list 'required))
          (optional (.ref lambda-list 'optional))
          (position (+ required index)))
-    (if (and (< index optional) (< position (length arguments))) #t #f)))
+    (and (< index optional) (< position (length arguments)))))
 
 (def (clos-combination-optional-argument generic (arguments : :list) (index : :fixnum) (default : :procedure))
   (if (clos-combination-optional-supplied? generic arguments index)

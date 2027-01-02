@@ -13,7 +13,7 @@
 (def snapshot-metadata %snapshot-metadata)
 ;; One private whole-snapshot pointer is replaced at publication, so graph and
 ;; shared metadata can never be projected from different installed rounds.
-(defstruct %publication (snapshot busy) final: #t)
+(defstruct %publication ((snapshot :- %snapshot) (busy :- :boolean)) final: #t)
 
 ;; Require a live declared catalog before handing it to any entry-point callback.
 ;; Existing checkpoint validation performs freshness checks without rebuilding.

@@ -50,7 +50,7 @@
 
 ;; One immutable observation belongs to its exact request. Returned effect refusal
 ;; remains in values; failure records only an exception, including observer errors.
-(defstruct %attempt (request snapshot values failed? failure) final: #t)
+(defstruct %attempt (request snapshot (values :- :list) (failed? :- :boolean) failure) final: #t)
 ;; Retain request identity so historical attempts can be attributed across rounds.
 (def attempt-request %attempt-request)
 ;; Each attempt records its own post-attempt snapshot, not the batch's final head.
@@ -124,7 +124,7 @@
   ;; Querying the queue also requires the active, non-reentrant coordinator scope.
   (def (pending?) => :boolean
     (check-open)
-    (if (not (queue.queue-empty? pending)) #t #f))
+    (not (queue.queue-empty? pending)))
   ;; Complete cleanup before capturing the outcome or invoking recovery policy.
   (def (run)
     (dynamic-wind

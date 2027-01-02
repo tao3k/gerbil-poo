@@ -173,18 +173,18 @@
   (.o .type: type-value kind: kind-value schema: 'v1))
 
 (def (natural? value) => :boolean
-  (if (and (exact-integer? value) (>= value 0)) #t #f))
+  (and (exact-integer? value) (>= value 0)))
 
 (def (symbol-or-false? value) => :boolean
-  (if (or (not value) (symbol? value)) #t #f))
+  (or (not value) (symbol? value)))
 
 (def (any-value? _value) => :boolean #t)
 
 (def (procedure-or-false? value) => :boolean
-  (if (or (not value) (procedure? value)) #t #f))
+  (or (not value) (procedure? value)))
 
 (def (string-or-false? value) => :boolean
-  (if (or (not value) (string? value)) #t #f))
+  (or (not value) (string? value)))
 
 (def (symbol-list? value) => :boolean
   (if (and (list? value) (andmap symbol? value)) #t #f))

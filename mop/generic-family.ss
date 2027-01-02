@@ -20,12 +20,15 @@
 ;; Families own provenance and warm certificates; tables never escape.
 ;; Private owner-bound generic collection. Contexts justify reuse, services retain
 ;; warm certificates, and built/reused record actual selected constructor branches.
-(defstruct family (owner contexts services built reused) final: #t)
+(defstruct family
+  ((owner :- object) (contexts :- (Maybe (Table :t :t))) (services :- (Table :t :t))
+   (built :- :list) (reused :- :list))
+  final: #t)
 ;; Return the checked service for key; missing keys raise through hash-ref.
 (def (family-ref (current : family) key) (hash-ref (family-services current) key))
 ;; Test current support without constructing or invoking a generic.
 (def (family-has? (current : family) key) => :boolean
-  (if (hash-key? (family-services current) key) #t #f))
+  (hash-key? (family-services current) key))
 ;; List current service keys; hash iteration order is not a declaration order.
 (def (family-keys (current : family)) (hash-keys (family-services current)))
 ;; Invoke the current checked generic and transport its cache successor.
@@ -99,10 +102,11 @@
     (def reused [])
     (for (key keys)
       (unless (hash-key? contexts key)
-        (let (context (at-stage key 'projection (cut .call projection project key policy cooked)))
+        (let* ((context (at-stage key 'projection (cut .call projection project key policy cooked)))
+               (prior-ctx (if prior (hash-ref (family-contexts prior) key absent-value) absent-value)))
         (hash-put! contexts key context)
-        (if (and prior (hash-key? (family-contexts prior) key)
-                 (equal? context (hash-ref (family-contexts prior) key)))
+        (if (and (not (eq? prior-ctx absent-value))
+                 (equal? context prior-ctx))
           (set! reused (cons key reused))
           (begin
             (if staging?
@@ -170,7 +174,7 @@
   .refresh: (lambda (previous policy cooked) (project-family @ projection keys seed methods watches previous policy cooked #t fresh-eq-storage)))
 ;; Private failure provenance: service key, registration/negative/projection phase
 ;; and original cause; atomic publishers retain their old version on refusal.
-(defstruct failure (key stage cause) final: #t)
+(defstruct failure (key (stage :- :symbol) cause) final: #t)
 ;; Evaluate a possibly multiple-valued callback and attach key/phase on exceptions.
 ;; Success values are forwarded unchanged; arbitrary callback effects are not rolled back.
 (def (at-stage (key : :symbol) (phase : :symbol) (thunk : :procedure))

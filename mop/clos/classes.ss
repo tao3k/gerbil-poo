@@ -99,7 +99,7 @@
    from-end?: #t))
 
 (def (unique-identities? (items : :list)) => :boolean
-  (if (= (length items) (length (unique/identity items))) #t #f))
+  (fx= (length items) (length (unique/identity items))))
 
 ;; | ClosDirectSlotDefinition = POOObject
 ;; clos-direct-slot-definition
@@ -609,7 +609,7 @@
     (list-sort (lambda (left right) (< (car left) (car right))) (map car (table->list many)))
     first))
 
-(def (%clos-initialize-supplied-slots! class-value (supplied :~ hash-table?) (apply-slot! : :procedure) (scan! : :procedure))
+(def {K V} (%clos-initialize-supplied-slots! class-value (supplied : (Table K V)) (apply-slot! : :procedure) (scan! : :procedure))
   (let-values (((slots publication revision) (%clos-read-slot-publication class-value)))
     (def buckets (and publication (class-slot-publication-backend publication)))
     (def supplied-backend (and buckets (%gc-table-route-backend supplied)))

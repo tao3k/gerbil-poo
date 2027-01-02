@@ -25,7 +25,7 @@
 ;; : POOObject
 (def ClosInstanceState. (.ref ClosInstanceState 'proto))
 
-(def (instance-state-value (class-value : object) (generation-value : :fixnum) (storage-value :~ hash-table?))
+(def {K V} (instance-state-value (class-value : object) (generation-value : :fixnum) (storage-value : (Table K V)))
   (checked ClosInstanceState
            (.o (:: @ ClosInstanceState.)
                class: class-value generation: generation-value

@@ -145,7 +145,7 @@
         ((Z/) (cons 0 (1- (cadr term)))) (else #f)))))))
 ;; Empty ranges are numeric bottom, not work failure or a universal fallback.
 (def (empty-range? bounds) => :boolean
-  (if (and (car bounds) (cdr bounds) (> (car bounds) (cdr bounds))) #t #f))
+  (and (car bounds) (cdr bounds) (> (car bounds) (cdr bounds))))
 ;; Intrinsic number?/real?/rational?/flonum? inclusion shares the existing integer view.
 ;; No ancestry is inspected, no values are coerced, and neither rational nor
 ;; floating values become exact integers. Interval inclusion checks endpoints.
@@ -305,7 +305,7 @@
 ;; Object fields are required; Record fields carry explicit presence metadata.
 ;; Syntax admission already rejects duplicate names and unknown presence markers.
 (def (field-required? field) => :boolean
-  (if (or (null? (cddr field)) (eq? (caddr field) 'required)) #t #f))
+  (or (null? (cddr field)) (eq? (caddr field) 'required)))
 
 ;; Decide only witnessed emptiness of admitted, normalized finite data Types.
 ;; Products need one impossible mandatory child; alternatives need every child
@@ -354,7 +354,7 @@
 ;; Empty collections and optional sentinels are inhabited; unknown predicates
 ;; cannot supply this evidence. The original descriptor and shared quota remain.
 (def (absent-field? field (work : :procedure)) => :boolean
-  (if (and (not (field-required? field)) (empty-type? (cadr field) work)) #t #f))
+  (and (not (field-required? field)) (empty-type? (cadr field) work)))
 
 ;; One observational protocol for Object rows and required/optional Record slots.
 ;; Closed targets require a closed source; extra keys need proved absence. Missing
@@ -722,7 +722,7 @@
 ;; Independently check endings, predecessor closure and ordered per-slot evidence.
 ;; Even an empty initial language must carry a complete closure certificate;
 ;; merely encountering an explored cycle can never approve a call region.
-(def (raw-certificate? (edges :~ hash-table?) (live :~ hash-table?) (endings : :list) (initial : :list) actual (at? : :procedure) (work : :procedure))
+(def (raw-certificate? (edges :- (Table :t :t)) (live :- (Table :t :t)) (endings : :list) (initial : :list) actual (at? : :procedure) (work : :procedure))
   (and (andmap (cut hash-key? live <>) endings)
     (or (not (hash-key? live initial)) actual)
     (hash-fold (lambda (state outgoing accepted?)

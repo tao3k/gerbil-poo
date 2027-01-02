@@ -2,7 +2,7 @@
 (import :std/misc/process
         ./closure-measure)
 
-(export (import: "closure-measure.ss") run-bounded read-one check-sources!)
+(export (import: ./closure-measure) run-bounded read-one check-sources!)
 (def (read-one port)
   (def datum (read port))
   (when (eof-object? datum) (error "missing benchmark datum"))

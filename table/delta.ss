@@ -10,8 +10,8 @@
 ;; identities, without requiring every type to implement an equality method.
 (def (table-option=? left right) => :boolean
   (if (some? left)
-    (if (and (some? right) (equal? (some-value left) (some-value right))) #t #f)
-    (if (some? right) #f #t)))
+    (and (some? right) (equal? (some-value left) (some-value right)))
+    (not (some? right))))
 
 ;; Protect supported descriptor writes for the whole operation, including user
 ;; recognizers/backend callbacks. Mutable leaf data remains a caller premise.

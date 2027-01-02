@@ -1,12 +1,14 @@
 ;; A failed finite law/collision check reports its kind and offending value.
 ;; No partially converted carrier or change sequence is included in this payload.
-(defstruct table-isomorphism-failure (kind value) final: #t)
+(defstruct table-isomorphism-failure ((kind :- :symbol) value) final: #t)
 ;; One captured direction uses the existing Wrapper operations with explicit Types.
 ;; Its inverse swaps descriptors, captured child Types and pure callbacks. Child
 ;; identities are stable only within the existing complete revision/guard scope;
 ;; capturing them adds record fields, not four extra converter closures.
-(defstruct table-translation (source target source-key target-key source-value target-value
-                              key unkey value unvalue) final: #t)
+(defstruct table-translation
+  (source target source-key target-key source-value target-value
+   (key :- :procedure) (unkey :- :procedure) (value :- :procedure) (unvalue :- :procedure))
+  final: #t)
 
 ;; Observed execution must demand and deliver the real metadata read. The
 ;; ordinary unobserved path reuses the guarded child identity without allocating

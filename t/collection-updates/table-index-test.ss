@@ -15,10 +15,9 @@
   (only-in :clan/poo/t/table-testing alist-table borrowing-table box-table)
   (prefix-in :clan/poo/t/fixtures/service-collection service.)
   (only-in :clan/poo/fun Wrapper.)
-  (only-in :clan/poo/t/table-testing alist-table))
+  (only-in ./table-index/revisions register-index-revision-tests!))
 
 (export table-group-join-test table-index-equivalence-test table-index-test)
-(import (only-in "table-index/revisions.ss" register-index-revision-tests!))
 
 ;; Construct once with the original private helper scope and declaration order.
 (defvalues (table-group-join-test)

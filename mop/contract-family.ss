@@ -9,18 +9,22 @@
 ;; Closed preparation result: context is the reuse premise; lookup exposes only
 ;; prepared inputs. prepared? records this revision's real preparation, strategy
 ;; records independent/shared/direct/retained execution, not an approval decision.
-(defstruct input-batch (context lookup prepared? strategy) final: #t)
+(defstruct input-batch (context (lookup :- :procedure) (prepared? :- :boolean) strategy) final: #t)
 ;; A privately staged family and its actual built/bound/reused key traces.
 ;; Descriptor and invoker tables use copy-on-write; public accessors expose values,
 ;; never mutable tables. execute is compared by identity before reusing wrappers.
-(defstruct family (source keys batch inputs contracts invokers execute built bound reused) final: #t)
+(defstruct family
+  ((source :- object) (keys :- :list) (batch :- input-batch)
+   (inputs :- (Table :t :t)) (contracts :- (Table :t :t)) (invokers :- (Table :t :t))
+   execute (built :- :list) (bound :- :list) (reused :- :list))
+  final: #t)
 ;; Return this revision's selected preparation path; this is a trace label,
 ;; not proof of lower wall time, fewer collections or valid application metadata.
 (def (family-preparation (current : family)) (input-batch-strategy (family-batch current)))
 ;; Return whether this revision actually executed shared preparation.
 ;; A retained lookup and a direct projection both report false.
 (def (family-prepared? (current : family)) => :boolean
-  (if (input-batch-prepared? (family-batch current)) #t #f))
+  (input-batch-prepared? (family-batch current)))
 ;; Find the descriptor for key, or #f when absent. Does not construct, bind
 ;; or invoke a service; availability is enforced during prepare/refresh.
 (def (family-ref (current : family) key) (hash-get (family-contracts current) key))
@@ -54,8 +58,9 @@
     (def reused [])
     (for (key keys)
       (let* ((input ((input-batch-lookup batch) key))
-             (retained? (and prior (hash-key? (family-inputs prior) key)
-                             (equal? input (hash-ref (family-inputs prior) key))))
+             (prior-input (if prior (hash-ref (family-inputs prior) key absent-value) absent-value))
+             (retained? (and (not (eq? prior-input absent-value))
+                             (equal? input prior-input)))
              (contract (if retained? (family-ref prior key) (construct key input)))
              (binding-retained? (and retained? (eq? execute (family-execute prior)))))
         (unless (metadata.contract? contract) (error "expected contract descriptor" key))

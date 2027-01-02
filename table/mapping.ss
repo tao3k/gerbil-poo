@@ -160,7 +160,7 @@
 ;; Standard uint? rejects inexact/negative counts before traversal. Reuse .filter
 ;; so specialized subtree sharing, final-only admission and indexes stay centralized;
 ;; never extract repeatedly or admit intermediate remainders. Oversize counts clamp.
-(def (select-table-prefix descriptor (count :~ uint?) input (prefix? :- :boolean))
+(def (select-table-prefix descriptor (count :~ uint? :- :integer) input (prefix? :- :boolean))
   (def remaining count)
   (.call descriptor .filter (lambda (_key _value)
     (def inside? (> remaining 0))
@@ -183,7 +183,7 @@
   (with-table-sources (table-sources descriptor) (lambda ()
     (require-table descriptor input)
     (def count (.call descriptor .count input))
-    (using (count :~ uint?)
+    (using (count :~ uint? :- :integer)
       (cond
         ((zero? count) [])
         ((= count 1) (list input))

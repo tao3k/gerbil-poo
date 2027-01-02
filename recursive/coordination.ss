@@ -5,9 +5,9 @@
 (export coordination call-with-coordinator)
 
 ;; Private per-name identity prevents a closed generation from becoming live again.
-(defstruct %incarnation (generation active?) final: #t)
+(defstruct %incarnation ((generation :- :fixnum) (active? :- :boolean)) final: #t)
 ;; One registry belongs to one shared graph/approval owner; access is serialized.
-(defstruct %coordination (owner names) final: #t)
+(defstruct %coordination (owner (names :- (Table :t :t))) final: #t)
 
 ;; Reuse a checked publication owner without creating another graph/cache engine.
 (def (coordination owner) => %coordination

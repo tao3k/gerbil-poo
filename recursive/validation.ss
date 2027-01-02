@@ -15,18 +15,26 @@
 
 ;; No partially allocated graph is a public closed value. Runtime provenance is
 ;; separate from Lean's finite proof; callbacks remain trusted terminating code.
-(defstruct %closed (names nodes types fresh owner entries local-stamps dependencies
-                   revoked retired specifications evaluated reused directory) final: #t)
-(defstruct %catalog (recipes reverse) final: #t)
-(defstruct %directory (recipes reverse entries reused) final: #t)
+(defstruct %closed
+  ((names :- :list) (nodes :- (Table :t :t)) (types :- (Table :t :t))
+   (fresh :- :procedure) owner (entries :- (Table :t :t))
+   (local-stamps :- (Table :t :t)) (dependencies :- (Table :t :t))
+   (revoked :- (Table :t :t)) (retired :- :vector) specifications
+   (evaluated :- :list) (reused :- :list) directory)
+  final: #t)
+(defstruct %catalog ((recipes :- (Table :t :t)) (reverse :- (Table :t :t))) final: #t)
+(defstruct %directory
+  ((recipes :- (Maybe (Table :t :t))) (reverse :- (Maybe (Table :t :t)))
+   (entries :- (Table :t :t)) (reused :- (Table :t :t)))
+  final: #t)
 ;; Lists are observations, never mutable authority over private graph state.
-(def closed? %closed?)
+(defalias closed? %closed?)
 (def (closed-names (graph : %closed)) (append (%closed-names graph) []))
 (def (closed-evaluated (graph : %closed)) (append (%closed-evaluated graph) []))
 (def (closed-reused (graph : %closed)) (append (%closed-reused graph) []))
 ;; Immutable recipe identity is the change token. Watches cover external POO
 ;; inputs; dependencies must include links, computed reads and local obligations.
-(defstruct node-spec (name dependencies watches build) final: #t)
+(defstruct node-spec ((name :- :symbol) (dependencies :- :list) (watches :- :list) (build :- :procedure)) final: #t)
 
 ;; Declare a finite node recipe; no source, descriptor or normalizer is built here.
 (def (validation-node name dependencies watches build) => node-spec
@@ -44,7 +52,7 @@
   (if (andmap (lambda (entry) (= (object-revision (car entry)) (cdr entry))) stamps) #t #f))
 
 ;; Preserve both the phase and original cause; no failure is a successful #f node.
-(defstruct validation-failure (kind cause) final: #t)
+(defstruct validation-failure ((kind :- :symbol) cause) final: #t)
 
 ;; Dynamic ownership protects nested closure attempts without a global registry.
 (def active-validation-owner (make-parameter #f))
@@ -121,9 +129,11 @@
   ;; snapshot while invalidated old Reference capabilities explicitly refuse.
   (def (reference-fresh (name : :symbol))
     (def current (active-validation-types))
-    (when (and current (or (not (hash-key? current name))
-                          (not (eq? (hash-ref current name) (hash-ref types name)))))
-      (raise (make-validation-failure 'reference name)))
+    (when current
+      (let (active (hash-ref current name absent-value))
+        (when (or (eq? active absent-value)
+                  (not (eq? active (hash-ref types name))))
+          (raise (make-validation-failure 'reference name)))))
     (let (flag (hash-get revoked name))
       (when (and flag (vector-ref flag 0)) (raise (make-validation-failure 'stale name))))
     (if (and dependencies (hash-key? local-stamps name))
@@ -304,9 +314,10 @@
   (def prior-recipes (and old-directory (%directory-recipes old-directory)))
   ;; Exact recipe identity and old stamps still govern reuse, in source order.
   (def roots (filter (lambda (name)
-    (or (not previous) (not (hash-key? prior-recipes name))
-        (not (eq? (hash-ref recipes name) (hash-ref prior-recipes name)))
-        (not (stamps-current? (hash-ref (%closed-local-stamps previous) name))))) names))
+    (let (prior-recipe (if prior-recipes (hash-ref prior-recipes name absent-value) absent-value))
+      (or (not previous) (eq? prior-recipe absent-value)
+          (not (eq? (hash-ref recipes name) prior-recipe))
+          (not (stamps-current? (hash-ref (%closed-local-stamps previous) name)))))) names))
   (def removed (if previous (filter (lambda (name) (not (hash-key? recipes name)))
                               (%closed-names previous)) []))
   ;; All changed/added/removed declarations are roots. Unchanged consumer rows
@@ -374,7 +385,7 @@
   ;; Validate exact writes before constructing a candidate. Indices select the
   ;; same unique recipe tokens; they do not authorize outputs or skip admission.
   (def (distinct? keys) => :boolean
-    (if (= (length keys) (length (delete-duplicates/hash keys))) #t #f))
+    (fx= (length keys) (length (delete-duplicates/hash keys))))
   (unless (and (distinct? (append additions updates)) (distinct? removed))
     (raise (make-validation-failure 'edit #f)))
   (def removed-index (make-hash-table-symbolic size: (length removed)))

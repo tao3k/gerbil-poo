@@ -8,17 +8,17 @@
 ;; immutable POO objects. The current descriptor is resolved anew on EVERY call.
 (define-type (Signature. @ [] name input output))
 ;; Published session contains only its program-indexed memo; no admitted output cache.
-(defstruct session-state (program memo) final: #t)
+(defstruct session-state ((program :- object) memo) final: #t)
 ;; Retained-state result distinguishes a legitimate #f answer from any failure.
-(defstruct result (value failure next reused) final: #t)
+(defstruct result (value failure (next :- session-state) (reused :- :boolean)) final: #t)
 ;; Boundary failure carries the exact phase/cause; source errors remain explicit.
-(defstruct failure (stage cause) final: #t)
+(defstruct failure ((stage :- :symbol) cause) final: #t)
 ;; Start a session for one immutable typed generator, never another program's memo.
 (def (session program) => session-state (make-session-state program (cached.empty program)))
 ;; Recognize the private Gerbil session carrier without forcing its program.
-(def session? session-state?)
+(defalias session? session-state?)
 ;; Inspect memo size/statistics through the cache's read-only API.
-(def session-memo session-state-memo)
+(defalias session-memo session-state-memo)
 ;; Resolve the CURRENT registry/signature and admit input before entering memo.
 ;; Completed source errors and output refusals retain completed memo; diagnostics,
 ;; schema/signature/input failures retain the original session. Reuse is unknown

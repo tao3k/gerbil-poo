@@ -199,10 +199,10 @@
     (multimethod-precedence generic) (multimethod-combine generic) (multimethod-method-type generic) (multimethod-index generic) cache (multimethod-invocation generic) (multimethod-signature generic)))
 ;; A cached resolution retains candidate data and, only for unconditional
 ;; shapes, a compiled effective method. Both share one bounded LRU entry/key.
-(defstruct resolution (candidates effective) final: #t)
+(defstruct resolution ((candidates :- :list) effective) final: #t)
 ;; Compact private execution state. Published definitions retain immutable callback
 ;; identities; cache transport allocates this record rather than a new POO descriptor.
-(defstruct invocation (prepare invoke state) final: #t)
+(defstruct invocation ((prepare :- :procedure) (invoke :- :procedure) state) final: #t)
 ;; Private typed, immutable invocation context; callers cannot fabricate its tag.
 ;; Unlike a nested child it contains no evolving cache, method index or certificate.
 (defstruct context-state (type value) final: #t)

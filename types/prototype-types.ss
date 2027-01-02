@@ -13,7 +13,7 @@
 
 ;; An accepted finite assignment retains its own derived queries and normalized
 ;; layout. Private immutable transport prevents parallel lists from drifting apart.
-(defstruct inference-solution (arguments queries expression ground) final: #t)
+(defstruct inference-solution ((arguments :- :list) (queries :- :list) expression (ground :- :boolean)) final: #t)
 ;; A bound descriptor carries its direct source revision. The private immutable
 ;; record is transport for ordinary metadata, not an arbitrary Type inclusion proof.
 (defstruct type-binding ((descriptor :- object) (revision :- :fixnum)) final: #t)

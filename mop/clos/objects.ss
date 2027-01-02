@@ -67,7 +67,7 @@
   final: #t)
 
 (def (%dispatch-publication-current? (plan : dispatch-publication)) => :boolean
-  (if (= (object-revision plan.owner) 1) #t #f))
+  (= (object-revision plan.owner) 1))
 
 (def %published-dispatch-observer (make-parameter #f))
 (def %invocation-frame-observer (make-parameter #f))

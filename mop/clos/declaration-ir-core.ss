@@ -117,7 +117,7 @@
 ;;; Grammar markers are binding-aware; a locally shadowed =&key= is data, not
 ;;; a phase transition token.
 (def (clos-literal=? candidate literal) => :boolean
-  (if (and (identifier? candidate) (free-identifier=? candidate literal)) #t #f))
+  (and (identifier? candidate) (free-identifier=? candidate literal)))
 
 ;;; Symbol projection is delayed until binding identity is no longer needed.
 (def (clos-identifier-symbols (items : :list))
