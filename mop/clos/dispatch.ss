@@ -34,8 +34,10 @@
         dispatch-publication-positions dispatch-publication-order
         dispatch-publication-after dispatch-publication-after-execution)
 (extern namespace: clan/poo/mop/clos/types %carrier-declarations-current?
+        %stock-clos-validators-current?)
+(extern namespace: clan/poo/mop/clos/cache
         %clos-pure-dispatch-cache %start-pure-dispatch-cache %revoke-pure-dispatch-cache!
-        %stock-clos-validators-current? %quiet-clos-dispatch?)
+        %quiet-clos-dispatch?)
 (extern namespace: clan/poo/object/slot-observation %call-with-private-slot-read-prefix)
 (extern namespace: clan/poo/object %ref-owned-list %prepared-vector-slot-ref compute-object-precedence!
         object-construction-current? %call-with-fresh-slot-read-group)

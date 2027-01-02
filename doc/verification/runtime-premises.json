@@ -69,8 +69,9 @@
       "extends": "scheme-blocking",
       "name": "clos-pure-dispatch-revocation",
       "domain": "clos-dispatch",
-      "roots": ["mop/clos/types.ss"],
+      "roots": ["mop/clos/cache.ss", "mop/clos/types.ss"],
       "kind": "requireAllTokens",
+      "scope": "acrossFiles",
       "requiredTokens": [
         "(defstruct pure-dispatch-cache",
         "%revoke-pure-dispatch-cache!",
@@ -403,6 +404,7 @@
       "roots": [
         "object/state.ss",
         "object/construction.ss",
+        "mop/clos/cache.ss",
         "mop/clos/types.ss",
         "mop/clos/method-combination.ss",
         "mop/clos/invocation.ss",
@@ -479,6 +481,42 @@
       ]
     },
     {
+      "extends": "scheme-blocking",
+      "name": "ltuo-families-dictionaries-combinators-and-fast-caches",
+      "domain": "families-dictionaries-combinators-and-fast-caches",
+      "roots": [
+        "mop/methods/families.ss",
+        "mop/methods/dictionaries.ss",
+        "mop/methods/specializers.ss",
+        "object/slot-values.ss",
+        "object/slot-access.ss",
+        "mop/clos/cache.ss"
+      ],
+      "kind": "requireAllTokens",
+      "scope": "acrossFiles",
+      "requiredTokens": [
+        "(interface PooNestedFamily",
+        "(def (poi-mix/list (protos : :list))",
+        "(def (collect-member-specs (desc :- family-desc) (member : :symbol)) => :list",
+        "(def (family-member-skew-lens (member : :symbol) mode: (mode 'replace))",
+        "(defrules deffamily ()",
+        "(interface PooMethodDictionary",
+        "(def (protocol->dictionary (protocol : object) shape-or-alist",
+        "(def (specializer-generic->dictionary (op-name : :symbol) (sg : object) (shape : :list)",
+        "(def (filter-combination (comb : object) (predicate : :procedure)",
+        "(def (around-combination (comb : object) (wrapper : :procedure)",
+        "(def (fallback-combination (primary-comb : object) (fallback-comb : object)",
+        "(define-type (SubjectiveSpecializerGeneric. @ [] priority underlying)",
+        "(defstruct spec-shape-bucket",
+        "(def (select-bucket-contribs (bucket :- spec-shape-bucket) (args : :list) (shape : :list)) => :list",
+        "(def (specializer-compile-for-shape (generic : object) (shape : :list)) => :procedure",
+        "(def (constant-slot-thunk? fn) => :boolean",
+        "(def (live-constant-slot-thunk (self : object) (slot : :symbol))",
+        "(def (cached-methods-spine? (cache :- pure-dispatch-cache) xs) => :boolean",
+        "(def (effective-method-post-body-valid? (cache :- pure-dispatch-cache) (em : object)) => :boolean"
+      ]
+    },
+    {
       "name": "runtime-assume-guarantee-closure",
       "domain": "alignment-closure",
       "roots": ["doc/alignment.md"],
@@ -509,7 +547,8 @@
             "staged-struct-sum-optics-and-exhaustive-match",
             "ltuo-method-combination-protocol-and-optimizations",
             "ltuo-subjective-effects-orthogonal-and-epoch-cache",
-            "ltuo-generalized-specializers-direct-call-next-and-plain-chain"
+            "ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "ltuo-families-dictionaries-combinators-and-fast-caches"
           ],
           "guarantees": [
             "g-slot-miss-filtered-revocation",
@@ -530,7 +569,8 @@
             "g-staged-struct-sum-optics-and-exhaustive-match",
             "g-ltuo-method-combination-protocol-and-optimizations",
             "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
-            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain"
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches"
           ]
         },
         {
@@ -554,7 +594,8 @@
             "g-staged-struct-sum-optics-and-exhaustive-match",
             "g-ltuo-method-combination-protocol-and-optimizations",
             "g-ltuo-subjective-effects-orthogonal-and-epoch-cache",
-            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain"
+            "g-ltuo-generalized-specializers-direct-call-next-and-plain-chain",
+            "g-ltuo-families-dictionaries-combinators-and-fast-caches"
           ],
           "guarantees": [
             "g-runtime-cache-alignment-certified"

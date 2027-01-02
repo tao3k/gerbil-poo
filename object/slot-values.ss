@@ -33,11 +33,34 @@
       (foldl (lambda (spec superfun) (apply-slot-spec self spec superfun))
         (if (slot-spec-discards-super? (car ordered)) #f (cut no-applicable-method self slot))
         ordered))))
+;; Genuine unmodified $constant-slot-spec thunks share one private closure code
+;; entry so %slot-ref-slow can verify a live %slot-funs entry in O(1) without
+;; ever bypassing live table mutations or custom compute-slot hooks.
+;; Route creation through a boxed factory so the compiler never splits the
+;; closure code entry by inlining call sites separately.
+(def constant-slot-thunk-factory
+  (let (cell (box (lambda (val) (lambda _ val))))
+    (unbox cell)))
+
+(def (make-constant-slot-thunk val) => :procedure
+  (let (fn (constant-slot-thunk-factory val))
+    (using (fn :- :procedure) fn)))
+
+(def constant-slot-thunk-code
+  (let (sample (constant-slot-thunk-factory (cons 'constant-slot-sentinel '())))
+    (and (##closure? sample) (##closure-code sample))))
+
+(def (constant-slot-thunk? fn) => :boolean
+  (if (and constant-slot-thunk-code
+           (##closure? fn)
+           (eq? (##closure-code fn) constant-slot-thunk-code))
+    #t #f))
+
 ;; Interpret one admitted SlotSpec through its original constructor semantics.
 (def (apply-slot-spec self spec superfun)
   (cond
     (($constant-slot-spec? spec)
-     (let (val ($constant-slot-spec-value spec)) (lambda _ val)))
+     (make-constant-slot-thunk ($constant-slot-spec-value spec)))
     (($self-slot-spec? spec)
      (let (fun ($self-slot-spec-fun spec)) (lambda () (fun self))))
     (($thunk-slot-spec? spec)

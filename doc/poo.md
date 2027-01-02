@@ -941,6 +941,27 @@ Building on `MethodCombination.` and Gerbil v0.19.1 native `:std/control`,
   `make-tail-replacement-validator` enforcing applicable-tail equivalence on
   replacement arguments), and O(1) `:std/control` continuation-mark tracing
   (`TraceCombination.`, `with-method-trace`, `current-method-trace`).
+- **Nested Prototype Families & C4 Diamond Family Composition**
+  (`:clan/poo/mop/methods/families`): first-class `NestedFamily.` /
+  `PooNestedFamily` supporting mutually related nested prototypes parameterized
+  by late-bound outer family self, outer C4 linearization over family diamonds
+  without duplicating shared base contributions (`poi-mix`), non-monotonic
+  `replace:` barriers lifting BETA's monotonicity restriction, `combine:`
+  method-combination-governed nested operations, `SkewLens.` member refocusing
+  (`family-member-skew-lens`, `focus-family-extension`), and Racket-style
+  `deffamily` / `extend-family` / `family-instantiate` macros.
+- **First-Class Method Dictionaries, Combination Combinators, & Subjective
+  Specializers** (`:clan/poo/mop/methods/dictionaries`): `MethodDictionary.` /
+  `PooMethodDictionary` with `protocol->dictionary` and
+  `specializer-generic->dictionary` static witness extraction achieving verified
+  semantic parity with dynamic dispatch, static ilk closure specialization
+  (`dictionary-specialize`), sealing/merging, implicit witness scoping
+  (`defdictionary`, `with-dictionary`, `dict-invoke`); compositional
+  `MethodCombination.` combinators (`filter-combination`, `around-combination`,
+  `guard-combination`, `map-result-combination`, `fallback-combination`,
+  `compose-combination-transformers`); and `SubjectiveSpecializerGeneric.`
+  unifying subjective dispatch priority with EQL/predicate specializers across
+  both execution subject and arguments.
 
 
 

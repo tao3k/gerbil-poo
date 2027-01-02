@@ -16,7 +16,8 @@
         (only-in ./funcs
                  clos-function-name? clos-function-name-list? clos-qualifier?
                  clos-initarg-name-list? clos-default-initargs?)
-        ./descriptors)
+        ./descriptors
+        ./cache)
 
 (export ClosSpecializer ClosLambdaList ClosMethod ClosMethodBundle
         ClosMethodGroup ClosMethodCombination
@@ -30,7 +31,7 @@
 
 (extern namespace: clan/poo/object %ref-owned-list %registered-field-reader
   %prepared-vector-slot-ref %prepared-vector-slots-ref object-read-value %register-slot-dependencies!
-  object-construction-current? %object-all-constant-slots? %object-direct-constant-slots?)
+  object-construction-current?)
 (extern namespace: clan/poo/object/state %object-mutation-epoch)
 (import (only-in :clan/poo/object/slot-observation %slot-read-active?
           slot-read-observers-compatible? %call-with-recorded-slot-reads
@@ -66,134 +67,6 @@
     (def (ordinary) (and (ordinary-closed-slot receiver field) ... #t))
     (if read (check-closed-slots read ordinary field ...) (ordinary))))
 
-;; Call-local pure-dispatch verification cache. Active during quiet, hook-free
-;; CLOS dispatch when all core CLOS type declarations retain their initial stock
-;; revisions. Before method-body entry, all validated carriers hit directly.
-;; After method-body entry (%enter-clos-body!), hits remain valid ONLY when
-;; (%object-mutation-epoch) is unchanged (zero POO mutations anywhere in memory),
-;; every cached graph node was verified pure-constant (zero computed slots /
-;; protocol hooks), and ClosEffectiveMethod still checks its live list spines
-;; against any raw pair mutation. Protocol hooks and long-form builders still
-;; permanently revoke the cache via %revoke-pure-dispatch-cache!.
-(defstruct pure-dispatch-cache
-  ((active? :- :boolean)
-   (body-entered? :- :boolean)
-   (purity-checked? :- :boolean)
-   (all-constant? :- :boolean)
-   (epoch :- :fixnum)
-   (generic-obj :- (Maybe object)) (generic-rev :- (Maybe :fixnum))
-   (effective-obj :- (Maybe object)) (effective-rev :- (Maybe :fixnum))
-   methods (methods-count :- :fixnum)
-   classes (classes-count :- :fixnum)
-   states (states-count :- :fixnum))
-  final: #t)
-
-(def %clos-pure-dispatch-cache (make-parameter #f))
-
-(def (%quiet-clos-dispatch?) => :boolean
-  (if (and (not (%slot-read-active?))
-           (slot-read-observers-compatible? '())
-           (not (current-owned-read-open-guard)))
-    #t #f))
-
-(def (%start-pure-dispatch-cache) => pure-dispatch-cache
-  (make-pure-dispatch-cache #t #f #f #t (%object-mutation-epoch) #f #f #f #f '() 0 '() 0 '() 0))
-
-(def (%enter-clos-body!) => :void
-  (let (cache (%clos-pure-dispatch-cache))
-    (when cache
-      (using (cache :- pure-dispatch-cache)
-        (set! cache.body-entered? #t))))
-  (void))
-
-(def (%revoke-pure-dispatch-cache!) => :void
-  (let (cache (%clos-pure-dispatch-cache))
-    (when cache
-      (using (cache :- pure-dispatch-cache)
-        (set! cache.active? #f))))
-  (void))
-
-(def clos-class-validated-slots
-  '(identity direct-superclasses direct-slots default-initargs generation
-    slot-missing-handler slot-unbound-handler direct-subclasses
-    redefinition-update-handler different-class-update-handler
-    documentation metaclass))
-
-(def clos-direct-slot-validated-slots
-  '(identity allocation initargs initfunction readers writers documentation))
-
-;; SMP-locked weak-keyed revision cache of verified pure-constant CLOS carriers
-;; (maps obj -> revision at which obj + its direct descriptor subtree had zero
-;; computed slots / protocol hooks). Checked lazily ONLY on post-body hits so
-;; 1-method, long-combination, and reflection calls pay zero purity-scan cost.
-(def pure-carrier-revisions
-  (make-hash-table-eq weak-keys: #t lock: (make-mutex 'pure-carrier-revisions)))
-
-(def (cached-pure-object? (obj : object) (verify : :procedure)) => :boolean
-  (let ((rev (object-revision obj)))
-    (if (eq? (hash-get pure-carrier-revisions obj) rev)
-      #t
-      (let (ok (verify obj))
-        (when (and ok (eq? (object-revision obj) rev))
-          (hash-put! pure-carrier-revisions obj rev))
-        (if ok #t #f)))))
-
-(def (pure-class-carrier? (cls : object)) => :boolean
-  (cached-pure-object? cls
-    (lambda (c)
-      (and (%object-direct-constant-slots? c clos-class-validated-slots)
-           (let (slots (%borrow-owned-list (%prepared-vector-slot-ref c 'direct-slots)))
-             (or (not (list? slots))
-                 (andmap (lambda (ds)
-                           (and (object? ds)
-                                (%object-direct-constant-slots? ds clos-direct-slot-validated-slots)))
-                         slots)))))))
-
-(def (pure-method-carrier? (m : object)) => :boolean
-  (cached-pure-object? m
-    (lambda (meth)
-      (and (%object-all-constant-slots? meth)
-           (let ((ll (%prepared-vector-slot-ref meth 'lambda-list))
-                 (specs (%borrow-owned-list (%prepared-vector-slot-ref meth 'specializers))))
-             (and (or (not ll) (and (object? ll) (%object-all-constant-slots? ll)))
-                  (list? specs)
-                  (andmap (lambda (sp)
-                            (and (object? sp) (%object-all-constant-slots? sp)
-                                 (let (k (%prepared-vector-slot-ref sp 'kind))
-                                   (or (not (eq? k 'class))
-                                       (let (tgt (%prepared-vector-slot-ref sp 'target))
-                                         (and (object? tgt) (pure-class-carrier? tgt)))))))
-                          specs)))))))
-
-(def (pure-generic-carrier? (gf : object)) => :boolean
-  (cached-pure-object? gf
-    (lambda (g)
-      (and (%object-all-constant-slots? g)
-           (let ((ll (%prepared-vector-slot-ref g 'lambda-list))
-                 (ms (%borrow-owned-list (%prepared-vector-slot-ref g 'methods))))
-             (and (object? ll) (%object-all-constant-slots? ll)
-                  (list? ms) (andmap pure-method-carrier? ms)))))))
-
-(def (pure-bucket-all? bucket (pred : :procedure)) => :boolean
-  (if (hash-table? bucket)
-    (not (hash-find (lambda (k _v) (not (pred k))) bucket))
-    (let loop ((rest bucket))
-      (or (null? rest)
-          (and (pred (caar rest)) (loop (cdr rest)))))))
-
-(def (ensure-post-body-purity! (cache :- pure-dispatch-cache)) => :boolean
-  (if cache.purity-checked?
-    cache.all-constant?
-    (let* ((gf cache.generic-obj)
-           (ok (and (or (not gf) (pure-generic-carrier? gf))
-                    (pure-bucket-all? cache.methods pure-method-carrier?)
-                    (pure-bucket-all? cache.classes pure-class-carrier?)
-                    (pure-bucket-all? cache.states
-                      (lambda (st) (cached-pure-object? st %object-all-constant-slots?))))))
-      (set! cache.all-constant? (if ok #t #f))
-      (set! cache.purity-checked? #t)
-      cache.all-constant?)))
-
 (def (pure-cache-usable? (cache :- pure-dispatch-cache) (allow-post-body? :- :boolean)) => :boolean
   (and cache.active?
        (fx= (%object-mutation-epoch) cache.epoch)
@@ -201,33 +74,6 @@
        (%stock-clos-validators-current?)
        (or (not cache.body-entered?)
            (and allow-post-body? (ensure-post-body-purity! cache)))))
-
-(def (pure-bucket-hit? bucket candidate rev) => :boolean
-  (if (hash-table? bucket)
-    (eq? (hash-get bucket candidate) rev)
-    (let loop ((rest bucket))
-      (and (pair? rest)
-           (let (entry (car rest))
-             (if (eq? (car entry) candidate)
-               (eq? (cdr entry) rev)
-               (loop (cdr rest))))))))
-
-(def (pure-bucket-put bucket (count :- :fixnum) candidate rev)
-  (cond
-    ((hash-table? bucket)
-     (hash-put! bucket candidate rev)
-     (values bucket count))
-    ((fx>= count 8)
-     (let (tbl (make-hash-table-eq))
-       (let loop ((rest bucket))
-         (unless (null? rest)
-           (let (entry (car rest))
-             (hash-put! tbl (car entry) (cdr entry)))
-           (loop (cdr rest))))
-       (hash-put! tbl candidate rev)
-       (values tbl (fx+ count 1))))
-    (else
-     (values (cons (cons candidate rev) bucket) (fx+ count 1)))))
 
 (defrule (pure-dispatch-singleton-check? candidate allow-post-body? obj-ref rev-ref obj-set! rev-set! body)
   (let (cache (%clos-pure-dispatch-cache))
@@ -480,20 +326,36 @@
   .element?: clos-generic-binding-element?)
 
 (def (clos-effective-method-element? candidate)
-  (pure-dispatch-singleton-check? candidate
-    #f
-    pure-dispatch-cache-effective-obj pure-dispatch-cache-effective-rev
-    pure-dispatch-cache-effective-obj-set! pure-dispatch-cache-effective-rev-set!
-    (and (prototype-instance? (.ref ClosEffectiveMethod 'proto) candidate)
-         (required-slots? candidate
-           (generic (cut element? ClosGenericFunction <>))
-           (arguments list?)
-           (around methods?)
-           (before methods?)
-           (primary methods?)
-           (after methods?)
-           (groups list?)
-           (executor procedure-or-false?)))))
+  (let ((cache (%clos-pure-dispatch-cache)))
+    (def (full-check)
+      (and (prototype-instance? (.ref ClosEffectiveMethod 'proto) candidate)
+           (required-slots? candidate
+             (generic (cut element? ClosGenericFunction <>))
+             (arguments list?)
+             (around methods?)
+             (before methods?)
+             (primary methods?)
+             (after methods?)
+             (groups list?)
+             (executor procedure-or-false?))))
+    (if (and cache (object? candidate) (pure-cache-usable? cache #t))
+      (using (cache :- pure-dispatch-cache)
+        (let (rev (object-revision candidate))
+          (if (and (eq? candidate cache.effective-obj)
+                   (eq? rev cache.effective-rev)
+                   (or (not cache.body-entered?)
+                       (effective-method-post-body-valid? cache candidate)))
+            #t
+            (let (ok (full-check))
+              (when (and ok
+                         (not cache.body-entered?)
+                         (pure-cache-usable? cache #t)
+                         (eq? (object-revision candidate) rev))
+                (set! cache.effective-obj candidate)
+                (set! cache.effective-rev rev)
+                (set! cache.effective-pure? #f))
+              ok))))
+      (full-check))))
 
 ;;; Invariant: effective methods retain qualifier-separated methods from exactly
 ;;; one generic generation and one argument set.
@@ -508,7 +370,11 @@
   (or (not value) (procedure? value)))
 
 (def (clos-invocation-frame-element? candidate)
-  (and (prototype-instance? (.ref ClosInvocationFrame 'proto) candidate)
+  (def proto
+    (if (and (%quiet-clos-dispatch?) (%carrier-declarations-current?))
+      invocation-frame-prototype
+      (.ref ClosInvocationFrame 'proto)))
+  (and (prototype-instance? proto candidate)
        (required-slots? candidate
          (effective-method (cut element? ClosEffectiveMethod <>))
          (arguments list?)

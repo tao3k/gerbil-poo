@@ -8,6 +8,17 @@
                   (eq? constant (symbolic-table-ref (interface-instance-object methods) slot #f)))))
     #t #f))
 
+;; Inspect the LIVE %slot-funs entry for `slot` and return it iff it is a
+;; genuine unmodified $constant-slot-spec thunk (verified by private closure
+;; code identity). Any replaced thunk or compute-slot wrapper falls through to
+;; full cycle-aware and dependency-recorded evaluation.
+(def (live-constant-slot-thunk (self : object) (slot : :symbol))
+  (and (null? (active-slot-computations))
+       (let (methods self.%slot-funs)
+         (and (%standard-symbol-table-lookup? methods)
+              (let (found (symbolic-table-ref (interface-instance-object methods) slot #f))
+                (and (constant-slot-thunk? found) found))))))
+
 (extern namespace: clan/poo/object/slot-observation current-read-scope owned-list::t)
 (extern namespace: clan/poo/object/slot-layout %layout-snapshot access-cache-layout %instance-layout-ref
         %slot-cache-hit? %slot-cache-rebind-verified!
@@ -61,20 +72,24 @@
       (if (eq? value absent-value)
         (let (revision (object-revision self))
           (defvalues (value dependencies)
-            (if (current-constant-method? self slot constant)
-              (values (constant) [])
-              (%call-with-recorded-slot-reads
-                (lambda ()
-                  (let* ((funs (object-%slot-funs self))
-                         (thunk
-                           (if (%standard-symbol-table-lookup? funs)
-                             (let (found (symbolic-table-ref (interface-instance-object funs) slot absent-value))
-                               (if (eq? found absent-value)
-                                 (lambda () (no-applicable-method self slot))
-                                 found))
-                             (hash-ref/else funs slot
-                               (cut cut no-applicable-method self slot)))))
-                    (compute-slot-value self slot thunk))))))
+            (cond
+              ((current-constant-method? self slot constant)
+               (values (constant) []))
+              ((live-constant-slot-thunk self slot)
+               => (lambda (thunk) (values (thunk) [])))
+              (else
+               (%call-with-recorded-slot-reads
+                 (lambda ()
+                   (let* ((funs (object-%slot-funs self))
+                          (thunk
+                            (if (%standard-symbol-table-lookup? funs)
+                              (let (found (symbolic-table-ref (interface-instance-object funs) slot absent-value))
+                                (if (eq? found absent-value)
+                                  (lambda () (no-applicable-method self slot))
+                                  found))
+                              (hash-ref/else funs slot
+                                (cut cut no-applicable-method self slot)))))
+                     (compute-slot-value self slot thunk)))))))
           (unless (and (fx= revision (object-revision self)) (eq? instance (object-%instance self)))
             (error "object changed during slot computation" slot))
           (def revoke!

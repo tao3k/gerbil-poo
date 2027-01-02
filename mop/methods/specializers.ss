@@ -40,6 +40,7 @@
         make-specializer-generic
         specializer-register specializer-contribute specializer-erase
         specializer-applicable specializer-call specializer-invoke
+        specializer-compile-for-shape
         specializer-cache-size specializer-entry-count
         defspecializer-generic extend-specializer-generic)
 
@@ -362,9 +363,23 @@
    contribution)
   final: #t)
 
+(defstruct spec-shape-bucket
+  ((shape :- :list)
+   (sorted-entries :- :vector) ;; pre-sorted spec-entry vector for this shape
+   (all-contribs :- :list)     ;; pre-built contributions list (preserves eq? identity for MRU combiner)
+   (any-guards? :- :boolean)
+   (full-mask :- :fixnum)
+   last-subset)                ;; lock-free 1-slot MRU (mask . contribs) for repeated guarded subsets
+  final: #t)
+
+(def +max-shape-cache-entries+ 256)
+
 (defstruct specializer-generic-desc
   ((arity :- :fixnum)
    (inputs :- :list)
+   (inputs-any? :- :boolean)
+   (input-revs :- :list)
+   (input-fns :- :list)
    output
    (output-rev :- :fixnum)
    (output-any? :- :boolean)
@@ -376,7 +391,11 @@
    (arg-order :- :list)
    (next-id :- :fixnum)
    (entries :- :list)
-   (underlying :- disp.multimethod))
+   (underlying :- disp.multimethod)
+   mru-shape
+   mru-bucket
+   (shape-cache :- :list)       ;; immutable alist of (shape . spec-shape-bucket)
+   (shape-cache-count :- :fixnum))
   final: #t)
 
 (define-type (SpecializerGeneric @ Type.)
@@ -444,24 +463,35 @@
   (def order (or arg-order (iota arity)))
   (unless (valid-arg-order? order arity)
     (error "invalid arg-order permutation" order arity))
+  (def inputs-copy (map identity inputs))
+  (def inputs-any? (if (andmap (lambda (t) (eq? t Any)) inputs-copy) #t #f))
+  (def input-revs (map object-revision inputs-copy))
+  (def input-fns
+    (map (lambda (t)
+           (if (eq? t Any)
+             identity
+             (let (v (.ref t '.validate))
+               (unless (procedure? v) (error "Type .validate must be a procedure" t))
+               (using (v :- :procedure) v))))
+         inputs-copy))
   (def out-fn (let (v (.ref output '.validate))
                 (unless (procedure? v) (error "Type .validate must be a procedure" output))
                 (using (v :- :procedure) v)))
   (def admit (.@ combination .admit?))
   (def combiner (proto.combiner-of combination))
-  ;; Underlying sparse MethodIndex validates inputs and caches candidate buckets
-  ;; per shape; candidate filtering, generalized ranking, combination & output
-  ;; validation happen over the narrowed candidate bucket.
+  ;; Underlying sparse MethodIndex supplies base-key candidate pruning so
+  ;; predicates on non-matching prototypes never run; per-shape pre-sorted
+  ;; buckets cache sorted entries and identity-preserving contribution lists.
   (def underlying
-    (disp.make inputs Any precedence
+    (disp.make inputs-copy Any precedence
       (lambda (entries _args) entries)
       arity spec-entry?))
   (wrap-specializer-generic
     (make-specializer-generic-desc
-      arity (map identity inputs) output
+      arity inputs-copy inputs-any? input-revs input-fns output
       (object-revision output) (eq? output Any) out-fn
       precedence combination combiner admit
-      (map identity order) 0 '() underlying)))
+      (map identity order) 0 '() underlying #f #f '() 0)))
 
 (def (build-spec-entry (desc :- specializer-generic-desc) (raw-specs : :list) contribution) => spec-entry
   (unless (fx= (length raw-specs) desc.arity)
@@ -509,9 +539,10 @@
     (def next-mm (disp.contribute desc.underlying (spec-entry-base-path entry) entry))
     (wrap-specializer-generic
       (make-specializer-generic-desc
-        desc.arity desc.inputs desc.output desc.output-rev desc.output-any? desc.output-fn
+        desc.arity desc.inputs desc.inputs-any? desc.input-revs desc.input-fns
+        desc.output desc.output-rev desc.output-any? desc.output-fn
         desc.precedence desc.combination desc.combiner desc.admit? desc.arg-order
-        (fx+ desc.next-id 1) next-entries next-mm))))
+        (fx+ desc.next-id 1) next-entries next-mm #f #f '() 0))))
 
 ;; Replace any existing entries with the exact same specializer tuple while
 ;; leaving distinct specializers sharing the same base key intact.
@@ -527,9 +558,10 @@
     (def next-mm (rebuild-base-bucket desc.underlying (spec-entry-base-path entry) next-entries))
     (wrap-specializer-generic
       (make-specializer-generic-desc
-        desc.arity desc.inputs desc.output desc.output-rev desc.output-any? desc.output-fn
+        desc.arity desc.inputs desc.inputs-any? desc.input-revs desc.input-fns
+        desc.output desc.output-rev desc.output-any? desc.output-fn
         desc.precedence desc.combination desc.combiner desc.admit? desc.arg-order
-        (fx+ desc.next-id 1) next-entries next-mm))))
+        (fx+ desc.next-id 1) next-entries next-mm #f #f '() 0))))
 
 (def (specializer-erase (generic : object) (raw-specs : :list))
   (def desc (require-specializer-generic generic))
@@ -543,46 +575,115 @@
     (def next-mm (rebuild-base-bucket desc.underlying base-path next-entries))
     (wrap-specializer-generic
       (make-specializer-generic-desc
-        desc.arity desc.inputs desc.output desc.output-rev desc.output-any? desc.output-fn
+        desc.arity desc.inputs desc.inputs-any? desc.input-revs desc.input-fns
+        desc.output desc.output-rev desc.output-any? desc.output-fn
         desc.precedence desc.combination desc.combiner desc.admit? desc.arg-order
-        desc.next-id next-entries next-mm))))
+        desc.next-id next-entries next-mm #f #f '() 0))))
 
-(def (spec-entry-matches? (entry :- spec-entry) (args-vec :- :vector) (shape-vec :- :vector)) => :boolean
+(def (spec-entry-matches-list? (entry :- spec-entry) (args : :list) (shape : :list)) => :boolean
   (if (or (not entry.has-guards?)
-          (let* ((specs entry.specs)
-                 (len (vector-length specs)))
-            (let loop ((i 0))
-              (or (fx= i len)
-                  (and (spec-data-matches? (vector-ref specs i)
-                                           (vector-ref args-vec i)
-                                           (vector-ref shape-vec i))
-                       (loop (fx+ i 1)))))))
+          (let ((specs entry.specs))
+            (let loop ((i 0) (as args) (sh shape))
+              (if (null? as)
+                #t
+                (and (spec-data-matches? (vector-ref specs i) (car as) (car sh))
+                     (loop (fx+ i 1) (cdr as) (cdr sh)))))))
     #t #f))
 
-(def (rank-applicable-entries (candidates : :list) (args : :list)
-                              (shape : :list) (arg-order : :list)) => :list
+(def (build-shape-bucket (desc :- specializer-generic-desc) (shape : :list)) => spec-shape-bucket
+  (def candidates (disp.inspect desc.underlying 'shape shape))
   (if (null? candidates)
-    '()
-    (let* ((args-vec (list->vector args))
-           (shape-vec (list->vector shape))
-           (matched (filter (lambda (e) (spec-entry-matches? e args-vec shape-vec))
-                            candidates)))
-      (if (or (null? matched) (null? (cdr matched)))
-        matched
-        (let (sorted (list-sort
-                       (lambda (a b)
-                         (using ((a :- spec-entry) (b :- spec-entry))
-                           (specializer-tuple-before? a.specs b.specs shape-vec arg-order a.id b.id)))
-                       matched))
-          (using (sorted :- :list) sorted))))))
+    (make-spec-shape-bucket shape '#() '() #f 0 #f)
+    (let* ((shape-vec (list->vector shape))
+           (ordered (if (null? (cdr candidates))
+                      candidates
+                      (let (sorted (list-sort
+                                     (lambda (a b)
+                                       (using ((a :- spec-entry) (b :- spec-entry))
+                                         (specializer-tuple-before? a.specs b.specs shape-vec desc.arg-order a.id b.id)))
+                                     candidates))
+                        (using (sorted :- :list) sorted))))
+           (vec (list->vector ordered))
+           (len (vector-length vec))
+           (contribs (map spec-entry-contribution ordered))
+           (any-guards? (if (ormap spec-entry-has-guards? ordered) #t #f))
+           (full-mask (if (fx<= len 58)
+                        (fx- (fxarithmetic-shift-left 1 len) 1)
+                        -1)))
+      (make-spec-shape-bucket shape vec contribs any-guards? full-mask #f))))
+
+(def (lookup-shape-bucket (desc :- specializer-generic-desc) (shape : :list))
+  (cond
+    ((and desc.mru-bucket (equal? shape desc.mru-shape))
+     desc.mru-bucket)
+    (else
+     (let loop ((rest desc.shape-cache))
+       (cond
+         ((null? rest) #f)
+         ((equal? shape (caar rest)) (cdar rest))
+         (else (loop (cdr rest))))))))
+
+(def (select-bucket-contribs (bucket :- spec-shape-bucket) (args : :list) (shape : :list)) => :list
+  (if (not bucket.any-guards?)
+    bucket.all-contribs
+    (let* ((vec bucket.sorted-entries)
+           (len (vector-length vec)))
+      (if (fx>= bucket.full-mask 0)
+        ;; Bitmask path (len <= 58): zero allocation on all-match AND repeated subset hits.
+        (let loop ((i 0) (mask 0))
+          (if (fx= i len)
+            (cond
+              ((fx= mask bucket.full-mask) bucket.all-contribs)
+              ((fx= mask 0) '())
+              (else
+               (let (ls bucket.last-subset)
+                 (if (and ls (fx= (car ls) mask))
+                   (cdr ls)
+                   (let collect ((j (fx- len 1)) (acc '()))
+                     (if (fx< j 0)
+                       (begin
+                         (set! bucket.last-subset (cons mask acc))
+                         acc)
+                       (collect (fx- j 1)
+                                (if (fxbit-set? j mask)
+                                  (cons (spec-entry-contribution (vector-ref vec j)) acc)
+                                  acc))))))))
+            (let ((entry (vector-ref vec i)))
+              (loop (fx+ i 1)
+                    (if (spec-entry-matches-list? entry args shape)
+                      (fxior mask (fxarithmetic-shift-left 1 i))
+                      mask)))))
+        ;; Fallback for > 58 entries on one shape
+        (let loop ((i (fx- len 1)) (all? #t) (acc '()))
+          (if (fx< i 0)
+            (if all? bucket.all-contribs acc)
+            (let (entry (vector-ref vec i))
+              (if (spec-entry-matches-list? entry args shape)
+                (loop (fx- i 1) all? (cons (spec-entry-contribution entry) acc))
+                (loop (fx- i 1) #f acc)))))))))
+
+(def (validate-specializer-inputs (desc :- specializer-generic-desc) (args : :list)) => :void
+  (unless (fx= (length args) desc.arity)
+    (error "specializer generic arity mismatch" desc.arity (length args)))
+  (if (not (%slot-read-active?))
+    (unless desc.inputs-any?
+      (let loop ((xs args) (ts desc.inputs) (revs desc.input-revs) (fns desc.input-fns))
+        (unless (null? xs)
+          (if (fx= (object-revision (car ts)) (car revs))
+            ((car fns) (car xs))
+            (validate (car ts) (car xs)))
+          (loop (cdr xs) (cdr ts) (cdr revs) (cdr fns)))))
+    (for-each validate desc.inputs args))
+  (void))
 
 (def (specializer-applicable (generic : object) . args) => :list
   (def desc (require-specializer-generic generic))
   (using (desc :- specializer-generic-desc)
-    (def candidates (disp.inspect desc.underlying 'call args))
+    (validate-specializer-inputs desc args)
     (def shape (desc.precedence args))
-    (map spec-entry-contribution
-         (rank-applicable-entries candidates args shape desc.arg-order))))
+    (def bucket (or (lookup-shape-bucket desc shape)
+                    (build-shape-bucket desc shape)))
+    (list-copy (select-bucket-contribs bucket args shape))))
 
 (def (validate-specializer-output (desc :- specializer-generic-desc) result)
   (if (and (not (%slot-read-active?))
@@ -593,27 +694,54 @@
 (def (specializer-call (generic : object) . args)
   (def desc (require-specializer-generic generic))
   (using (desc :- specializer-generic-desc)
-    (defvalues (candidates next-mm) (apply disp.call desc.underlying args))
+    (validate-specializer-inputs desc args)
     (def shape (desc.precedence args))
-    (def ordered (rank-applicable-entries candidates args shape desc.arg-order))
-    (def contribs (map spec-entry-contribution ordered))
-    (def result (validate-specializer-output desc (desc.combiner contribs args)))
-    (values result
-            (if (eq? next-mm desc.underlying)
-              generic
-              (wrap-specializer-generic
-                (make-specializer-generic-desc
-                  desc.arity desc.inputs desc.output desc.output-rev desc.output-any? desc.output-fn
-                  desc.precedence desc.combination desc.combiner desc.admit? desc.arg-order
-                  desc.next-id desc.entries next-mm))))))
+    (def cached (lookup-shape-bucket desc shape))
+    (if cached
+      (let* ((contribs (select-bucket-contribs cached args shape))
+             (result (validate-specializer-output desc (desc.combiner contribs args))))
+        (values result generic))
+      (let* ((bucket (build-shape-bucket desc shape))
+             (contribs (select-bucket-contribs bucket args shape))
+             (result (validate-specializer-output desc (desc.combiner contribs args)))
+             (next-generic
+               (if (fx>= desc.shape-cache-count +max-shape-cache-entries+)
+                 generic
+                 (wrap-specializer-generic
+                   (make-specializer-generic-desc
+                     desc.arity desc.inputs desc.inputs-any? desc.input-revs desc.input-fns
+                     desc.output desc.output-rev desc.output-any? desc.output-fn
+                     desc.precedence desc.combination desc.combiner desc.admit? desc.arg-order
+                     desc.next-id desc.entries desc.underlying
+                     shape bucket
+                     (cons (cons shape bucket) desc.shape-cache)
+                     (fx+ desc.shape-cache-count 1))))))
+        (values result next-generic)))))
 
 (def (specializer-invoke (generic : object) . args)
   (let-values (((result _) (apply specializer-call generic args)))
     result))
 
+;; Static-shape compiler for MethodDictionary extraction: resolves the shape
+;; once and returns a direct Scheme procedure (pre-compiling unguarded buckets).
+(def (specializer-compile-for-shape (generic : object) (shape : :list)) => :procedure
+  (def desc (require-specializer-generic generic))
+  (using (desc :- specializer-generic-desc)
+    (def bucket (or (lookup-shape-bucket desc shape)
+                    (build-shape-bucket desc shape)))
+    (using (bucket :- spec-shape-bucket)
+      (if (not bucket.any-guards?)
+        (let (eff ((.@ desc.combination .prepare) bucket.all-contribs))
+          (lambda args
+            (validate-specializer-inputs desc args)
+            (validate-specializer-output desc (eff args))))
+        (lambda args
+          (validate-specializer-inputs desc args)
+          (let (contribs (select-bucket-contribs bucket args shape))
+            (validate-specializer-output desc (desc.combiner contribs args))))))))
+
 (def (specializer-cache-size (generic : object)) => :fixnum
-  (let (n (disp.cache-size (specializer-generic-desc-underlying (require-specializer-generic generic))))
-    (using (n :- :fixnum) n)))
+  (specializer-generic-desc-shape-cache-count (require-specializer-generic generic)))
 
 (def (specializer-entry-count (generic : object)) => :fixnum
   (length (specializer-generic-desc-entries (require-specializer-generic generic))))

@@ -26,7 +26,7 @@
 (extern namespace: clan/poo/mop/clos/publication
         %published-dispatch
         dispatch-publication-after dispatch-publication-after-execution)
-(extern namespace: clan/poo/mop/clos/types
+(extern namespace: clan/poo/mop/clos/cache
         %enter-clos-body! %revoke-pure-dispatch-cache!)
 
 ;;; Frame admission prevents arbitrary lookalike POO objects from exercising a

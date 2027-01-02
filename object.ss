@@ -63,7 +63,8 @@
                     instance-storage-info instance-native-table
                     %live-object-instance %live-object-instance/object %live-object-layout
                     instantiate-for-demand! compile-slot-funs-for-demand!
-                    current-constant-method?
+                    current-constant-method? live-constant-slot-thunk
+                    constant-slot-thunk-factory make-constant-slot-thunk constant-slot-thunk-code constant-slot-thunk?
                     entries-all-constant? %object-all-constant-slots? %object-direct-constant-slots?
                     instantiate-with-preparation!
                     prepare-slot-values publish-preparation! compile-slot-funs-with!)
